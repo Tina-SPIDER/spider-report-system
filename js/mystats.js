@@ -306,6 +306,7 @@ Object.assign(MyStats.TX.zh, {
   a_steps: "① 你送出 → ② 主管確認 → ③ 通過：點數最慢 1 小時後自動補回　／　駁回：會寫原因", a_new: "＋ 新增申訴／補正", a_btn: "申訴／補正", a_none: "還沒有送過申訴",
   a_modal: "扣點／缺失 申訴與補正", a_hint: "送出後主管會確認，通過後點數會自動補回。", a_item: "這是哪一筆？", a_what: "你要做什麼？",
   a_fix: "補正：我忘記按結束／暫停（填實際時間）", a_deny: "申訴：我其實有按，不是違規", a_team: "申訴：同單連坐不合理", a_other: "其他",
+  a_void: "作廢：我報錯工單，請幫我作廢", a_void_hint: "只能選你自己最近的報工。通過後那一筆不再計入工時與點數。", a_void_none: "（找不到你最近的報工）", a_void_run: "進行中",
   a_time: "實際的結束（或暫停）時間", a_note: "說明（必填）", a_ph: "例：那天 20:30 我已經下班，忘記按結束，隔天早上才補按", a_cancel: "取消", a_send: "送出給主管",
   a_need: "請先寫說明，主管才知道怎麼處理", a_sent: "已送出給主管", a_mgr: "主管回覆", a_pend: "待主管處理", a_ok: "已通過", a_no: "已駁回", a_fail: "送出失敗，請稍後再試",
 });
@@ -318,6 +319,7 @@ Object.assign(MyStats.TX.vi, {
   a_steps: "① Bạn gửi → ② Quản lý xác nhận → ③ Được duyệt: điểm tự động cộng lại (tối đa sau 1 giờ) / Bị từ chối: có ghi lý do", a_new: "+ Gửi khiếu nại / điều chỉnh", a_btn: "Khiếu nại / điều chỉnh", a_none: "Chưa gửi khiếu nại nào",
   a_modal: "Khiếu nại / điều chỉnh trừ điểm", a_hint: "Sau khi gửi quản lý sẽ xác nhận, nếu được duyệt điểm sẽ tự động cộng lại.", a_item: "Đây là mục nào?", a_what: "Bạn muốn làm gì?",
   a_fix: "Điều chỉnh: tôi quên bấm kết thúc/tạm dừng (nhập giờ thực tế)", a_deny: "Khiếu nại: thực ra tôi đã bấm, không vi phạm", a_team: "Khiếu nại: bị liên đới cùng lệnh không hợp lý", a_other: "Khác",
+  a_void: "Hủy: tôi báo nhầm lệnh, xin hủy giúp", a_void_hint: "Chỉ chọn được các lần báo công gần đây của bạn. Sau khi được duyệt, lần đó không còn tính giờ và điểm.", a_void_none: "(Không tìm thấy lần báo công gần đây)", a_void_run: "Đang làm",
   a_time: "Giờ kết thúc (hoặc tạm dừng) thực tế", a_note: "Giải thích (bắt buộc)", a_ph: "VD: hôm đó 20:30 tôi đã tan ca, quên bấm kết thúc, sáng hôm sau mới bấm bù", a_cancel: "Hủy", a_send: "Gửi cho quản lý",
   a_need: "Hãy viết giải thích để quản lý biết cách xử lý", a_sent: "Đã gửi cho quản lý", a_mgr: "Phản hồi của quản lý", a_pend: "Chờ quản lý xử lý", a_ok: "Đã duyệt", a_no: "Bị từ chối", a_fail: "Gửi thất bại, vui lòng thử lại",
 });
@@ -384,18 +386,36 @@ MyStats.openAppeal = function (pre) {
   let m = document.getElementById("msApModal");
   if (!m) { m = document.createElement("div"); m.id = "msApModal"; m.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:80;display:flex;align-items:center;justify-content:center;padding:14px"; document.body.appendChild(m); }
   m.innerHTML = `<div style="background:#182030;color:#e8edf5;border:1px solid #2a3649;border-radius:16px;padding:18px;max-width:460px;width:100%;max-height:92vh;overflow:auto">
-    <h3 style="margin:0 0 4px">${mt("a_modal")}</h3><div style="font-size:12px;opacity:.7">${mt("a_hint")}</div>
+    <h3 style="margin:0 0 4px">${mt("a_modal")}</h3><div id="msApHint" style="font-size:12px;opacity:.7">${mt("a_hint")}</div>
     <label style="display:block;font-size:13px;opacity:.7;margin:12px 0 4px">${mt("a_item")}</label><select id="msApItem" style="width:100%;padding:9px;border-radius:8px;background:#0f1722;color:#e8edf5;border:1px solid #2a3649;font-size:15px">${opts.map((o, i) => `<option value="${i}">${E(o.item)}</option>`).join("")}</select>
-    <label style="display:block;font-size:13px;opacity:.7;margin:12px 0 4px">${mt("a_what")}</label><select id="msApKind" style="width:100%;padding:9px;border-radius:8px;background:#0f1722;color:#e8edf5;border:1px solid #2a3649;font-size:15px"><option value="fix">${mt("a_fix")}</option><option value="deny">${mt("a_deny")}</option><option value="team">${mt("a_team")}</option><option value="other">${mt("a_other")}</option></select>
+    <label style="display:block;font-size:13px;opacity:.7;margin:12px 0 4px">${mt("a_what")}</label><select id="msApKind" style="width:100%;padding:9px;border-radius:8px;background:#0f1722;color:#e8edf5;border:1px solid #2a3649;font-size:15px"><option value="fix">${mt("a_fix")}</option><option value="deny">${mt("a_deny")}</option><option value="team">${mt("a_team")}</option><option value="other">${mt("a_other")}</option><option value="void">${mt("a_void")}</option></select>
     <div id="msApTimeBox"><label style="display:block;font-size:13px;opacity:.7;margin:12px 0 4px">${mt("a_time")}</label><input id="msApTime" type="datetime-local" style="width:100%;box-sizing:border-box;padding:9px;border-radius:8px;background:#0f1722;color:#e8edf5;border:1px solid #2a3649;font-size:15px"></div>
     <label style="display:block;font-size:13px;opacity:.7;margin:12px 0 4px">${mt("a_note")}</label><textarea id="msApNote" placeholder="${E(mt("a_ph"))}" style="width:100%;box-sizing:border-box;min-height:84px;padding:9px;border-radius:8px;background:#0f1722;color:#e8edf5;border:1px solid #2a3649;font-size:15px;font-family:inherit"></textarea>
     <div style="display:flex;gap:10px;margin-top:14px"><button type="button" class="btn ghost" style="flex:1" id="msApCancel">${mt("a_cancel")}</button><button type="button" class="btn primary" style="flex:1" id="msApSend">${mt("a_send")}</button></div></div>`;
   const kindSel = m.querySelector("#msApKind"), timeBox = m.querySelector("#msApTimeBox");
-  kindSel.onchange = () => { timeBox.style.display = kindSel.value === "fix" ? "" : "none"; };
+  const itemSel = m.querySelector("#msApItem");
+  const fillItems = (list) => { MyStats._apOpts = list; itemSel.innerHTML = list.map((o, i) => `<option value="${i}">${E(o.item)}</option>`).join(""); };
+  // 「作廢」要選的是自己最近的報工（缺失清單只有有問題的那幾筆，不夠用）
+  const jobOpts = async () => {
+    const since = new Date(Date.now() - 14 * 864e5).toISOString();
+    const { data } = await sb.from("jobs").select("id,work_order_no,station,start_at,end_at,qty,status")
+      .eq("employee_id", App.ME.id).neq("status", "void").gte("start_at", since).order("start_at", { ascending: false }).limit(40);
+    return (data || []).map((j) => ({ item: `${fmtDate(j.start_at).slice(5).replace("-", "/")} ${fmtTime(j.start_at)}　${j.work_order_no} ${j.station || ""}${j.qty != null ? "　" + j.qty : ""}${j.status !== "done" ? "　(" + mt("a_void_run") + ")" : ""}`, job_id: j.id, wo: j.work_order_no, st: j.station, d: fmtDate(j.start_at) }));
+  };
+  kindSel.onchange = async () => {
+    timeBox.style.display = kindSel.value === "fix" ? "" : "none";
+    if (kindSel.value === "void") {
+      const l = await jobOpts();
+      fillItems(l.length ? l : [{ item: mt("a_void_none"), job_id: null }]);
+    } else if (itemSel.dataset.mode === "void") fillItems(opts);
+    itemSel.dataset.mode = kindSel.value === "void" ? "void" : "";
+    const hh = m.querySelector("#msApHint"); if (hh) hh.textContent = kindSel.value === "void" ? mt("a_void_hint") : mt("a_hint");
+  };
   if (pre.kind) { kindSel.value = pre.kind; kindSel.onchange(); }
   m.querySelector("#msApCancel").onclick = () => m.remove();
   m.querySelector("#msApSend").onclick = async () => {
     const note = m.querySelector("#msApNote").value.trim(), kind = kindSel.value, o = MyStats._apOpts[Number(m.querySelector("#msApItem").value)] || {};
+    if (kind === "void" && !o.job_id) return;   // 沒選到報工就不能送作廢
     if (!note) { const ta = m.querySelector("#msApNote"); ta.style.borderColor = "#ff7a87"; ta.placeholder = mt("a_need"); return; }
     const tv = m.querySelector("#msApTime").value;
     const row = { employee_id: App.ME.id, kind, item: o.item, job_id: o.job_id || null, work_order_no: o.wo || null, station: o.st || null, work_date: o.d || null, actual_end: kind === "fix" && tv ? new Date(tv).toISOString() : null, note };

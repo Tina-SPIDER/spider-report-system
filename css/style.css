@@ -101,7 +101,7 @@ input[type=date]::-webkit-calendar-picker-indicator{filter:invert(.7)}
 
 /* 桌機：固定左欄，系統管理釘在最下面 */
 @media(min-width:900px){
-  main{max-width:1320px;display:grid;grid-template-columns:224px minmax(0,1fr);gap:18px;align-items:start;padding:18px}
+  main{max-width:1760px;display:grid;grid-template-columns:224px minmax(0,1fr);gap:18px;align-items:start;padding:18px}
   #nav{position:sticky;top:74px;margin-bottom:0;min-height:calc(100vh - 96px)}
   .view{min-width:0}
 }

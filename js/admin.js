@@ -881,7 +881,7 @@ Admin.jobsQuery = function () {
 Admin.jobsSelect = function (opts) {
   const q = Admin.jobsQuery();
   return sb.from("jobs")
-    .select("id,start_at,end_at,paused_minutes,work_minutes,qty,scrap_qty,progress_pct,note,work_content,station,machine,status,work_order_no,employees(name,team)", opts)
+    .select("id,start_at,end_at,paused_minutes,work_minutes,qty,scrap_qty,progress_pct,note,work_content,station,machine,status,void_reason,work_order_no,employees(name,team)", opts)
     .gte("start_at", q.from)
     .lt("start_at", q.toNext)
     .order("start_at", { ascending: false })
@@ -902,7 +902,7 @@ Admin.loadJobs = async function () {
   Admin.renderJobsPager(Admin._jobsCount);
   if (rows.length === 0) { $("#jobsTable").innerHTML = `<p class="muted">${t("no_data")}</p>`; return; }
 
-  const stMap = { running: t("status_running"), paused: t("status_paused"), done: t("status_done") };
+  const stMap = { running: t("status_running"), paused: t("status_paused"), done: t("status_done"), void: t("status_void") };
   const head = `<tr>
     <th>${t("name")}</th><th>${t("team")}</th>
     <th>${t("wo_no")}</th><th>${t("station")}</th><th>${t("work_content")}</th>
@@ -914,23 +914,27 @@ Admin.loadJobs = async function () {
     const emp = j.employees || {};
     const wm = j.work_minutes != null ? Math.round(j.work_minutes) : "";
     const pm = Number(j.paused_minutes) || 0;
-    const force = j.status !== "done" ? `<button class="btn small" data-act="force" data-id="${j.id}">${t("act_forceend")}</button>` : "";
+    const isVoid = j.status === "void";
+    const force = j.status !== "done" && !isVoid ? `<button class="btn small" data-act="force" data-id="${j.id}">${t("act_forceend")}</button>` : "";
     const stamp = (v) => v ? `${fmtDate(v)}<br><span class="muted" style="font-size:14px">${fmtTime(v)}</span>` : "";
-    return `<tr>
+    return `<tr${isVoid ? ' data-void="1"' : ""}>
       <td>${emp.name || ""}</td><td>${emp.team || ""}</td>
       <td>${j.work_order_no}</td><td>${j.station}</td><td>${j.work_content || ""}</td>
       <td style="white-space:nowrap">${stamp(j.start_at)}</td><td style="white-space:nowrap">${stamp(j.end_at)}</td>
       <td class="r">${pm ? pm : ""}</td><td class="r">${wm}</td>
       <td class="r">${j.qty != null ? j.qty : ""}</td><td class="r">${j.scrap_qty != null ? j.scrap_qty : ""}</td>
       <td class="r">${Admin.pgCell(j.progress_pct)}</td>
-      <td>${j.note || ""}</td><td>${stMap[j.status] || j.status}</td>
+      <td>${j.note || ""}</td><td${isVoid && j.void_reason ? ` title="${String(j.void_reason).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;")}"` : ""}>${stMap[j.status] || j.status}</td>
       ${Admin.canEditJobs() ? `<td style="white-space:nowrap">
-        <button class="btn small ghost" data-act="edit" data-id="${j.id}">${t("act_edit")}</button>
+        ${isVoid ? `<button class="btn small" data-act="unvoid" data-id="${j.id}">${t("act_unvoid")}</button>` : `<button class="btn small ghost" data-act="edit" data-id="${j.id}">${t("act_edit")}</button>
         ${force}
+        <button class="btn small ghost" data-act="void" data-id="${j.id}">${t("act_void")}</button>`}
         <button class="btn small danger" data-act="del" data-id="${j.id}">${t("act_delete")}</button>
       </td>` : ""}</tr>`;
   }).join("");
   $("#jobsTable").innerHTML = `<table>${head}${body}</table>`;
+  // 已作廢的列：資料淡化加刪除線，「還原」按鈕維持清楚；滑鼠停在狀態上看作廢原因
+  $$("#jobsTable tr[data-void] td:not(:last-child)").forEach((td) => { td.style.opacity = ".5"; td.style.textDecoration = "line-through"; });
 
   $$("#jobsTable button[data-act]").forEach((b) => { b.onclick = () => Admin.jobAction(b.dataset.act, b.dataset.id); });
 };
@@ -965,6 +969,10 @@ Admin.canEditJobs = function () { return !!(App.ME && App.ME.role === "主管");
 // 指派、異常處理：主管和組長能操作；員工只能看
 Admin.canOperate = function () { return !!(App.ME && ["主管", "組長"].includes(App.ME.role)); };
 
+Object.assign(window.I18N.zh, { status_void: "已作廢", act_void: "作廢", act_unvoid: "還原", void_ask: "作廢「{wo} {st}」這一筆？\n紀錄會留著，但不計工時、點數和報表。\n請寫原因（選填）：", void_done: "已作廢", unvoid_done: "已還原" });
+Object.assign(window.I18N.vi, { status_void: "Đã hủy", act_void: "Hủy", act_unvoid: "Khôi phục", void_ask: "Hủy bản ghi «{wo} {st}»?\nBản ghi vẫn được giữ lại nhưng không tính giờ, điểm và báo cáo.\nLý do (không bắt buộc):", void_done: "Đã hủy", unvoid_done: "Đã khôi phục" });
+
+
 Admin.jobAction = async function (act, id) {
   if (!Admin.canEditJobs()) return;
   const j = (Admin._jobs || []).find((x) => x.id === id);
@@ -983,6 +991,16 @@ Admin.jobAction = async function (act, id) {
     const { error } = await sb.from("jobs").delete().eq("id", id);
     if (error) return toast(t("err") + ": " + error.message, "err");
     toast(t("saved_del"), "ok"); Admin.loadJobs();
+  } else if (act === "void") {
+    const why = prompt(t("void_ask", { wo: j.work_order_no, st: j.station }), "");
+    if (why === null) return;
+    const { error } = await sb.rpc("void_job", { p_job_id: id, p_reason: why });
+    if (error) return toast(t("err") + ": " + error.message, "err");
+    toast(t("void_done"), "ok"); Admin.loadJobs();
+  } else if (act === "unvoid") {
+    const { error } = await sb.rpc("unvoid_job", { p_job_id: id });
+    if (error) return toast(t("err") + ": " + error.message, "err");
+    toast(t("unvoid_done"), "ok"); Admin.loadJobs();
   } else if (act === "force") {
     // 以前強制結束不帶數量，做出來的紀錄 qty 是空的（現有 5 筆就這樣來的），
     // 顆數進度會算不出來，所以改成一定要問。
@@ -1183,6 +1201,7 @@ Admin.loadAudit = async function () {
     const info = nameOf[j.employee_id];
     if (!info) return;
     const st = new Date(j.start_at);
+    if (j.status === "void") return;
     if (j.status !== "done") {
       if (fmtDate(st) < fmtDate(new Date())) {
         forgot.push({ id: j.employee_id, name: info.name, team: info.team || "", day: fmtDate(st), wo: j.work_order_no, station: j.station || "",
@@ -2108,6 +2127,7 @@ Admin.loadAssignList = async function () {
       const st = j.station || "";
       const k = j.employee_id + "|" + j.work_order_no + "|" + st;
       const wk = j.work_order_no + "|" + st;
+      if (j.status === "void") return;
       if (j.status === "done") {
         doneQty[k] = (doneQty[k] || 0) + (Number(j.qty) || 0);
         woDone[wk] = (woDone[wk] || 0) + (Number(j.qty) || 0);
