@@ -424,3 +424,57 @@ MyStats.openAppeal = function (pre) {
     toast(mt("a_sent"), "ok"); m.remove(); MyStats._apOpen = true; MyStats.render();
   };
 };
+
+// ============================================================
+//  員工在「報工紀錄」自己的那一列按「申請更正」：作廢整筆，或修改數量／報廢／結束時間／備註
+//  送出 → 申訴處理（主管通過後自動改好，並記下改前改後）。資料表：appeals（_live_v107、_live_v110）
+// ============================================================
+Object.assign(MyStats.TX.zh, {
+  c_btn: "申請更正", c_pend: "申請中", c_void: "已作廢", c_title: "申請更正這一筆報工", c_hint: "送出後主管會確認，通過後系統會自動改好。",
+  c_act: "你要做什麼？", c_act_void: "作廢整筆（我報錯單了）", c_act_edit: "修改內容（數量、報廢、時間或備註填錯）",
+  c_qty: "完成數量", c_scrap: "報廢數量", c_end: "結束時間", c_note: "備註", c_why: "原因（必填）", c_why_ph: "例：數量打錯，實際做 12 顆",
+  c_cancel: "取消", c_send: "送出給主管", c_need: "請寫原因，主管才知道怎麼處理", c_none: "你沒有改任何欄位", c_sent: "已送出給主管", c_fail: "送出失敗，請稍後再試",
+  c_now: "目前", a_edit: "修改：報工內容填錯",
+});
+Object.assign(MyStats.TX.vi, {
+  c_btn: "Xin sửa", c_pend: "Đang chờ", c_void: "Đã hủy", c_title: "Xin sửa lần báo công này", c_hint: "Sau khi gửi quản lý sẽ xác nhận; nếu được duyệt hệ thống tự sửa.",
+  c_act: "Bạn muốn làm gì?", c_act_void: "Hủy cả lần này (tôi báo nhầm lệnh)", c_act_edit: "Sửa nội dung (sai số lượng, phế phẩm, giờ hoặc ghi chú)",
+  c_qty: "Số lượng hoàn thành", c_scrap: "Số lượng phế phẩm", c_end: "Giờ kết thúc", c_note: "Ghi chú", c_why: "Lý do (bắt buộc)", c_why_ph: "VD: nhập sai số lượng, thực tế làm 12 cái",
+  c_cancel: "Hủy", c_send: "Gửi cho quản lý", c_need: "Hãy viết lý do để quản lý biết cách xử lý", c_none: "Bạn chưa sửa mục nào", c_sent: "Đã gửi cho quản lý", c_fail: "Gửi thất bại, vui lòng thử lại",
+  c_now: "Hiện tại", a_edit: "Sửa: nhập sai nội dung báo công",
+});
+
+MyStats.openCorrect = function (j, onDone) {
+  const E = msEsc, inp = "width:100%;box-sizing:border-box;padding:9px;border-radius:8px;background:#0f1722;color:#e8edf5;border:1px solid #2a3649;font-size:15px";
+  const toLocal = (iso) => { if (!iso) return ""; const d = new Date(iso), p = (n) => String(n).padStart(2, "0"); return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + "T" + p(d.getHours()) + ":" + p(d.getMinutes()); };
+  const item = `${fmtDate(j.start_at).slice(5).replace("-", "/")} ${fmtTime(j.start_at)}　${j.work_order_no} ${j.station || ""}`;
+  let m = document.getElementById("msCorrModal");
+  if (!m) { m = document.createElement("div"); m.id = "msCorrModal"; m.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:80;display:flex;align-items:center;justify-content:center;padding:14px"; document.body.appendChild(m); }
+  const fld = (id, label, val, type) => `<label style="display:block;font-size:13px;opacity:.7;margin:10px 0 3px">${label}　<span style="opacity:.6">${mt("c_now")}：${E(val === "" || val == null ? "—" : type === "datetime-local" ? toLocal(val).replace("T", " ") : val)}</span></label><input id="${id}" type="${type}" ${type === "number" ? 'step="any" min="0"' : ""} value="${E(type === "datetime-local" ? toLocal(val) : val == null ? "" : val)}" style="${inp}">`;
+  m.innerHTML = `<div style="background:#182030;color:#e8edf5;border:1px solid #2a3649;border-radius:16px;padding:18px;max-width:460px;width:100%;max-height:92vh;overflow:auto">
+    <h3 style="margin:0 0 4px">${mt("c_title")}</h3><div style="font-weight:700;margin-top:6px">${E(item)}</div><div style="font-size:12px;opacity:.7">${mt("c_hint")}</div>
+    <label style="display:block;font-size:13px;opacity:.7;margin:12px 0 4px">${mt("c_act")}</label>
+    <label style="display:block;margin:4px 0"><input type="radio" name="msCorrKind" value="void" style="width:18px!important;height:18px;display:inline-block;margin:0 8px 0 0;vertical-align:middle"> ${mt("c_act_void")}</label>
+    <label style="display:block;margin:4px 0"><input type="radio" name="msCorrKind" value="edit" checked style="width:18px!important;height:18px;display:inline-block;margin:0 8px 0 0;vertical-align:middle"> ${mt("c_act_edit")}</label>
+    <div id="msCorrEdit">${fld("msCQty", mt("c_qty"), j.qty, "number")}${fld("msCScrap", mt("c_scrap"), j.scrap_qty, "number")}${j.end_at ? fld("msCEnd", mt("c_end"), j.end_at, "datetime-local") : ""}${fld("msCNote", mt("c_note"), j.note || "", "text")}</div>
+    <label style="display:block;font-size:13px;opacity:.7;margin:12px 0 4px">${mt("c_why")}</label><textarea id="msCWhy" placeholder="${E(mt("c_why_ph"))}" style="${inp};min-height:70px;font-family:inherit"></textarea>
+    <div style="display:flex;gap:10px;margin-top:14px"><button type="button" class="btn ghost" style="flex:1" id="msCCancel">${mt("c_cancel")}</button><button type="button" class="btn primary" style="flex:1" id="msCSend">${mt("c_send")}</button></div></div>`;
+  const kind = () => m.querySelector('input[name="msCorrKind"]:checked').value;
+  m.querySelectorAll('input[name="msCorrKind"]').forEach((r) => { r.onchange = () => { m.querySelector("#msCorrEdit").style.display = kind() === "edit" ? "" : "none"; }; });
+  m.querySelector("#msCCancel").onclick = () => m.remove();
+  m.querySelector("#msCSend").onclick = async () => {
+    const why = m.querySelector("#msCWhy").value.trim(), k = kind();
+    if (!why) { const ta = m.querySelector("#msCWhy"); ta.style.borderColor = "#ff7a87"; ta.placeholder = mt("c_need"); return; }
+    const row = { employee_id: App.ME.id, kind: k, item, job_id: j.id, work_order_no: j.work_order_no || null, station: j.station || null, work_date: fmtDate(j.start_at), note: why };
+    if (k === "edit") {
+      const num = (id, cur) => { const v = m.querySelector(id).value.trim(); return v !== "" && Number(v) !== Number(cur) && isFinite(Number(v)) ? Number(v) : null; };
+      row.new_qty = num("#msCQty", j.qty); row.new_scrap = num("#msCScrap", j.scrap_qty);
+      const ev = m.querySelector("#msCEnd"); row.new_end = ev && ev.value && ev.value !== toLocal(j.end_at) ? new Date(ev.value).toISOString() : null;
+      const nv = m.querySelector("#msCNote").value.trim(); row.new_note = nv !== (j.note || "") ? nv : null;
+      if (row.new_qty == null && row.new_scrap == null && row.new_end == null && row.new_note == null) { toast(mt("c_none"), "err"); return; }
+    }
+    const { error } = await sb.from("appeals").insert(row);
+    if (error) { toast(mt("c_fail"), "err"); return; }
+    toast(mt("c_sent"), "ok"); m.remove(); if (onDone) onDone();
+  };
+};

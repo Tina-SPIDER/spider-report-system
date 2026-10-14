@@ -881,7 +881,7 @@ Admin.jobsQuery = function () {
 Admin.jobsSelect = function (opts) {
   const q = Admin.jobsQuery();
   return sb.from("jobs")
-    .select("id,start_at,end_at,paused_minutes,work_minutes,qty,scrap_qty,progress_pct,note,work_content,station,machine,status,void_reason,work_order_no,employees(name,team)", opts)
+    .select("id,employee_id,start_at,end_at,paused_minutes,work_minutes,qty,scrap_qty,progress_pct,note,work_content,station,machine,status,void_reason,work_order_no,employees(name,team)", opts)
     .gte("start_at", q.from)
     .lt("start_at", q.toNext)
     .order("start_at", { ascending: false })
@@ -902,6 +902,16 @@ Admin.loadJobs = async function () {
   Admin.renderJobsPager(Admin._jobsCount);
   if (rows.length === 0) { $("#jobsTable").innerHTML = `<p class="muted">${t("no_data")}</p>`; return; }
 
+  // 員工（含組長）看自己的紀錄時，每列多一顆「申請更正」；已有待處理的申請就顯示「申請中」
+  const canAsk = !Admin.canEditJobs() && !!(App.ME && App.ME.id);
+  const pendJobs = new Set();
+  if (canAsk) {
+    const ids = rows.filter((j) => j.employee_id === App.ME.id).map((j) => j.id);
+    if (ids.length) {
+      const { data: pa } = await sb.from("appeals").select("job_id").eq("employee_id", App.ME.id).eq("status", "待處理").in("kind", ["void", "edit"]).in("job_id", ids);
+      (pa || []).forEach((a) => pendJobs.add(a.job_id));
+    }
+  }
   const stMap = { running: t("status_running"), paused: t("status_paused"), done: t("status_done"), void: t("status_void") };
   const head = `<tr>
     <th>${t("name")}</th><th>${t("team")}</th>
@@ -909,7 +919,7 @@ Admin.loadJobs = async function () {
     <th>${t("jb_start")}</th><th>${t("jb_end")}</th>
     <th class="r">${t("jb_paused")}</th><th class="r">${t("work_min")}</th>
     <th class="r">${t("qty")}</th><th class="r">${t("scrap")}</th><th class="r">${t("pg_col")}</th>
-    <th>${t("note")}</th><th>${t("status")}</th>${Admin.canEditJobs() ? `<th>${t("actions")}</th>` : ""}</tr>`;
+    <th>${t("note")}</th><th>${t("status")}</th>${Admin.canEditJobs() || canAsk ? `<th>${t("actions")}</th>` : ""}</tr>`;
   const body = rows.map((j) => {
     const emp = j.employees || {};
     const wm = j.work_minutes != null ? Math.round(j.work_minutes) : "";
@@ -925,6 +935,7 @@ Admin.loadJobs = async function () {
       <td class="r">${j.qty != null ? j.qty : ""}</td><td class="r">${j.scrap_qty != null ? j.scrap_qty : ""}</td>
       <td class="r">${Admin.pgCell(j.progress_pct)}</td>
       <td>${j.note || ""}</td><td${isVoid && j.void_reason ? ` title="${String(j.void_reason).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;")}"` : ""}>${stMap[j.status] || j.status}</td>
+      ${canAsk ? `<td style="white-space:nowrap">${isVoid ? `<span class="muted">${t("status_void")}</span>` : j.employee_id !== App.ME.id ? "" : pendJobs.has(j.id) ? `<span class="badge warn">${mt("c_pend")}</span>` : `<button class="btn small ghost" data-act="ask" data-id="${j.id}">${mt("c_btn")}</button>`}</td>` : ""}
       ${Admin.canEditJobs() ? `<td style="white-space:nowrap">
         ${isVoid ? `<button class="btn small" data-act="unvoid" data-id="${j.id}">${t("act_unvoid")}</button>` : `<button class="btn small ghost" data-act="edit" data-id="${j.id}">${t("act_edit")}</button>
         ${force}
@@ -936,7 +947,12 @@ Admin.loadJobs = async function () {
   // 已作廢的列：資料淡化加刪除線，「還原」按鈕維持清楚；滑鼠停在狀態上看作廢原因
   $$("#jobsTable tr[data-void] td:not(:last-child)").forEach((td) => { td.style.opacity = ".5"; td.style.textDecoration = "line-through"; });
 
-  $$("#jobsTable button[data-act]").forEach((b) => { b.onclick = () => Admin.jobAction(b.dataset.act, b.dataset.id); });
+  $$("#jobsTable button[data-act]").forEach((b) => {
+    b.onclick = () => {
+      if (b.dataset.act === "ask") { const j = rows.find((x) => x.id === b.dataset.id); if (j) MyStats.openCorrect(j, Admin.loadJobs); return; }
+      Admin.jobAction(b.dataset.act, b.dataset.id);
+    };
+  });
 };
 
 // 分頁列：明確顯示總筆數，不會再有「悄悄被截斷」的情形
