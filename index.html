@@ -4,14 +4,14 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
   <title>通產工業 生產報工系統</title>
-  <link rel="stylesheet" href="css/style.css?v=110">
+  <link rel="stylesheet" href="css/style.css?v=111">
 </head>
 <body>
 
   <!-- 頂列 -->
   <header>
     <button id="btnMenu" class="hdr-btn menu-btn hide" aria-label="選單">☰</button>
-    <img src="logo.png?v=110" class="header-logo" alt="logo">
+    <img src="logo.png?v=111" class="header-logo" alt="logo">
     <h1 data-i18n="app_title">通產工業 生產報工系統</h1>
     <span id="whoami"></span>
     <button id="btnTools" class="hdr-btn hide" data-i18n="hdr_tools">📥 工具/下載</button>
@@ -37,7 +37,7 @@
   <section id="loginView">
     <div class="login-wrap">
       <div class="login-card">
-        <img src="logo.png?v=110" class="login-logo" alt="logo">
+        <img src="logo.png?v=111" class="login-logo" alt="logo">
         <h2 data-i18n="login">登入</h2>
         <form id="loginForm">
           <label data-i18n="account">帳號</label>
@@ -496,6 +496,11 @@
               <button id="btnJobsQuery" class="btn primary" data-i18n="query">查詢</button>
               <button id="btnJobsExport" class="btn ghost" data-i18n="export_excel">匯出 Excel</button>
             </div>
+            <div class="row" style="margin-top:8px">
+              <input id="jbKw" class="grow" data-i18n-ph="jb_kw_ph" placeholder="搜尋工單號碼／姓名／工序站（填了就不限日期）">
+              <button id="btnJobsClearKw" class="btn ghost" data-i18n="jb_kw_clear">清除搜尋</button>
+            </div>
+            <div id="jbHint" class="muted" style="font-size:14px;margin-top:6px"></div>
             <div id="jobsTable" style="margin-top:12px;overflow-x:auto"></div>
             <div id="jobsPager"></div>
           </div>
@@ -876,21 +881,21 @@
   <!-- SheetJS：讀取 Excel 檔 -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <!-- 設定與程式（?v= 版本號：更新後改數字即可避免快取） -->
-  <script src="js/config.js?v=110"></script>
-  <script src="js/i18n.js?v=110"></script>
-  <script src="js/auth.js?v=110"></script>
-  <script src="js/report.js?v=110"></script>
-  <script src="js/incident.js?v=110"></script>
-  <script src="js/todo.js?v=110"></script>
-  <script src="js/home.js?v=110"></script>
-  <script src="js/score.js?v=110"></script>
-  <script src="js/mystats.js?v=110"></script>
-  <script src="js/board.js?v=110"></script>
-  <script src="js/appeals.js?v=110"></script>
-  <script src="js/admin.js?v=110"></script>
-  <script src="js/scoreplan.js?v=110"></script>
-  <script src="js/calendar.js?v=110"></script>
-  <script src="js/nav.js?v=110"></script>
-  <script src="js/notify.js?v=110"></script>
+  <script src="js/config.js?v=111"></script>
+  <script src="js/i18n.js?v=111"></script>
+  <script src="js/auth.js?v=111"></script>
+  <script src="js/report.js?v=111"></script>
+  <script src="js/incident.js?v=111"></script>
+  <script src="js/todo.js?v=111"></script>
+  <script src="js/home.js?v=111"></script>
+  <script src="js/score.js?v=111"></script>
+  <script src="js/mystats.js?v=111"></script>
+  <script src="js/board.js?v=111"></script>
+  <script src="js/appeals.js?v=111"></script>
+  <script src="js/admin.js?v=111"></script>
+  <script src="js/scoreplan.js?v=111"></script>
+  <script src="js/calendar.js?v=111"></script>
+  <script src="js/nav.js?v=111"></script>
+  <script src="js/notify.js?v=111"></script>
 </body>
 </html>

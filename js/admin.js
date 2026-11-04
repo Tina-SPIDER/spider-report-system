@@ -857,9 +857,15 @@ Admin.initJobs = function () {
     $("#jbFrom").value = fmt(first);
     $("#jbTo").value = fmt(now);
   }
-  $("#btnJobsQuery").onclick = () => { Admin.jobsPage = 0; Admin.loadJobs(); };
+  const doQuery = async () => { Admin.jobsPage = 0; await Admin.prepJobsKw(); Admin.loadJobs(); };
+  $("#btnJobsQuery").onclick = doQuery;
   $("#btnJobsExport").onclick = Admin.exportJobs;
+  if ($("#jbKw")) {
+    $("#jbKw").onkeydown = (e) => { if (e.key === "Enter") doQuery(); };
+    $("#btnJobsClearKw").onclick = () => { $("#jbKw").value = ""; doQuery(); };
+  }
   Admin.jobsPage = 0;
+  Admin._kw = "";
   Admin.loadJobs();
 };
 
@@ -870,6 +876,8 @@ Admin.jobsPage = 0;
 // 查詢欄位 → 時間區間；排序一律 start_at + id，
 // 只用 start_at 排序不唯一（同秒開工會並列），分頁會重複或漏抓
 Admin.jobsQuery = function () {
+  const kw = Admin._kw || "";
+  if (kw) return { kw };          // 關鍵字查詢：找某一張工單時不限日期，整個資料庫都找
   const from = $("#jbFrom").value;
   const to = $("#jbTo").value;
   if (!from || !to) return null;
@@ -878,17 +886,38 @@ Admin.jobsQuery = function () {
   return { from: from + "T00:00:00", toNext: toNext.toISOString() };
 };
 
+// 關鍵字查詢前的準備：姓名存在 employees，要先換成 employee_id 才能一起比對。
+// 查詢按鈕按下時呼叫一次，之後翻頁、匯出都沿用這份快照。
+Admin.prepJobsKw = async function () {
+  const el = $("#jbKw");
+  const kw = el ? el.value.trim() : "";
+  Admin._kw = kw;
+  Admin._kwEmpIds = [];
+  if (!kw) return;
+  const { data } = await sb.from("employees").select("id").ilike("name", `%${kw}%`);
+  Admin._kwEmpIds = (data || []).map((e) => e.id);
+};
+
 Admin.jobsSelect = function (opts) {
   const q = Admin.jobsQuery();
-  return sb.from("jobs")
-    .select("id,employee_id,start_at,end_at,paused_minutes,work_minutes,qty,scrap_qty,progress_pct,note,work_content,station,machine,status,void_reason,work_order_no,employees(name,team)", opts)
-    .gte("start_at", q.from)
-    .lt("start_at", q.toNext)
+  let sel = sb.from("jobs")
+    .select("id,employee_id,start_at,end_at,paused_minutes,work_minutes,qty,scrap_qty,progress_pct,note,work_content,station,machine,status,void_reason,work_order_no,employees(name,team)", opts);
+  if (q.kw) {
+    // or 條件字串裡的逗號／括號／星號會被當語法，先換成空白
+    const k = q.kw.replace(/[,()*]/g, " ").trim();
+    const ors = [`work_order_no.ilike.*${k}*`, `station.ilike.*${k}*`, `work_content.ilike.*${k}*`];
+    if ((Admin._kwEmpIds || []).length) ors.push(`employee_id.in.(${Admin._kwEmpIds.join(",")})`);
+    if (k) sel = sel.or(ors.join(","));
+  } else {
+    sel = sel.gte("start_at", q.from).lt("start_at", q.toNext);
+  }
+  return sel
     .order("start_at", { ascending: false })
     .order("id", { ascending: false });
 };
 
 Admin.loadJobs = async function () {
+  if ($("#jbHint")) $("#jbHint").textContent = Admin._kw ? t("jb_kw_on", { k: Admin._kw }) : "";
   if (!Admin.jobsQuery()) return;
   const size = Admin.JOBS_PAGE_SIZE;
   const off = (Admin.jobsPage || 0) * size;
@@ -984,6 +1013,17 @@ Admin.renderJobsPager = function (total) {
 Admin.canEditJobs = function () { return !!(App.ME && App.ME.role === "主管"); };
 // 指派、異常處理：主管和組長能操作；員工只能看
 Admin.canOperate = function () { return !!(App.ME && ["主管", "組長"].includes(App.ME.role)); };
+
+Object.assign(window.I18N.zh, {
+  jb_kw_ph: "搜尋工單號碼／姓名／工序站（填了就不限日期）",
+  jb_kw_clear: "清除搜尋",
+  jb_kw_on: "目前是關鍵字搜尋「{k}」，不受上面日期限制。清除搜尋就回到日期區間。",
+});
+Object.assign(window.I18N.vi, {
+  jb_kw_ph: "Tìm theo số lệnh SX / tên / công đoạn (có nhập thì bỏ qua ngày)",
+  jb_kw_clear: "Xóa tìm kiếm",
+  jb_kw_on: "Đang tìm theo từ khóa «{k}», không giới hạn ngày. Xóa tìm kiếm để quay lại khoảng ngày.",
+});
 
 Object.assign(window.I18N.zh, { status_void: "已作廢", act_void: "作廢", act_unvoid: "還原", void_ask: "作廢「{wo} {st}」這一筆？\n紀錄會留著，但不計工時、點數和報表。\n請寫原因（選填）：", void_done: "已作廢", unvoid_done: "已還原" });
 Object.assign(window.I18N.vi, { status_void: "Đã hủy", act_void: "Hủy", act_unvoid: "Khôi phục", void_ask: "Hủy bản ghi «{wo} {st}»?\nBản ghi vẫn được giữ lại nhưng không tính giờ, điểm và báo cáo.\nLý do (không bắt buộc):", void_done: "Đã hủy", unvoid_done: "Đã khôi phục" });
@@ -1134,7 +1174,9 @@ Admin.exportJobs = async function () {
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(pa), "暫停明細");
   }
 
-  XLSX.writeFile(wb, `報工紀錄_${$("#jbFrom").value}_${$("#jbTo").value}.xlsx`);
+  XLSX.writeFile(wb, Admin._kw
+    ? `報工紀錄_${String(Admin._kw).replace(/[\\/:*?"<>|]/g, "")}.xlsx`
+    : `報工紀錄_${$("#jbFrom").value}_${$("#jbTo").value}.xlsx`);
   toast(t("export_ok", { n: rows.length }), "ok");
 };
 
