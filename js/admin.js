@@ -947,7 +947,7 @@ Admin.loadJobs = async function () {
     <th>${t("wo_no")}</th><th>${t("station")}</th><th>${t("work_content")}</th>
     <th>${t("jb_start")}</th><th>${t("jb_end")}</th>
     <th class="r">${t("jb_paused")}</th><th class="r">${t("work_min")}</th>
-    <th class="r">${t("qty")}</th><th class="r">${t("scrap")}</th><th class="r">${t("pg_col")}</th>
+    <th class="r">${t("qty")}</th><th class="r">${t("scrap")}</th><th class="r">${t("yield")}</th><th class="r">${t("pg_col")}</th>
     <th>${t("note")}</th><th>${t("status")}</th>${Admin.canEditJobs() || canAsk ? `<th>${t("actions")}</th>` : ""}</tr>`;
   const body = rows.map((j) => {
     const emp = j.employees || {};
@@ -955,6 +955,11 @@ Admin.loadJobs = async function () {
     const pm = Number(j.paused_minutes) || 0;
     const isVoid = j.status === "void";
     const force = j.status !== "done" && !isVoid ? `<button class="btn small" data-act="force" data-id="${j.id}">${t("act_forceend")}</button>` : "";
+    // 良率＝（完成數量－報廢）÷ 完成數量；完成數量含報廢，報廢比數量多＝填錯
+    const yq = Number(j.qty) || 0, ys = Number(j.scrap_qty) || 0;
+    const yCell = yq <= 0 ? (ys > 0 ? `<span class="badge err">⚠</span>` : "")
+      : ys > yq ? `<span class="badge err" title="報廢比完成數量多，疑似填錯">⚠</span>`
+      : ys > 0 ? `<span class="badge err">${((yq - ys) / yq * 100).toFixed(1)}</span>` : "100.0";
     const stamp = (v) => v ? `${fmtDate(v)}<br><span class="muted" style="font-size:14px">${fmtTime(v)}</span>` : "";
     return `<tr${isVoid ? ' data-void="1"' : ""}>
       <td>${emp.name || ""}</td><td>${emp.team || ""}</td>
@@ -962,6 +967,7 @@ Admin.loadJobs = async function () {
       <td style="white-space:nowrap">${stamp(j.start_at)}</td><td style="white-space:nowrap">${stamp(j.end_at)}</td>
       <td class="r">${pm ? pm : ""}</td><td class="r">${wm}</td>
       <td class="r">${j.qty != null ? j.qty : ""}</td><td class="r">${j.scrap_qty != null ? j.scrap_qty : ""}</td>
+      <td class="r">${yCell}</td>
       <td class="r">${Admin.pgCell(j.progress_pct)}</td>
       <td>${j.note || ""}</td><td${isVoid && j.void_reason ? ` title="${String(j.void_reason).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;")}"` : ""}>${stMap[j.status] || j.status}</td>
       ${canAsk ? `<td style="white-space:nowrap">${isVoid ? `<span class="muted">${t("status_void")}</span>` : j.employee_id !== App.ME.id ? "" : pendJobs.has(j.id) ? `<span class="badge warn">${mt("c_pend")}</span>` : `<button class="btn small ghost" data-act="ask" data-id="${j.id}">${mt("c_btn")}</button>`}</td>` : ""}
@@ -1142,16 +1148,18 @@ Admin.exportJobs = async function () {
   const stMap = { running: t("status_running"), paused: t("status_paused"), done: t("status_done") };
   const aoa = [[t("name"), t("team"), t("wo_no"), t("product"), t("station"), t("machine"), t("work_content"),
     t("jb_start_d"), t("jb_start_t"), t("jb_end_d"), t("jb_end_t"),
-    t("jb_paused"), t("work_min"), t("qty"), t("scrap"), t("pg_col") + "(%)", t("note"), t("status")]];
+    t("jb_paused"), t("work_min"), t("qty"), t("scrap"), t("yield"), t("pg_col") + "(%)", t("note"), t("status")]];
   rows.forEach((j) => {
     const e = j.employees || {};
+    const yq = Number(j.qty) || 0, ys = Number(j.scrap_qty) || 0;
     aoa.push([e.name || "", e.team || "", j.work_order_no, woNames[j.work_order_no] || "",
       j.station, j.machine || "", j.work_content || "",
       j.start_at ? fmtDate(j.start_at) : "", j.start_at ? fmtTime(j.start_at) : "",
       j.end_at ? fmtDate(j.end_at) : "", j.end_at ? fmtTime(j.end_at) : "",
       Number(j.paused_minutes) || 0,
       j.work_minutes != null ? Math.round(j.work_minutes) : "", j.qty != null ? j.qty : "",
-      j.scrap_qty != null ? j.scrap_qty : "", j.progress_pct != null ? Number(j.progress_pct) : "",
+      j.scrap_qty != null ? j.scrap_qty : "", yq > 0 ? Math.round((yq - ys) / yq * 1000) / 10 : "",
+      j.progress_pct != null ? Number(j.progress_pct) : "",
       j.note || "", stMap[j.status] || j.status]);
   });
   const wb = XLSX.utils.book_new();
