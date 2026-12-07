@@ -12,7 +12,7 @@ window.Batch = {
 Object.assign(window.I18N.zh, {
   bt_title: "合併報工（多張工單一起做）", bt_sub: "同一站、同一台、一起做的工單選在一起，按一次開始；結束時填數量，系統自動照數量拆分工時。",
   bt_station: "工作站", bt_g_work: "現場工站", bt_g_rd: "RD／文書", bt_g_os: "委外廠商", bt_pick: "請選擇",
-  bt_trip_send: "🚚 送出去", bt_trip_back: "📥 拿回來", bt_machine: "使用機台", bt_machine_new: "＋ 其他（自己輸入）", bt_machine_ph: "輸入機台名稱",
+  bt_trip_send: "🚚 送出去", bt_trip_back: "📥 拿回來", bt_machine: "使用機台", bt_machine_new: "其他（自己輸入）", bt_machine_ph: "請輸入機台或工具名稱",
   bt_busy: "{who} 使用中", bt_mine: "我有一批開著", bt_content: "作業內容", bt_content_ph: "請輸入這次在做什麼（必填）",
   bt_wos: "工單（可多選）", bt_search_ph: "打工單號碼／品名／客戶，點一下加入（Enter 加第一筆）", bt_no_hit: "找不到符合的工單", bt_use_free: "直接用「{q}」當工單號碼",
   bt_picked: "已選 {n} 張", bt_none_picked: "還沒選工單", bt_nowo_ok: "這一站可以不選工單", bt_pack: "📦 帶入全部還在外面的工單",
@@ -38,7 +38,7 @@ Object.assign(window.I18N.zh, {
 Object.assign(window.I18N.vi, {
   bt_title: "Báo công gộp (làm nhiều lệnh cùng lúc)", bt_sub: "Các lệnh cùng trạm, cùng máy, làm chung thì chọn chung, bấm bắt đầu một lần; khi kết thúc nhập số lượng, hệ thống tự chia thời gian theo số lượng.",
   bt_station: "Trạm", bt_g_work: "Trạm sản xuất", bt_g_rd: "RD／Giấy tờ", bt_g_os: "Nhà gia công ngoài", bt_pick: "Chọn",
-  bt_trip_send: "🚚 Gửi đi", bt_trip_back: "📥 Lấy về", bt_machine: "Máy sử dụng", bt_machine_new: "＋ Khác (tự nhập)", bt_machine_ph: "Nhập tên máy",
+  bt_trip_send: "🚚 Gửi đi", bt_trip_back: "📥 Lấy về", bt_machine: "Máy sử dụng", bt_machine_new: "Khác (tự nhập)", bt_machine_ph: "Nhập tên máy hoặc dụng cụ",
   bt_busy: "{who} đang dùng", bt_mine: "Tôi đang có một lô", bt_content: "Nội dung công việc", bt_content_ph: "Nhập việc đang làm (bắt buộc)",
   bt_wos: "Lệnh sản xuất (chọn nhiều)", bt_search_ph: "Gõ số lệnh／tên hàng／khách, bấm để thêm (Enter thêm dòng đầu)", bt_no_hit: "Không tìm thấy lệnh phù hợp", bt_use_free: "Dùng「{q}」làm số lệnh",
   bt_picked: "Đã chọn {n} lệnh", bt_none_picked: "Chưa chọn lệnh", bt_nowo_ok: "Trạm này có thể không chọn lệnh", bt_pack: "📦 Thêm tất cả lệnh còn ở ngoài",
@@ -87,6 +87,9 @@ Object.assign(window.I18N.vi, {
   };
   B.fail = (e) => toast(B.msg(e).text, "err");
 
+  // 合併報工可以選的機台：主管指定的清單與順序（2026-12-07）。要增減就改這一行的編號
+  B.MACHINES = ["A0101","A0102","A0104","A0105","A0106","A0107","A0108","A0109","A0111","A0112","A0313","A0214","A0315","A0316","A0117","A0218","A0219","A0220","A0121","A0122","A0323","A0327","A0228","A0230","B0101","C0201","C0102","C0103","C0204","C0105","C0306","C0307","C0308","C0109","C0110","C0111","C0113","C0114","C0115","C0116","A0329"];
+
   // ---------- 工站分類 ----------
   B.st = (code) => (B.boot.stations || []).find((s) => s.code === code) || { code, zh: code, vi: code, mode: null };
   B.stName = (code) => { const s = B.st(code); return window.LANG === "vi" ? (s.vi || s.zh || code) : (s.zh || code); };
@@ -96,6 +99,18 @@ Object.assign(window.I18N.vi, {
   B.noWoOk = (code) => ["other", "meeting"].includes(B.mode(code));
   B.woName = (w) => (w === NOWO ? t("bt_nowo") : w);
 
+  // 委外廠商排序用：近 60 天各廠商的委外報工次數（常用的排前面）。查不到就照名稱排，不影響使用
+  B.loadOsRank = async function () {
+    if (B.osRank || !sb.from) return;
+    try {
+      const since = new Date(Date.now() - 60 * 864e5).toISOString();
+      const { data, error } = await sb.from("jobs").select("station").in("job_kind", ["os_send", "os_back"]).gte("start_at", since).limit(2000);
+      if (error) throw error;
+      const r = {}; (data || []).forEach((j) => (r[j.station] = (r[j.station] || 0) + 1));
+      B.osRank = r;
+    } catch (_) { B.osRank = {}; }
+  };
+
   // ---------- 進報工頁時呼叫 ----------
   B.render = async function () {
     const card = q1("#batchCard");
@@ -104,6 +119,7 @@ Object.assign(window.I18N.vi, {
       if (!B.boot) B.boot = await B.rpc("batch_bootstrap");
     } catch (_) { card.classList.add("hide"); return; }                 // 資料庫還沒升級 → 不顯示
     if (!B.boot || !B.boot.enabled) { card.classList.add("hide"); return; }
+    await B.loadOsRank();
     card.classList.remove("hide");
     q1("#batchRoot").innerHTML = `
       <p class="muted" style="font-size:14px;margin:0 0 10px">${t("bt_sub")}</p>
@@ -263,9 +279,18 @@ Object.assign(window.I18N.vi, {
     const F = B.F, st = F.station, os = B.isOS(st), mode = B.mode(st);
     const sts = B.boot.stations || [];
     const grp = (label, arr) => (arr.length ? `<optgroup label="${label}">${arr.map((s) => `<option value="${esc(s.code)}"${s.code === st ? " selected" : ""}>${esc(B.stName(s.code))}</option>`).join("")}</optgroup>` : "");
-    const work = sts.filter((s) => !s.mode && !B.isOS(s.code)), rd = sts.filter((s) => s.mode);
-    const osl = (B.boot.os_stations || []).map((c) => B.st(c));
-    const mopts = (B.boot.machines || []).map((m) => {
+    // 站別照原本報工頁那份固定清單與順序（Report.TEMP_STATIONS），再加上 RD 新增的三站；委外廠商另外一組
+    const base = window.Report && Report.TEMP_STATIONS;
+    let main;
+    if (base && base.length) {
+      const list = base.slice(), i = list.indexOf("開工作單");
+      list.splice(i < 0 ? 0 : i + 1, 0, "開製程單＋品管單");
+      list.push("其他", "開會");
+      main = list.map((c) => B.st(c));
+    } else main = sts.filter((s) => !B.isOS(s.code));
+    const rank = B.osRank || {};
+    const osl = (B.boot.os_stations || []).slice().sort((a, b) => (rank[b] || 0) - (rank[a] || 0) || a.localeCompare(b, "zh-Hant")).map((c) => B.st(c));
+    const mopts = B.MACHINES.map((c) => (B.boot.machines || []).find((m) => m.code.startsWith(c + "-"))).filter(Boolean).map((m) => {
       const lock = m.busy && !m.mine;
       return `<option value="${esc(m.code)}"${m.code === F.machine ? " selected" : ""}${lock ? " disabled" : ""}>${esc(m.name)}${m.busy ? "（" + (m.mine ? t("bt_mine") : t("bt_busy", { who: esc(m.busy) })) + "）" : ""}</option>`;
     }).join("");
@@ -273,7 +298,7 @@ Object.assign(window.I18N.vi, {
     box.innerHTML = `
       <div class="bt-new">
         <label>${t("bt_station")} <span class="req">*</span></label>
-        <select id="btStation"><option value="">${t("bt_pick")}</option>${grp(t("bt_g_work"), work)}${grp(t("bt_g_rd"), rd)}${grp(t("bt_g_os"), osl)}</select>
+        <select id="btStation"><option value="">${t("bt_pick")}</option>${grp(t("bt_station"), main)}${grp(t("bt_g_os"), osl)}</select>
         ${os ? `<div class="seg" style="margin-top:8px">
             <button type="button" class="btn small ${F.trip === "os_send" ? "primary" : "ghost"}" data-trip="os_send">${t("bt_trip_send")}</button>
             <button type="button" class="btn small ${F.trip === "os_back" ? "primary" : "ghost"}" data-trip="os_back">${t("bt_trip_back")}</button></div>` : ""}
@@ -294,7 +319,7 @@ Object.assign(window.I18N.vi, {
     q1("#btStation", box).onchange = (ev) => { Object.assign(F, { station: ev.target.value, wos: [], kinds: {}, machine: "", machineNew: false, content: "" }); B.hits = []; B.drawForm(); };
     qa("[data-trip]", box).forEach((x) => (x.onclick = () => { F.trip = x.dataset.trip; F.wos = []; B.drawForm(); }));
     const ms = q1("#btMachine", box);
-    if (ms) ms.onchange = () => { F.machineNew = ms.value === "__new"; F.machine = F.machineNew ? "" : ms.value; q1("#btMachineNew", box).classList.toggle("hide", !F.machineNew); };
+    if (ms) ms.onchange = () => { F.machineNew = ms.value === "__new"; F.machine = F.machineNew ? "" : ms.value; const x = q1("#btMachineNew", box); x.classList.toggle("hide", !F.machineNew); if (F.machineNew) { x.value = ""; x.focus(); } };
     const mn = q1("#btMachineNew", box); if (mn) mn.oninput = () => { F.machine = mn.value.trim(); };
     const ct = q1("#btContent", box); if (ct) ct.oninput = () => { F.content = ct.value; };
     qa("[data-emp]", box).forEach((x) => (x.onclick = () => {
