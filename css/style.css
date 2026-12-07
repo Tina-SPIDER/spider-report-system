@@ -471,3 +471,32 @@ tr.ld-detail td{background:var(--card2);padding:10px 12px}
 .ms-item .ms-amt{position:absolute;right:0;top:8px;font-weight:700}
 
 #boardFrame{width:100%;height:calc(100vh - 150px);min-height:600px;border:1px solid var(--line);border-radius:var(--radius);background:var(--bg)}
+
+/* ---------- 合併報工（v114）---------- */
+.bt-notice{border:1px solid rgba(251,191,36,.45);background:rgba(251,191,36,.1);border-radius:10px;padding:10px 12px;margin-bottom:10px}
+.bt-wos,.bt-people{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.bt-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--card2);color:var(--txt);border-radius:999px;padding:5px 11px;font-size:15px}
+.bt-chip b{cursor:pointer;color:var(--muted);font-weight:700}
+.bt-chip.pick{cursor:pointer}
+.bt-chip.sel{background:rgba(37,99,235,.25);border-color:var(--primary)}
+.bt-hits{max-height:260px;overflow:auto;margin-top:6px}
+.bt-hit{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:6px;cursor:pointer;background:var(--card2)}
+.bt-hit:hover{border-color:var(--primary)}
+.bt-phase{display:flex;gap:6px;margin:6px 0}
+.bt-phase .btn{flex:1;padding:8px 4px}
+.bt-phase .btn small,.rw-opt small{display:block;font-size:12px;opacity:.8}
+.bt-phase-now{font-size:14px;color:var(--muted);margin-bottom:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.bt-phase-now b{color:var(--go)}
+.bt-new{border-top:1px dashed var(--line);margin-top:10px;padding-top:4px}
+.bt-item{border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px;background:var(--card2)}
+.bt-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.bt-grid label{font-size:13px;margin:6px 0 0}
+.bt-hint{font-size:14px;background:rgba(37,99,235,.14);border:1px solid rgba(37,99,235,.35);border-radius:8px;padding:8px 10px;margin:0 0 8px}
+.bt-err{color:#fca5a5;background:rgba(248,113,113,.12);border:1px solid rgba(248,113,113,.35);border-radius:8px;padding:8px 10px;margin-top:8px;font-size:15px}
+.bt-rec{margin-top:14px;border-top:1px dashed var(--line);padding-top:10px}
+.bt-rec summary{cursor:pointer;font-weight:700}
+.bt-table{width:100%;border-collapse:collapse;font-size:14px}
+.bt-table th,.bt-table td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top;white-space:nowrap}
+.bt-table th{color:var(--muted);font-weight:600}
+.bt-table.inner{font-size:13px;background:var(--card2);border-radius:8px}
+.bt-sub>td{padding:0 8px 10px 24px}

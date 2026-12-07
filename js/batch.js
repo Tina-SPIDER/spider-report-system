@@ -1,0 +1,595 @@
+// ============================================================
+//  合併報工（批次）＋自動拆分工時　v114
+//    一次選好幾張工單 → 按一次開始 → 結束時填數量 → 系統照數量比例拆分工時。
+//    只透過 sb.rpc 呼叫 batch_* 函式；資料庫還沒升級（函式不存在）或不在試用名單 → 整塊不顯示，
+//    原本的單張報工完全不受影響。
+// ============================================================
+window.Batch = {
+  boot: null, open: [], notices: [], at: 0, hits: [], rec: null, timer: null,
+  F: { station: "", trip: "os_send", machine: "", wos: [], people: [], content: "", kinds: {} },
+};
+
+Object.assign(window.I18N.zh, {
+  bt_title: "合併報工（多張工單一起做）", bt_sub: "同一站、同一台、一起做的工單選在一起，按一次開始；結束時填數量，系統自動照數量拆分工時。",
+  bt_station: "工作站", bt_g_work: "現場工站", bt_g_rd: "RD／文書", bt_g_os: "委外廠商", bt_pick: "請選擇",
+  bt_trip_send: "🚚 送出去", bt_trip_back: "📥 拿回來", bt_machine: "使用機台", bt_machine_new: "＋ 其他（自己輸入）", bt_machine_ph: "輸入機台名稱",
+  bt_busy: "{who} 使用中", bt_mine: "我有一批開著", bt_content: "作業內容", bt_content_ph: "請輸入這次在做什麼（必填）",
+  bt_wos: "工單（可多選）", bt_search_ph: "打工單號碼／品名／客戶，點一下加入（Enter 加第一筆）", bt_no_hit: "找不到符合的工單", bt_use_free: "直接用「{q}」當工單號碼",
+  bt_picked: "已選 {n} 張", bt_none_picked: "還沒選工單", bt_nowo_ok: "這一站可以不選工單", bt_pack: "📦 帶入全部還在外面的工單",
+  bt_qty: "數量", bt_done: "已做", bt_out: "在外", bt_not_route: "不在途程", bt_shipped: "已出貨",
+  bt_people: "一起做的人（選了對方就不用自己再報）", bt_start: "▶ 開始這一批", bt_need_station: "請先選工作站", bt_need_machine: "請選使用機台", bt_need_wo: "請至少選 1 張工單", bt_need_content: "請輸入作業內容",
+  bt_started: "已開始 {no}", bt_running: "進行中的批次", bt_no_open: "目前沒有進行中的批次",
+  bt_pause: "⏸ 暫停", bt_resume: "▶ 繼續", bt_pause_all: "⏸ 全部暫停", bt_resume_all: "▶ 全部繼續", bt_end: "✔ 結束並填數量", bt_change: "＋／－ 工單", bt_members: "👥 人員",
+  bt_paused: "暫停中", bt_run: "進行中", bt_elapsed: "已做", bt_min: "分", bt_grace: "🕐 剛開始 5 分鐘內：漏加的工單可以直接補進這一批",
+  bt_over12: "⚠ 超過 12 小時沒結束", bt_ph0: "架模校正", bt_ph1: "實機加工", bt_ph2: "品檢", bt_ph_now: "現在計時：{p}", bt_ph_next: "做完了，下一段 →",
+  bt_reason_title: "已經暫停了。原因是？", bt_reason_sub: "已經先幫您停下來，原因可以現在選，也可以略過。", bt_skip: "略過", bt_reason_other_ph: "其他原因",
+  bt_end_title: "結束 {no}：填數量", bt_chg_title: "變更工單前，先填目前為止的數量", bt_multi_hint: "👥 這一批有 {n} 個人：數量請填「每個人自己的份」。",
+  bt_proc: "本批加工數量", bt_ok_qty: "完成（良品）", bt_scrap: "報廢", bt_pct: "本站完成度", bt_pct_pick: "請選", bt_os_qty_send: "送出顆數", bt_os_qty_back: "取回良品", bt_os_ng: "不良", bt_due_back: "預計回廠日", bt_note: "備註",
+  bt_wo_total: "工單 {q}／已做 {d}", bt_wo_out: "還在外面 {o}", bt_err_proc: "{wo}：本批加工數量必填，而且不可為 0", bt_err_sum: "{wo}：完成＋報廢 超過 本批加工數量", bt_err_os: "{wo}：數量必填，而且不可為 0",
+  bt_confirm_end: "確定結束", bt_ended: "已結束 {no}，批次工時 {m} 分", bt_cancel: "取消", bt_ok: "確定",
+  bt_same_title: "這台機台您已經有一批開著", bt_same_join: "把新選的工單加入那一批", bt_chg_h: "調整這一批的工單", bt_chg_grace: "這一批才剛開始（5 分鐘內），調整會直接併入，不用填數量。",
+  bt_chg_split: "已超過 5 分鐘：調整後系統會先結束目前這一批（要填到目前為止的數量），再自動開新的一批接著算。", bt_chg_keep1: "至少要留 1 張工單；全部做完請直接按結束", bt_changed: "工單已調整", bt_changed_new: "已結束舊批，接著開 {no}",
+  bt_mem_h: "這一批的人員", bt_mem_add: "加人進來", bt_leave: "我先離開", bt_remove: "移出", bt_left: "已離開", bt_mem_added: "已加入 {n}", bt_mem_left: "已離開這一批",
+  bt_seen: "知道了", bt_not_me: "不是我，退出", bt_rw_title: "{wo} 這一站已經做滿了", bt_rw_sub: "還要再做的話，請選是哪一種：",
+  bt_rec: "📋 批次紀錄", bt_rec_load: "查詢", bt_rec_none: "這段期間沒有批次", bt_rec_no: "批次編號", bt_rec_where: "工站／機台", bt_rec_who: "人員", bt_rec_time: "開始–結束",
+  bt_rec_work: "批次工時", bt_rec_labor: "人工工時", bt_rec_ph: "架模／加工／品檢", bt_rec_pz: "暫停", bt_rec_st: "狀態", bt_rec_done: "已結束", bt_rec_alloc: "分攤工時", bt_rec_prev: "接續 {no}",
+  bt_nowo: "無工單", bt_kind_rework: "重工", bt_kind_touchup: "稍微整修", bt_kind_other: "其他",
+});
+Object.assign(window.I18N.vi, {
+  bt_title: "Báo công gộp (làm nhiều lệnh cùng lúc)", bt_sub: "Các lệnh cùng trạm, cùng máy, làm chung thì chọn chung, bấm bắt đầu một lần; khi kết thúc nhập số lượng, hệ thống tự chia thời gian theo số lượng.",
+  bt_station: "Trạm", bt_g_work: "Trạm sản xuất", bt_g_rd: "RD／Giấy tờ", bt_g_os: "Nhà gia công ngoài", bt_pick: "Chọn",
+  bt_trip_send: "🚚 Gửi đi", bt_trip_back: "📥 Lấy về", bt_machine: "Máy sử dụng", bt_machine_new: "＋ Khác (tự nhập)", bt_machine_ph: "Nhập tên máy",
+  bt_busy: "{who} đang dùng", bt_mine: "Tôi đang có một lô", bt_content: "Nội dung công việc", bt_content_ph: "Nhập việc đang làm (bắt buộc)",
+  bt_wos: "Lệnh sản xuất (chọn nhiều)", bt_search_ph: "Gõ số lệnh／tên hàng／khách, bấm để thêm (Enter thêm dòng đầu)", bt_no_hit: "Không tìm thấy lệnh phù hợp", bt_use_free: "Dùng「{q}」làm số lệnh",
+  bt_picked: "Đã chọn {n} lệnh", bt_none_picked: "Chưa chọn lệnh", bt_nowo_ok: "Trạm này có thể không chọn lệnh", bt_pack: "📦 Thêm tất cả lệnh còn ở ngoài",
+  bt_qty: "SL", bt_done: "Đã làm", bt_out: "Ở ngoài", bt_not_route: "Không trong quy trình", bt_shipped: "Đã xuất",
+  bt_people: "Người làm chung (đã chọn thì người đó không cần tự báo)", bt_start: "▶ Bắt đầu lô này", bt_need_station: "Hãy chọn trạm", bt_need_machine: "Hãy chọn máy", bt_need_wo: "Chọn ít nhất 1 lệnh", bt_need_content: "Hãy nhập nội dung công việc",
+  bt_started: "Đã bắt đầu {no}", bt_running: "Lô đang làm", bt_no_open: "Hiện không có lô nào đang làm",
+  bt_pause: "⏸ Tạm dừng", bt_resume: "▶ Tiếp tục", bt_pause_all: "⏸ Dừng tất cả", bt_resume_all: "▶ Tiếp tục tất cả", bt_end: "✔ Kết thúc và nhập số lượng", bt_change: "＋／－ Lệnh", bt_members: "👥 Người",
+  bt_paused: "Đang dừng", bt_run: "Đang làm", bt_elapsed: "Đã làm", bt_min: "phút", bt_grace: "🕐 Trong 5 phút đầu: lệnh quên thêm có thể bổ sung thẳng vào lô này",
+  bt_over12: "⚠ Quá 12 giờ chưa kết thúc", bt_ph0: "Gá khuôn・hiệu chỉnh", bt_ph1: "Gia công", bt_ph2: "Kiểm tra", bt_ph_now: "Đang tính giờ: {p}", bt_ph_next: "Xong, sang bước sau →",
+  bt_reason_title: "Đã tạm dừng. Lý do?", bt_reason_sub: "Đã dừng giúp bạn rồi, lý do có thể chọn bây giờ hoặc bỏ qua.", bt_skip: "Bỏ qua", bt_reason_other_ph: "Lý do khác",
+  bt_end_title: "Kết thúc {no}: nhập số lượng", bt_chg_title: "Trước khi đổi lệnh, nhập số lượng đến lúc này", bt_multi_hint: "👥 Lô này có {n} người: nhập số lượng「phần của mỗi người」.",
+  bt_proc: "SL gia công lô này", bt_ok_qty: "Hoàn thành (đạt)", bt_scrap: "Phế", bt_pct: "Tiến độ trạm này", bt_pct_pick: "Chọn", bt_os_qty_send: "SL gửi đi", bt_os_qty_back: "SL đạt lấy về", bt_os_ng: "Không đạt", bt_due_back: "Ngày dự kiến về", bt_note: "Ghi chú",
+  bt_wo_total: "Lệnh {q}／đã làm {d}", bt_wo_out: "Còn ở ngoài {o}", bt_err_proc: "{wo}: phải nhập SL gia công, không được bằng 0", bt_err_sum: "{wo}: Hoàn thành＋Phế vượt quá SL gia công", bt_err_os: "{wo}: phải nhập số lượng, không được bằng 0",
+  bt_confirm_end: "Xác nhận kết thúc", bt_ended: "Đã kết thúc {no}, thời gian lô {m} phút", bt_cancel: "Hủy", bt_ok: "Xác nhận",
+  bt_same_title: "Máy này bạn đang có một lô", bt_same_join: "Thêm các lệnh mới chọn vào lô đó", bt_chg_h: "Điều chỉnh lệnh của lô này", bt_chg_grace: "Lô vừa bắt đầu (trong 5 phút), điều chỉnh sẽ gộp thẳng, không cần nhập số lượng.",
+  bt_chg_split: "Đã quá 5 phút: hệ thống sẽ kết thúc lô hiện tại (phải nhập số lượng đến lúc này) rồi tự mở lô mới tính tiếp.", bt_chg_keep1: "Phải giữ ít nhất 1 lệnh; làm xong hết thì bấm kết thúc", bt_changed: "Đã điều chỉnh lệnh", bt_changed_new: "Đã kết thúc lô cũ, mở tiếp {no}",
+  bt_mem_h: "Người trong lô này", bt_mem_add: "Thêm người", bt_leave: "Tôi rời trước", bt_remove: "Đưa ra", bt_left: "Đã rời", bt_mem_added: "Đã thêm {n}", bt_mem_left: "Đã rời lô này",
+  bt_seen: "Đã biết", bt_not_me: "Không phải tôi, rời lô", bt_rw_title: "{wo} trạm này đã làm đủ", bt_rw_sub: "Nếu còn làm tiếp, hãy chọn loại:",
+  bt_rec: "📋 Lịch sử lô", bt_rec_load: "Tra cứu", bt_rec_none: "Khoảng thời gian này không có lô", bt_rec_no: "Số lô", bt_rec_where: "Trạm／Máy", bt_rec_who: "Người", bt_rec_time: "Bắt đầu–Kết thúc",
+  bt_rec_work: "Giờ lô", bt_rec_labor: "Giờ công", bt_rec_ph: "Gá／Gia công／Kiểm", bt_rec_pz: "Dừng", bt_rec_st: "Trạng thái", bt_rec_done: "Đã kết thúc", bt_rec_alloc: "Giờ phân bổ", bt_rec_prev: "Nối tiếp {no}",
+  bt_nowo: "Không lệnh", bt_kind_rework: "Làm lại", bt_kind_touchup: "Sửa nhẹ", bt_kind_other: "Khác",
+});
+
+(function () {
+  const B = window.Batch;
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const q1 = (sel, root) => (root || document).querySelector(sel);
+  const qa = (sel, root) => Array.from((root || document).querySelectorAll(sel));
+  const num = (v) => (v === "" || v == null ? null : Number(v));
+  const r1 = (n) => Math.round(Number(n || 0) * 10) / 10;
+  const hm = (iso) => { if (!iso) return ""; const d = new Date(iso); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
+  const md = (iso) => { const d = new Date(iso); return (d.getMonth() + 1) + "/" + d.getDate(); };
+  const ymd = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  const NOWO = "無工單";
+
+  B.rpc = async function (fn, args) {
+    const { data, error } = await sb.rpc(fn, args || {});
+    if (error) throw error;
+    return data;
+  };
+  // 資料庫丟出來的訊息：BATCH_代碼|參數|給人看的中文
+  B.msg = function (e) {
+    const m = String((e && e.message) || e || "");
+    if (/^BATCH_/.test(m)) { const p = m.split("|"); return { code: p[0], arg: p[1], text: p[p.length - 1] }; }
+    return { code: "", text: window.rpcErr ? rpcErr(e) : m };
+  };
+  B.fail = (e) => toast(B.msg(e).text, "err");
+
+  // ---------- 工站分類 ----------
+  B.st = (code) => (B.boot.stations || []).find((s) => s.code === code) || { code, zh: code, vi: code, mode: null };
+  B.stName = (code) => { const s = B.st(code); return window.LANG === "vi" ? (s.vi || s.zh || code) : (s.zh || code); };
+  B.isOS = (code) => (B.boot.os_stations || []).includes(code);
+  B.mode = (code) => B.st(code).mode || null;                          // desk / other / meeting
+  B.needMachine = (code) => !!code && !B.isOS(code) && !B.mode(code);
+  B.noWoOk = (code) => ["other", "meeting"].includes(B.mode(code));
+  B.woName = (w) => (w === NOWO ? t("bt_nowo") : w);
+
+  // ---------- 進報工頁時呼叫 ----------
+  B.render = async function () {
+    const card = q1("#batchCard");
+    if (!card || !window.sb || !App.ME) return;
+    try {
+      if (!B.boot) B.boot = await B.rpc("batch_bootstrap");
+    } catch (_) { card.classList.add("hide"); return; }                 // 資料庫還沒升級 → 不顯示
+    if (!B.boot || !B.boot.enabled) { card.classList.add("hide"); return; }
+    card.classList.remove("hide");
+    q1("#batchRoot").innerHTML = `
+      <p class="muted" style="font-size:14px;margin:0 0 10px">${t("bt_sub")}</p>
+      <div id="btNotices"></div><div id="btOpen"></div><div id="btForm"></div><div id="btRec"></div>`;
+    B.drawForm(); B.drawRec();
+    try { await B.rpc("batch_check_overdue"); } catch (_) {}
+    await B.load();
+    if (!B.timer) B.timer = setInterval(B.tick, 1000);
+  };
+
+  B.load = async function () {
+    try {
+      const d = await B.rpc("batch_my_open");
+      B.open = d.batches || []; B.notices = d.notices || []; B.at = Date.now();
+    } catch (e) { return B.fail(e); }
+    B.drawOpen();
+    if (window.Report && Report.jobs && Report.jobs.some((j) => j.batch_id)) Report.loadRunning();
+  };
+  B.refreshMachines = async function () { try { B.boot = await B.rpc("batch_bootstrap"); } catch (_) {} B.drawForm(); };
+
+  // ---------- 通知＋進行中的批次 ----------
+  B.liveMin = (b) => Number(b.minutes || 0) + (b.status === "running" ? (Date.now() - B.at) / 60000 : 0);
+  B.clock = function (min) {
+    const s = Math.max(0, Math.floor(min * 60)), p = (n) => String(n).padStart(2, "0");
+    return p(Math.floor(s / 3600)) + ":" + p(Math.floor((s % 3600) / 60)) + ":" + p(s % 60);
+  };
+  B.tick = function () {
+    if (App.activeView !== "report") return;
+    qa("[data-bt-timer]").forEach((el) => {
+      const b = B.open.find((x) => x.id === el.dataset.btTimer);
+      if (b) el.textContent = t("bt_elapsed") + " " + B.clock(B.liveMin(b));
+    });
+  };
+  B.hasPhase = (b) => !b.trip && !b.mode && /^[A-Z][0-9]{4}/.test(b.machine || "");   // 三段時間只有真正的設備才需要
+
+  B.drawOpen = function () {
+    const nb = q1("#btNotices"), ob = q1("#btOpen");
+    if (!nb || !ob) return;
+    nb.innerHTML = B.notices.map((n) => `
+      <div class="bt-notice" data-id="${n.id}">
+        <div>${n.kind === "over12h" ? "⏰" : n.kind === "left" ? "👋" : "👥"} ${esc(n.message)} <span class="muted" style="font-size:12px">${md(n.created_at)} ${hm(n.created_at)}</span></div>
+        <div class="job-btns">
+          <button class="btn small primary" data-act="seen">${t("bt_seen")}</button>
+          ${n.kind === "added" && n.open ? `<button class="btn small danger" data-act="notme" data-batch="${n.batch_id}">${t("bt_not_me")}</button>` : ""}
+        </div>
+      </div>`).join("");
+    qa("button", nb).forEach((bn) => (bn.onclick = async () => {
+      const id = Number(bn.closest(".bt-notice").dataset.id);
+      try {
+        if (bn.dataset.act === "notme") await B.rpc("batch_leave", { p_batch: bn.dataset.batch });
+        await B.rpc("batch_notice_seen", { p_id: id });
+      } catch (e) { B.fail(e); }
+      B.load();
+    }));
+
+    if (!B.open.length) { ob.innerHTML = ""; return; }
+    const anyRun = B.open.some((b) => b.status === "running"), anyPz = B.open.some((b) => b.status === "paused");
+    ob.innerHTML = `
+      <div class="row" style="justify-content:space-between;align-items:center;margin:4px 0 8px">
+        <strong>${t("bt_running")}（${B.open.length}）</strong>
+        <span>
+          ${anyRun ? `<button class="btn small ghost" id="btPauseAll">${t("bt_pause_all")}</button>` : ""}
+          ${anyPz ? `<button class="btn small" id="btResumeAll">${t("bt_resume_all")}</button>` : ""}
+        </span>
+      </div>` + B.open.map((b) => {
+      const pz = b.status === "paused";
+      const mem = (b.members || []).filter((m) => !m.left_at).map((m) => esc(m.name)).join("、");
+      const tripTag = b.trip === "os_send" ? ` <span class="badge warn">${t("bt_trip_send")}</span>` : b.trip === "os_back" ? ` <span class="badge warn">${t("bt_trip_back")}</span>` : "";
+      const phase = B.hasPhase(b) ? `
+        <div class="bt-phase">
+          ${[0, 1, 2].map((p) => `<button class="btn small ${b.phase === p ? "primary" : "ghost"}" data-act="phase" data-p="${p}">${t("bt_ph" + p)}<small>${r1((b.phase_minutes || [])[p])} ${t("bt_min")}</small></button>`).join("")}
+        </div>
+        <div class="bt-phase-now">${t("bt_ph_now", { p: "<b>" + t("bt_ph" + b.phase) + "</b>" })}
+          ${b.phase < 2 ? `<button class="btn small" data-act="phase" data-p="${b.phase + 1}">${t("bt_ph_next")}</button>` : ""}</div>` : "";
+      return `
+      <div class="job-card ${pz ? "paused" : ""}${b.over12h ? " over" : ""}" data-id="${b.id}">
+        <div class="job-head">
+          <strong>${esc(b.batch_no)}</strong>
+          <span><span class="badge ${pz ? "warn" : "go"}">${pz ? t("bt_paused") + (b.pause_reason && b.pause_reason !== "未填原因" ? "・" + esc(b.pause_reason) : "") : t("bt_run")}</span>${tripTag}${b.over12h ? ` <span class="badge err">${t("bt_over12")}</span>` : ""}</span>
+        </div>
+        <div class="job-sub">${esc(B.stName(b.station))}${b.machine ? " · 🛠 " + esc(b.machine) : ""}${b.content ? " · 📝 " + esc(b.content) : ""} · ${hm(b.start_at)}～</div>
+        <div class="job-sub">👥 ${mem}</div>
+        <div class="bt-wos">${(b.items || []).map((i) => `<span class="bt-chip" title="${esc(i.product || "")}">${esc(B.woName(i.wo))}${i.kind && !b.trip ? " 🔁" : ""}</span>`).join("")}</div>
+        <div class="job-timer" data-bt-timer="${b.id}">${t("bt_elapsed")} ${B.clock(B.liveMin(b))}</div>
+        ${phase}
+        ${b.grace ? `<div class="muted" style="font-size:13px">${t("bt_grace")}</div>` : ""}
+        <div class="job-btns">
+          ${pz ? `<button class="btn small" data-act="resume">${t("bt_resume")}</button>` : `<button class="btn small ghost" data-act="pause">${t("bt_pause")}</button>`}
+          <button class="btn small ghost" data-act="change">${t("bt_change")}</button>
+          <button class="btn small ghost" data-act="members">${t("bt_members")}</button>
+          <button class="btn small primary" data-act="end">${t("bt_end")}</button>
+        </div>
+      </div>`;
+    }).join("");
+
+    const pa = q1("#btPauseAll"), ra = q1("#btResumeAll");
+    if (pa) pa.onclick = async () => { try { await B.rpc("batch_pause_all", { p_reason: null }); await B.load(); B.askReason(B.open.filter((b) => b.status === "paused").map((b) => b.id)); } catch (e) { B.fail(e); } };
+    if (ra) ra.onclick = async () => { try { await B.rpc("batch_resume_all"); } catch (e) { B.fail(e); } B.load(); };
+    qa(".job-card", ob).forEach((card) => qa("button", card).forEach((bn) => (bn.onclick = () => B.act(card.dataset.id, bn.dataset.act, bn))));
+  };
+
+  B.act = async function (id, act, bn) {
+    const b = B.open.find((x) => x.id === id);
+    if (!b) return;
+    try {
+      if (act === "pause") { await B.rpc("batch_pause", { p_batch: id, p_reason: null }); await B.load(); return B.askReason([id]); }
+      if (act === "resume") { await B.rpc("batch_resume", { p_batch: id }); return B.load(); }
+      if (act === "phase") { await B.rpc("batch_set_phase", { p_batch: id, p_phase: Number(bn.dataset.p) }); return B.load(); }
+      if (act === "end") return B.openEnd(b);
+      if (act === "change") return B.openChange(b, []);
+      if (act === "members") return B.openMembers(b);
+    } catch (e) { B.fail(e); B.load(); }
+  };
+
+  // ---------- 共用小視窗 ----------
+  B.modal = function (html, wide) {
+    let m = q1("#btModal");
+    if (!m) { m = document.createElement("div"); m.id = "btModal"; m.className = "modal hide"; m.innerHTML = `<div class="modal-card"></div>`; document.body.appendChild(m); }
+    const c = q1(".modal-card", m);
+    c.style.maxWidth = wide ? "560px" : "";
+    c.innerHTML = html;
+    m.classList.remove("hide");
+    return c;
+  };
+  B.close = () => { const m = q1("#btModal"); if (m) m.classList.add("hide"); };
+
+  // ---------- 暫停原因（已經先停了，原因可略過）----------
+  B.askReason = function (ids) {
+    if (!ids.length) return;
+    const list = (window.Report && Report.PAUSE_REASONS) || [];
+    const c = B.modal(`
+      <h3>${t("bt_reason_title")}</h3>
+      <p class="muted" style="font-size:14px;margin:0 0 10px">${t("bt_reason_sub")}</p>
+      <div class="pause-reasons">${list.map((r) => `<button type="button" class="pause-r" data-code="${esc(r.code)}">${t(r.k)}</button>`).join("")}</div>
+      <input id="btReasonOther" class="hide" placeholder="${t("bt_reason_other_ph")}" style="margin-top:8px">
+      <div style="height:14px"></div>
+      <div class="row"><button class="btn ghost grow" id="btRsSkip">${t("bt_skip")}</button><button class="btn primary grow" id="btRsOk">${t("bt_ok")}</button></div>`);
+    let code = null;
+    qa(".pause-r", c).forEach((x) => (x.onclick = () => {
+      code = x.dataset.code; qa(".pause-r", c).forEach((y) => y.classList.toggle("sel", y === x));
+      q1("#btReasonOther", c).classList.toggle("hide", code !== "其他");
+    }));
+    q1("#btRsSkip", c).onclick = B.close;
+    q1("#btRsOk", c).onclick = async () => {
+      let reason = code;
+      const o = q1("#btReasonOther", c).value.trim();
+      if (code === "其他" && o) reason = "其他：" + o;
+      if (reason) { try { for (const id of ids) await B.rpc("batch_set_pause_reason", { p_batch: id, p_reason: reason }); } catch (e) { B.fail(e); } }
+      B.close(); B.load();
+    };
+  };
+
+  // ---------- 開新批次的表單 ----------
+  B.drawForm = function () {
+    const box = q1("#btForm");
+    if (!box) return;
+    const F = B.F, st = F.station, os = B.isOS(st), mode = B.mode(st);
+    const sts = B.boot.stations || [];
+    const grp = (label, arr) => (arr.length ? `<optgroup label="${label}">${arr.map((s) => `<option value="${esc(s.code)}"${s.code === st ? " selected" : ""}>${esc(B.stName(s.code))}</option>`).join("")}</optgroup>` : "");
+    const work = sts.filter((s) => !s.mode && !B.isOS(s.code)), rd = sts.filter((s) => s.mode);
+    const osl = (B.boot.os_stations || []).map((c) => B.st(c));
+    const mopts = (B.boot.machines || []).map((m) => {
+      const lock = m.busy && !m.mine;
+      return `<option value="${esc(m.code)}"${m.code === F.machine ? " selected" : ""}${lock ? " disabled" : ""}>${esc(m.name)}${m.busy ? "（" + (m.mine ? t("bt_mine") : t("bt_busy", { who: esc(m.busy) })) + "）" : ""}</option>`;
+    }).join("");
+    const others = (B.boot.employees || []).filter((e) => e.id !== App.ME.id);
+    box.innerHTML = `
+      <div class="bt-new">
+        <label>${t("bt_station")} <span class="req">*</span></label>
+        <select id="btStation"><option value="">${t("bt_pick")}</option>${grp(t("bt_g_work"), work)}${grp(t("bt_g_rd"), rd)}${grp(t("bt_g_os"), osl)}</select>
+        ${os ? `<div class="seg" style="margin-top:8px">
+            <button type="button" class="btn small ${F.trip === "os_send" ? "primary" : "ghost"}" data-trip="os_send">${t("bt_trip_send")}</button>
+            <button type="button" class="btn small ${F.trip === "os_back" ? "primary" : "ghost"}" data-trip="os_back">${t("bt_trip_back")}</button></div>` : ""}
+        ${B.needMachine(st) ? `<label>${t("bt_machine")} <span class="req">*</span></label>
+          <select id="btMachine"><option value="">${t("bt_pick")}</option>${mopts}<option value="__new"${F.machineNew ? " selected" : ""}>${t("bt_machine_new")}</option></select>
+          <input id="btMachineNew" class="${F.machineNew ? "" : "hide"}" placeholder="${t("bt_machine_ph")}" value="${esc(F.machineNew ? F.machine : "")}" style="margin-top:8px">` : ""}
+        ${mode === "other" ? `<label>${t("bt_content")} <span class="req">*</span></label><input id="btContent" placeholder="${t("bt_content_ph")}" value="${esc(F.content)}">` : ""}
+        ${st ? `<label>${t("bt_wos")}${B.noWoOk(st) ? ` <span class="muted" style="font-size:13px">（${t("bt_nowo_ok")}）</span>` : ` <span class="req">*</span>`}</label>
+          <input id="btSearch" placeholder="${t("bt_search_ph")}" autocomplete="off">
+          ${os && F.trip === "os_back" ? `<button type="button" class="btn small ghost" id="btPack" style="margin-top:8px">${t("bt_pack")}</button>` : ""}
+          <div id="btHits" class="bt-hits"></div>
+          <div id="btPicked"></div>
+          <label>${t("bt_people")}</label>
+          <div class="bt-people">${others.map((e) => `<button type="button" class="bt-chip pick${F.people.includes(e.id) ? " sel" : ""}" data-emp="${e.id}">${esc(e.name)}</button>`).join("")}</div>
+          <div style="height:12px"></div>
+          <button id="btStart" class="btn go block">${t("bt_start")}</button>` : ""}
+      </div>`;
+    q1("#btStation", box).onchange = (ev) => { Object.assign(F, { station: ev.target.value, wos: [], kinds: {}, machine: "", machineNew: false, content: "" }); B.hits = []; B.drawForm(); };
+    qa("[data-trip]", box).forEach((x) => (x.onclick = () => { F.trip = x.dataset.trip; F.wos = []; B.drawForm(); }));
+    const ms = q1("#btMachine", box);
+    if (ms) ms.onchange = () => { F.machineNew = ms.value === "__new"; F.machine = F.machineNew ? "" : ms.value; q1("#btMachineNew", box).classList.toggle("hide", !F.machineNew); };
+    const mn = q1("#btMachineNew", box); if (mn) mn.oninput = () => { F.machine = mn.value.trim(); };
+    const ct = q1("#btContent", box); if (ct) ct.oninput = () => { F.content = ct.value; };
+    qa("[data-emp]", box).forEach((x) => (x.onclick = () => {
+      const id = x.dataset.emp; F.people = F.people.includes(id) ? F.people.filter((p) => p !== id) : [...F.people, id]; x.classList.toggle("sel");
+    }));
+    const sr = q1("#btSearch", box);
+    if (sr) {
+      B.bindSearch(sr, q1("#btHits", box), () => ({ station: st, trip: os ? F.trip : null, picked: F.wos.map((w) => w.wo) }), (h) => B.pick(h));
+      B.drawPicked();
+    }
+    const pk = q1("#btPack", box);
+    if (pk) pk.onclick = async () => {
+      try { const hs = await B.rpc("batch_search_wos", { p_station: st, p_q: "", p_trip: "os_back" }); hs.forEach((h) => { if (!F.wos.some((w) => w.wo === h.wo)) F.wos.push(h); }); B.drawPicked(); } catch (e) { B.fail(e); }
+    };
+    const sb2 = q1("#btStart", box); if (sb2) sb2.onclick = B.start;
+  };
+
+  // 搜尋框：打字就查，點一下加入；Enter 加第一筆。沒有符合的可以直接用打的字當工單號碼（跟舊流程一樣允許自由輸入）
+  B.bindSearch = function (input, hitsBox, ctx, onPick) {
+    let tm = null, seq = 0, hits = [];
+    const draw = (qv) => {
+      const c = ctx();
+      const list = hits.filter((h) => !c.picked.includes(h.wo));
+      hitsBox.innerHTML = list.map((h, i) => `
+        <div class="bt-hit" data-i="${i}">
+          <div><strong>${esc(h.wo)}</strong> <span class="muted">${esc(h.customer || "")}${h.product ? " · " + esc(h.product) : ""}</span></div>
+          <div class="muted" style="font-size:13px">${t("bt_qty")} ${h.wo_qty == null ? "-" : h.wo_qty}${c.trip ? "・" + t("bt_out") + " " + Number(h.out || 0) : "・" + t("bt_done") + " " + Number(h.done || 0)}${h.in_route ? "" : ` <span class="badge mute">${t("bt_not_route")}</span>`}${h.shipped ? ` <span class="badge mute">${t("bt_shipped")}</span>` : ""}</div>
+        </div>`).join("") + (qv && !list.length && !c.trip ? `<div class="muted" style="padding:6px 2px">${t("bt_no_hit")} <button type="button" class="btn small ghost" data-free="1">${t("bt_use_free", { q: esc(qv) })}</button></div>` : qv && !list.length ? `<div class="muted" style="padding:6px 2px">${t("bt_no_hit")}</div>` : "");
+      qa(".bt-hit", hitsBox).forEach((el) => (el.onclick = () => { onPick(list[Number(el.dataset.i)]); input.value = ""; hits = []; hitsBox.innerHTML = ""; input.focus(); }));
+      const fr = q1("[data-free]", hitsBox);
+      if (fr) fr.onclick = () => { onPick({ wo: qv, product: "", wo_qty: null, done: 0, in_route: false }); input.value = ""; hitsBox.innerHTML = ""; input.focus(); };
+      input._first = list[0] || null;
+    };
+    const run = async () => {
+      const qv = input.value.trim(), c = ctx(), my = ++seq;
+      if (!qv) { hits = []; hitsBox.innerHTML = ""; input._first = null; return; }
+      try { const r = await B.rpc("batch_search_wos", { p_station: c.station, p_q: qv, p_trip: c.trip }); if (my !== seq) return; hits = r || []; draw(qv); } catch (e) { B.fail(e); }
+    };
+    input.oninput = () => { clearTimeout(tm); tm = setTimeout(run, 220); };
+    input.onkeydown = (ev) => { if (ev.key === "Enter") { ev.preventDefault(); if (input._first) { onPick(input._first); input.value = ""; hits = []; hitsBox.innerHTML = ""; input._first = null; } } };
+  };
+
+  // 這一站已經做滿的工單 → 問是稍微整修／重工／其他（委外、文書類不問）
+  B.needKind = (h, station) => !B.isOS(station) && !B.mode(station) && Number(h.wo_qty) > 0 && Number(h.done) >= Number(h.wo_qty);
+  B.askKind = function (h) {
+    return new Promise((res) => {
+      const c = B.modal(`
+        <h3>${t("bt_rw_title", { wo: esc(h.wo) })}</h3>
+        <p class="muted" style="font-size:14px;margin:0 0 12px">${t("bt_rw_sub")}</p>
+        <div class="rw-opts">
+          <button type="button" class="btn ghost rw-opt" data-kind="touchup">🔧 ${t("rw_touch")}<small>${t("rw_touch_sub")}</small></button>
+          <button type="button" class="btn ghost rw-opt" data-kind="rework">🔁 ${t("rw_rework")}<small>${t("rw_rework_sub")}</small></button>
+          <button type="button" class="btn ghost rw-opt" data-kind="other">📝 ${t("rw_other")}<small>${t("rw_other_sub")}</small></button>
+        </div><div style="height:14px"></div>
+        <button class="btn ghost" style="width:100%" id="btRwCancel">${t("rw_cancel")}</button>`);
+      qa(".rw-opt", c).forEach((x) => (x.onclick = () => { B.close(); res(x.dataset.kind); }));
+      q1("#btRwCancel", c).onclick = () => { B.close(); res(null); };
+    });
+  };
+  B.pick = async function (h) {
+    const F = B.F;
+    if (F.wos.some((w) => w.wo === h.wo)) return;
+    if (B.needKind(h, F.station)) { const k = await B.askKind(h); if (!k) return; F.kinds[h.wo] = k; }
+    F.wos.push(h); B.drawPicked();
+  };
+  B.drawPicked = function () {
+    const box = q1("#btPicked"), F = B.F;
+    if (!box) return;
+    box.innerHTML = F.wos.length
+      ? `<div class="muted" style="font-size:13px;margin:8px 0 4px">${t("bt_picked", { n: F.wos.length })}</div><div class="bt-wos">` +
+        F.wos.map((w) => `<span class="bt-chip" title="${esc(w.product || "")}">${esc(w.wo)}${F.kinds[w.wo] ? " 🔁" : ""} <b data-rm="${esc(w.wo)}">✕</b></span>`).join("") + `</div>`
+      : `<div class="muted" style="font-size:13px;margin:8px 0 4px">${t("bt_none_picked")}</div>`;
+    qa("[data-rm]", box).forEach((x) => (x.onclick = () => { F.wos = F.wos.filter((w) => w.wo !== x.dataset.rm); delete F.kinds[x.dataset.rm]; B.drawPicked(); }));
+  };
+
+  B.start = async function () {
+    const F = B.F, st = F.station;
+    if (!st) return toast(t("bt_need_station"), "err");
+    if (B.needMachine(st) && !F.machine) return toast(t("bt_need_machine"), "err");
+    if (B.mode(st) === "other" && !F.content.trim()) return toast(t("bt_need_content"), "err");
+    let wos = F.wos.map((w) => w.wo);
+    if (!wos.length) { if (B.noWoOk(st)) wos = [NOWO]; else return toast(t("bt_need_wo"), "err"); }
+    const seqs = {}; F.wos.forEach((w) => { if (w.seq) seqs[w.wo] = w.seq; });
+    const btn = q1("#btStart"); if (btn) btn.disabled = true;
+    try {
+      const b = await B.rpc("batch_start", {
+        p_station: st, p_machine: B.needMachine(st) ? F.machine : null, p_wos: wos, p_members: F.people,
+        p_trip: B.isOS(st) ? F.trip : null, p_content: B.mode(st) === "other" ? F.content.trim() : null,
+        p_kinds: F.kinds, p_seqs: seqs, p_phase: 0,
+      });
+      toast(t("bt_started", { no: b.batch_no }), "ok");
+      Object.assign(F, { wos: [], people: [], kinds: {}, content: "" });
+      await B.refreshMachines(); await B.load();
+    } catch (e) {
+      const m = B.msg(e);
+      if (m.code === "BATCH_SAME_MACHINE") {
+        await B.load();
+        const o = B.open.find((x) => x.id === m.arg);
+        const c = B.modal(`<h3>${t("bt_same_title")}</h3><p>${esc(m.text)}</p>
+          <div class="row"><button class="btn ghost grow" id="btSmNo">${t("bt_cancel")}</button>${o ? `<button class="btn primary grow" id="btSmYes">${t("bt_same_join")}</button>` : ""}</div>`);
+        q1("#btSmNo", c).onclick = B.close;
+        if (o) q1("#btSmYes", c).onclick = () => { const add = F.wos.slice(), kinds = Object.assign({}, F.kinds); F.wos = []; F.kinds = {}; B.drawPicked(); B.openChange(o, add, kinds); };
+      } else toast(m.text, "err");
+    } finally { const b2 = q1("#btStart"); if (b2) b2.disabled = false; }
+  };
+
+  // ---------- 填數量（結束／變更工單前 共用）----------
+  B.defProc = function (b, i) {
+    if (b.trip === "os_send") return i.wo_qty != null ? Number(i.wo_qty) : "";
+    if (b.trip === "os_back") return Number(i.out || 0) || "";
+    if (b.mode) return 1;                                                // 文書類預設 1
+    if (i.wo_qty == null) return "";
+    const remain = Number(i.wo_qty) - Number(i.done || 0);
+    return remain > 0 ? remain : Number(i.wo_qty);                       // 預設＝這一站還沒做的數量
+  };
+  B.qtyForm = function (b, title, okLabel, onOk) {
+    const os = !!b.trip, n = (b.members || []).filter((m) => !m.left_at).length;
+    const pcts = ["", 10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
+    const c = B.modal(`
+      <h3>${esc(title)}</h3>
+      <p class="muted" style="font-size:14px;margin:0 0 8px">${esc(B.stName(b.station))}${b.machine ? " · " + esc(b.machine) : ""} · ${t("bt_elapsed")} ${r1(B.liveMin(b))} ${t("bt_min")}</p>
+      ${n > 1 && !os ? `<p class="bt-hint">${t("bt_multi_hint", { n })}</p>` : ""}
+      ${(b.items || []).map((i, k) => {
+        const d = B.defProc(b, i);
+        return `<div class="bt-item" data-k="${k}">
+          <div><strong>${esc(B.woName(i.wo))}</strong> <span class="muted" style="font-size:13px">${esc(i.product || "")}</span></div>
+          <div class="muted" style="font-size:13px">${os ? t("bt_wo_out", { o: Number(i.out || 0) }) + (i.wo_qty != null ? "・" + t("bt_qty") + " " + i.wo_qty : "") : (i.wo_qty != null ? t("bt_wo_total", { q: i.wo_qty, d: Number(i.done || 0) }) : "")}</div>
+          <div class="bt-grid">
+            ${os ? `
+              <label>${t(b.trip === "os_send" ? "bt_os_qty_send" : "bt_os_qty_back")}<input type="number" inputmode="decimal" min="0" data-f="qty" value="${d}"></label>
+              ${b.trip === "os_back" ? `<label>${t("bt_os_ng")}<input type="number" inputmode="decimal" min="0" data-f="ng" value="0"></label>` : ""}` : `
+              <label>${t("bt_proc")} *<input type="number" inputmode="decimal" min="0" data-f="proc" value="${d}"></label>
+              <label>${t("bt_ok_qty")}<input type="number" inputmode="decimal" min="0" data-f="qty" value="${d}"></label>
+              <label>${t("bt_scrap")}<input type="number" inputmode="decimal" min="0" data-f="scrap" value="0"></label>
+              <label>${t("bt_pct")}<select data-f="pct">${pcts.map((p) => `<option value="${p}">${p === "" ? t("bt_pct_pick") : p + "%"}</option>`).join("")}</select></label>`}
+          </div></div>`;
+      }).join("")}
+      ${b.trip === "os_send" ? `<label>${t("bt_due_back")}<input type="date" id="btDue"></label>` : ""}
+      <label>${t("bt_note")}<input id="btNote"></label>
+      <div id="btQErr" class="bt-err hide"></div>
+      <div style="height:12px"></div>
+      <div class="row"><button class="btn ghost grow" id="btQNo">${t("bt_cancel")}</button><button class="btn primary grow" id="btQOk">${esc(okLabel)}</button></div>`, true);
+    // 完成數量跟著「本批加工數量」走，直到使用者自己改過完成或報廢
+    qa(".bt-item", c).forEach((row) => {
+      const p = q1('[data-f="proc"]', row), g = q1('[data-f="qty"]', row), s = q1('[data-f="scrap"]', row);
+      if (!p) return;
+      let touched = false;
+      g.oninput = () => { touched = true; };
+      const sync = () => { if (!touched && p.value !== "") g.value = Math.max(0, Number(p.value) - Number(s.value || 0)); };
+      p.oninput = sync; s.oninput = sync;
+    });
+    q1("#btQNo", c).onclick = B.close;
+    q1("#btQOk", c).onclick = async () => {
+      const items = [], errBox = q1("#btQErr", c);
+      let err = "";
+      qa(".bt-item", c).forEach((row) => {
+        const i = b.items[Number(row.dataset.k)], v = (f) => { const el = q1(`[data-f="${f}"]`, row); return el ? el.value : ""; };
+        if (os) {
+          const qy = num(v("qty")) || 0, ng = num(v("ng")) || 0;
+          if (qy + ng <= 0) err = err || t("bt_err_os", { wo: i.wo });
+          items.push({ wo: i.wo, qty: qy, ng });
+        } else {
+          const pr = num(v("proc")), qy = num(v("qty")) || 0, sc = num(v("scrap")) || 0;
+          if (!pr || pr <= 0) err = err || t("bt_err_proc", { wo: i.wo });
+          else if (qy + sc > pr) err = err || t("bt_err_sum", { wo: i.wo });
+          items.push({ wo: i.wo, proc: pr, qty: qy, scrap: sc, pct: v("pct") === "" ? null : Number(v("pct")) });
+        }
+      });
+      if (err) { errBox.textContent = err; errBox.classList.remove("hide"); return; }
+      const ok = q1("#btQOk", c); ok.disabled = true;
+      try { await onOk(items, (q1("#btDue", c) || {}).value || null, q1("#btNote", c).value.trim() || null); B.close(); }
+      catch (e) { errBox.textContent = B.msg(e).text; errBox.classList.remove("hide"); ok.disabled = false; }
+    };
+  };
+
+  B.openEnd = function (b) {
+    B.qtyForm(b, t("bt_end_title", { no: b.batch_no }), t("bt_confirm_end"), async (items, due, note) => {
+      const r = await B.rpc("batch_end", { p_batch: b.id, p_items: items, p_due_back: due, p_note: note });
+      toast(t("bt_ended", { no: r.batch_no, m: r1(r.work_minutes) }), "ok");
+      await B.refreshMachines(); await B.load();
+      if (B.rec) B.loadRec();
+      if (window.Report && Report.loadRunning) Report.loadRunning();
+    });
+  };
+
+  // ---------- 中途加入／移出工單 ----------
+  B.openChange = function (b, adds, addKinds) {
+    let list = (b.items || []).map((i) => ({ wo: i.wo, product: i.product, old: true }));
+    const kinds = Object.assign({}, addKinds || {});
+    (adds || []).forEach((h) => { if (!list.some((x) => x.wo === h.wo)) list.push(h); });
+    const c = B.modal(`
+      <h3>${t("bt_chg_h")}　${esc(b.batch_no)}</h3>
+      <p class="bt-hint">${t(b.grace ? "bt_chg_grace" : "bt_chg_split")}</p>
+      <div id="btChgList" class="bt-wos"></div>
+      <input id="btChgSearch" placeholder="${t("bt_search_ph")}" autocomplete="off" style="margin-top:10px">
+      <div id="btChgHits" class="bt-hits"></div>
+      <div style="height:12px"></div>
+      <div class="row"><button class="btn ghost grow" id="btChgNo">${t("bt_cancel")}</button><button class="btn primary grow" id="btChgOk">${t("bt_ok")}</button></div>`, true);
+    const draw = () => {
+      q1("#btChgList", c).innerHTML = list.map((w) => `<span class="bt-chip${w.old ? "" : " sel"}" title="${esc(w.product || "")}">${esc(B.woName(w.wo))} <b data-rm="${esc(w.wo)}">✕</b></span>`).join("");
+      qa("[data-rm]", c).forEach((x) => (x.onclick = () => { list = list.filter((w) => w.wo !== x.dataset.rm); draw(); }));
+    };
+    draw();
+    B.bindSearch(q1("#btChgSearch", c), q1("#btChgHits", c), () => ({ station: b.station, trip: b.trip, picked: list.map((w) => w.wo) }), async (h) => {
+      if (B.needKind(h, b.station)) {
+        const k = await B.askKind(h);
+        B.openChange(b, list.filter((w) => !w.old).concat(k ? [h] : []), Object.assign(kinds, k ? { [h.wo]: k } : {}));   // 問完回到這個視窗
+        return;
+      }
+      list.push(h); draw();
+    });
+    q1("#btChgNo", c).onclick = B.close;
+    q1("#btChgOk", c).onclick = async () => {
+      if (!list.length) return toast(t("bt_chg_keep1"), "err");
+      const wos = list.map((w) => w.wo), seqs = {};
+      list.forEach((w) => { if (w.seq) seqs[w.wo] = w.seq; });
+      const call = (items) => B.rpc("batch_change_items", { p_batch: b.id, p_wos: wos, p_items: items, p_kinds: kinds, p_seqs: seqs });
+      const done = async (r) => { toast(r.id === b.id ? t("bt_changed") : t("bt_changed_new", { no: r.batch_no }), "ok"); await B.load(); if (B.rec) B.loadRec(); };
+      try { const r = await call(null); B.close(); await done(r); }
+      catch (e) {
+        if (B.msg(e).code !== "BATCH_NEED_ITEMS") return B.fail(e);
+        B.qtyForm(b, t("bt_chg_title"), t("bt_ok"), async (items) => { await done(await call(items)); });
+      }
+    };
+  };
+
+  // ---------- 人員加入／先離開 ----------
+  B.openMembers = function (b) {
+    const act = (b.members || []).filter((m) => !m.left_at), ids = (b.members || []).map((m) => m.id);
+    const isOp = ["主管", "組長"].includes(App.ME.role);
+    const cand = (B.boot.employees || []).filter((e) => !ids.includes(e.id));
+    const c = B.modal(`
+      <h3>${t("bt_mem_h")}　${esc(b.batch_no)}</h3>
+      ${(b.members || []).map((m) => `<div class="row" style="justify-content:space-between;align-items:center;margin:6px 0">
+          <span>${esc(m.name)} <span class="muted" style="font-size:13px">${hm(m.joined_at)}～${m.left_at ? hm(m.left_at) + "（" + t("bt_left") + "）" : ""}</span></span>
+          ${!m.left_at && act.length > 1 && (m.id === App.ME.id || isOp) ? `<button class="btn small ${m.id === App.ME.id ? "danger" : "ghost"}" data-leave="${m.id}">${m.id === App.ME.id ? t("bt_leave") : t("bt_remove")}</button>` : ""}
+        </div>`).join("")}
+      <label>${t("bt_mem_add")}</label>
+      <div class="bt-people">${cand.map((e) => `<button type="button" class="bt-chip pick" data-add="${e.id}">＋ ${esc(e.name)}</button>`).join("")}</div>
+      <div style="height:12px"></div>
+      <button class="btn ghost" style="width:100%" id="btMemClose">${t("bt_ok")}</button>`);
+    const again = async () => { await B.load(); const nb = B.open.find((x) => x.id === b.id); if (nb) B.openMembers(nb); else B.close(); };
+    qa("[data-leave]", c).forEach((x) => (x.onclick = async () => {
+      try { await B.rpc("batch_leave", { p_batch: b.id, p_employee: x.dataset.leave }); toast(t("bt_mem_left"), "ok"); } catch (e) { B.fail(e); }
+      again();
+    }));
+    qa("[data-add]", c).forEach((x) => (x.onclick = async () => {
+      try { await B.rpc("batch_add_member", { p_batch: b.id, p_employee: x.dataset.add }); toast(t("bt_mem_added", { n: x.textContent.replace("＋ ", "") }), "ok"); } catch (e) { B.fail(e); }
+      again();
+    }));
+    q1("#btMemClose", c).onclick = B.close;
+  };
+
+  // ---------- 批次紀錄（主管／組長看全部，員工看自己參加過的）----------
+  B.drawRec = function () {
+    const box = q1("#btRec");
+    if (!box) return;
+    const today = ymd(new Date());
+    box.innerHTML = `
+      <details class="bt-rec"${B.rec ? " open" : ""}>
+        <summary>${t("bt_rec")}</summary>
+        <div class="row" style="margin:8px 0;align-items:center;flex-wrap:wrap;gap:8px">
+          <input type="date" id="btRecFrom" value="${today}" style="width:auto"> ～ <input type="date" id="btRecTo" value="${today}" style="width:auto">
+          <button class="btn small primary" id="btRecGo">${t("bt_rec_load")}</button>
+        </div>
+        <div id="btRecList"></div>
+      </details>`;
+    q1("#btRecGo", box).onclick = B.loadRec;
+    q1("details", box).ontoggle = (ev) => { if (ev.target.open && !B.rec) B.loadRec(); };
+  };
+  B.loadRec = async function () {
+    const box = q1("#btRecList");
+    if (!box) return;
+    try { B.rec = await B.rpc("batch_admin_list", { p_from: q1("#btRecFrom").value, p_to: q1("#btRecTo").value }); }
+    catch (e) { return B.fail(e); }
+    if (!B.rec.length) { box.innerHTML = `<p class="muted">${t("bt_rec_none")}</p>`; return; }
+    const isOp = ["主管", "組長"].includes(App.ME.role);
+    box.innerHTML = `<div style="overflow-x:auto"><table class="bt-table">
+      <tr><th>${t("bt_rec_no")}</th><th>${t("bt_rec_where")}</th><th>${t("bt_rec_who")}</th><th>${t("bt_rec_time")}</th><th>${t("bt_rec_work")}</th><th>${t("bt_rec_labor")}</th><th>${t("bt_rec_ph")}</th><th>${t("bt_rec_pz")}</th><th>${t("bt_rec_st")}</th></tr>
+      ${B.rec.map((b, k) => {
+        const done = b.status === "done", ph = b.phase_minutes || [];
+        return `<tr class="bt-row" data-k="${k}">
+          <td><b>${esc(b.batch_no)}</b>${b.prev ? `<br><small class="muted">${t("bt_rec_prev", { no: esc(b.prev) })}</small>` : ""}</td>
+          <td>${esc(B.stName(b.station))}${b.machine ? "<br><small>" + esc(b.machine) + "</small>" : ""}${b.trip ? "<br><small>" + t(b.trip === "os_send" ? "bt_trip_send" : "bt_trip_back") + "</small>" : ""}${b.content ? "<br><small>📝 " + esc(b.content) + "</small>" : ""}</td>
+          <td>${(b.members || []).map((m) => esc(m.name) + (done ? " " + r1(m.labor) : "")).join("<br>")}</td>
+          <td>${md(b.start_at)} ${hm(b.start_at)}–${b.end_at ? hm(b.end_at) : ""}</td>
+          <td>${r1(b.minutes)}</td><td>${done ? r1(b.labor_minutes) : ""}</td>
+          <td>${B.hasPhase(b) ? ph.map(r1).join("／") : ""}</td><td>${r1(b.paused_minutes)}</td>
+          <td>${done ? t("bt_rec_done") : `<span class="badge ${b.status === "paused" ? "warn" : "go"}">${t(b.status === "paused" ? "bt_paused" : "bt_run")}</span>${b.over12h ? " ⚠" : ""}${isOp ? `<br><button class="btn small" data-end="${k}" style="margin-top:4px">${t("bt_end")}</button>` : ""}`}</td>
+        </tr>
+        <tr class="bt-sub"><td colspan="9"><table class="bt-table inner">
+          <tr><th>${t("wo_no")}</th><th>${t("product")}</th><th>${t(b.trip ? "bt_qty" : "bt_proc")}</th><th>${t("bt_ok_qty")}</th><th>${t(b.trip ? "bt_os_ng" : "bt_scrap")}</th><th>${t("bt_pct")}</th><th>${t("bt_rec_alloc")}</th></tr>
+          ${(b.items || []).map((i) => `<tr><td>${esc(B.woName(i.wo))}${i.kind && !b.trip ? " 🔁" : ""}</td><td>${esc(i.product || "")}</td><td>${i.proc ?? ""}</td><td>${i.qty ?? ""}</td><td>${i.scrap ?? ""}</td><td>${i.pct != null ? i.pct + "%" : ""}</td><td>${i.alloc ?? ""}</td></tr>`).join("")}
+        </table>${(b.pauses || []).length ? `<div class="muted" style="font-size:13px;margin-top:4px">⏸ ${(b.pauses || []).map((p) => esc(p.reason) + " " + hm(p.from) + "–" + (p.to ? hm(p.to) : "")).join("、")}</div>` : ""}${b.note ? `<div class="muted" style="font-size:13px">📝 ${esc(b.note)}</div>` : ""}</td></tr>`;
+      }).join("")}</table></div>`;
+    qa("[data-end]", box).forEach((x) => (x.onclick = () => { B.at = Date.now(); B.openEnd(B.rec[Number(x.dataset.end)]); }));
+  };
+})();

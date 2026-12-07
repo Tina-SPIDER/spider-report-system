@@ -1145,11 +1145,43 @@ Admin.exportJobs = async function () {
     pauses.push(...(ps || []));
   }
 
+  // 合併報工（v114）：最後面多 3 欄。另外查，資料庫還沒升級或查不到時這 3 欄留空，原有欄位完全不受影響
+  const bx = await Admin.jobsBatchInfo(jobIds);
+  const aoa = Admin.jobsExportAoa(rows, woSku, woNames, bx);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), "報工紀錄");
+  Admin._exportFinish(wb, rows, pauses);
+};
+
+// 合併報工的 3 個欄位：回傳 { 報工id: { batch_no, proc_qty, alloc_minutes } }
+Admin.jobsBatchInfo = async function (jobIds) {
+  const out = {};
+  try {
+    for (let i = 0; i < jobIds.length; i += 100) {
+      const { data, error } = await sb.from("jobs").select("id,batch_id,proc_qty,alloc_minutes").in("id", jobIds.slice(i, i + 100));
+      if (error) throw error;
+      (data || []).forEach((r) => (out[r.id] = r));
+    }
+    const bids = [...new Set(Object.values(out).map((r) => r.batch_id).filter(Boolean))], no = {};
+    for (let i = 0; i < bids.length; i += 100) {
+      const { data, error } = await sb.from("job_batches").select("id,batch_no").in("id", bids.slice(i, i + 100));
+      if (error) throw error;
+      (data || []).forEach((b) => (no[b.id] = b.batch_no));
+    }
+    Object.values(out).forEach((r) => (r.batch_no = no[r.batch_id] || ""));
+  } catch (_) { return {}; }
+  return out;
+};
+
+// 「報工紀錄」工作表的內容：原有 20 欄的名稱、順序、意義都不變，一張工單一列；最後加 3 欄
+Admin.jobsExportAoa = function (rows, woSku, woNames, bx) {
   const stMap = { running: t("status_running"), paused: t("status_paused"), done: t("status_done") };
   const aoa = [[t("name"), t("team"), t("wo_no"), t("sku"), t("product"), t("station"), t("machine"), t("work_content"),
     t("jb_start_d"), t("jb_start_t"), t("jb_end_d"), t("jb_end_t"),
-    t("jb_paused"), t("work_min"), t("qty"), t("scrap"), t("yield"), t("pg_col") + "(%)", t("note"), t("status")]];
+    t("jb_paused"), t("work_min"), t("qty"), t("scrap"), t("yield"), t("pg_col") + "(%)", t("note"), t("status"),
+    "批次編號", "加工數量", "分攤工時(分)"]];
   rows.forEach((j) => {
+    const x = (bx || {})[j.id] || {};
     const e = j.employees || {};
     const yq = Number(j.qty) || 0, ys = Number(j.scrap_qty) || 0;
     aoa.push([e.name || "", e.team || "", j.work_order_no, woSku[j.work_order_no] || "", woNames[j.work_order_no] || "",
@@ -1160,10 +1192,14 @@ Admin.exportJobs = async function () {
       j.work_minutes != null ? Math.round(j.work_minutes) : "", j.qty != null ? j.qty : "",
       j.scrap_qty != null ? j.scrap_qty : "", yq > 0 ? Math.round((yq - ys) / yq * 1000) / 10 : "",
       j.progress_pct != null ? Number(j.progress_pct) : "",
-      j.note || "", stMap[j.status] || j.status]);
+      j.note || "", stMap[j.status] || j.status,
+      x.batch_no || "", x.proc_qty != null ? Number(x.proc_qty) : "", x.alloc_minutes != null ? Number(x.alloc_minutes) : ""]);
   });
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), "報工紀錄");
+  return aoa;
+};
+
+// 匯出的後半段：暫停明細工作表＋存檔
+Admin._exportFinish = function (wb, rows, pauses) {
 
   if (pauses.length) {
     const byId = {};

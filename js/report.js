@@ -43,6 +43,7 @@ Report.render = async function () {
   Report.clearLookup();
   await Report.loadAssignments();
   await Report.loadRunning();
+  if (window.Batch) Batch.render();
 
   // 從「我的看板」按報工進來 → 自動帶入工單並選好站別
   if (Report._pendingWo) {
@@ -610,7 +611,8 @@ Report.loadRunning = async function () {
     .in("status", ["running", "paused"])
     .order("start_at", { ascending: true });
   if (error) return toast(friendlyErr(error), "err");
-  Report.jobs = data || [];
+  // 合併報工（批次）開的報工由上面「合併報工」那一塊統一操作，這裡不重複列
+  Report.jobs = (data || []).filter((j) => !j.batch_id);
   // 取進行中工單的客戶/品名
   Report.woMap = {};
   Report.routeDraw = {};

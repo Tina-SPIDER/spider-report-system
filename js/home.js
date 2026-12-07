@@ -39,7 +39,7 @@ Home.loadRunning = async function () {
     .in("status", ["running", "paused"])
     .order("start_at", { ascending: true });
   if (error) { Home.data.running = []; return; }
-  Home.data.running = data || [];
+  Home.data.running = (data || []).filter((j) => !j.batch_id);   // 批次的在報工頁「合併報工」操作
   Home.woMap = {};
   const nos = [...new Set(Home.data.running.map((j) => j.work_order_no))];
   if (nos.length) {
