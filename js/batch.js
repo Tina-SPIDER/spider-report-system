@@ -24,13 +24,13 @@ Object.assign(window.I18N.zh, {
   bt_over12: "⚠ 超過 12 小時沒結束", bt_ph0: "架模校正", bt_ph1: "實機加工", bt_ph2: "品檢", bt_ph_now: "現在計時：{p}", bt_ph_next: "做完了，下一段 →",
   bt_reason_title: "已經暫停了。原因是？", bt_reason_sub: "已經先幫您停下來，原因可以現在選，也可以略過。", bt_skip: "略過", bt_reason_other_ph: "其他原因",
   bt_end_title: "結束 {no}：填數量", bt_chg_title: "變更工單前，先填目前為止的數量", bt_multi_hint: "👥 這一批有 {n} 個人：數量請填「每個人自己的份」。",
-  bt_proc: "本批加工數量", bt_ok_qty: "完成（良品）", bt_scrap: "報廢", bt_pct: "本站完成度", bt_pct_pick: "請選", bt_os_qty_send: "送出顆數", bt_os_qty_back: "取回良品", bt_os_ng: "不良", bt_due_back: "預計回廠日", bt_note: "備註",
+  bt_proc: "本批加工數量", bt_ok_qty: "完成（良品）", bt_scrap: "報廢", bt_pct: "本站完成度", bt_pct_pick: "請選", bt_pct_all: "本站完成度　全部工單一次選：", bt_pct_all_hint: "選了會套用到下面每一張，個別不一樣的再單獨改", bt_os_qty_send: "送出顆數", bt_os_qty_back: "取回良品", bt_os_ng: "不良", bt_due_back: "預計回廠日", bt_note: "備註",
   bt_wo_total: "工單 {q}／已做 {d}", bt_wo_out: "還在外面 {o}", bt_err_proc: "{wo}：本批加工數量必填，而且不可為 0", bt_err_sum: "{wo}：完成＋報廢 超過 本批加工數量", bt_err_os: "{wo}：數量必填，而且不可為 0",
   bt_confirm_end: "確定結束", bt_ended: "已結束 {no}，批次工時 {m} 分", bt_cancel: "取消", bt_ok: "確定",
   bt_same_title: "這台機台您已經有一批開著", bt_same_join: "把新選的工單加入那一批", bt_chg_h: "調整這一批的工單", bt_chg_grace: "這一批才剛開始（5 分鐘內），調整會直接併入，不用填數量。",
   bt_chg_split: "已超過 5 分鐘：調整後系統會先結束目前這一批（要填到目前為止的數量），再自動開新的一批接著算。", bt_chg_keep1: "至少要留 1 張工單；全部做完請直接按結束", bt_changed: "工單已調整", bt_changed_new: "已結束舊批，接著開 {no}",
   bt_mem_h: "這一批的人員", bt_mem_add: "加人進來", bt_leave: "我先離開", bt_remove: "移出", bt_left: "已離開", bt_mem_added: "已加入 {n}", bt_mem_left: "已離開這一批",
-  bt_seen: "知道了", bt_not_me: "不是我，退出", bt_rw_title: "{wo} 這一站已經做滿了", bt_rw_sub: "還要再做的話，請選是哪一種：",
+  bt_seen: "知道了", bt_not_me: "不是我，退出", bt_seq_title: "{wo} 的「{st}」有 {n} 道", bt_seq_sub: "這次做的是哪一道？", bt_seq_done: "已做 {d}", bt_rw_title: "{wo} 這一站已經做滿了", bt_rw_sub: "還要再做的話，請選是哪一種：",
   bt_rec: "📋 批次紀錄", bt_rec_load: "查詢", bt_rec_none: "這段期間沒有批次", bt_rec_no: "批次編號", bt_rec_where: "工站／機台", bt_rec_who: "人員", bt_rec_time: "開始–結束",
   bt_rec_work: "批次工時", bt_rec_labor: "人工工時", bt_rec_ph: "架模／加工／品檢", bt_rec_pz: "暫停", bt_rec_st: "狀態", bt_rec_done: "已結束", bt_rec_alloc: "分攤工時", bt_rec_prev: "接續 {no}",
   bt_nowo: "無工單", bt_kind_rework: "重工", bt_kind_touchup: "稍微整修", bt_kind_other: "其他",
@@ -50,13 +50,13 @@ Object.assign(window.I18N.vi, {
   bt_over12: "⚠ Quá 12 giờ chưa kết thúc", bt_ph0: "Gá khuôn・hiệu chỉnh", bt_ph1: "Gia công", bt_ph2: "Kiểm tra", bt_ph_now: "Đang tính giờ: {p}", bt_ph_next: "Xong, sang bước sau →",
   bt_reason_title: "Đã tạm dừng. Lý do?", bt_reason_sub: "Đã dừng giúp bạn rồi, lý do có thể chọn bây giờ hoặc bỏ qua.", bt_skip: "Bỏ qua", bt_reason_other_ph: "Lý do khác",
   bt_end_title: "Kết thúc {no}: nhập số lượng", bt_chg_title: "Trước khi đổi lệnh, nhập số lượng đến lúc này", bt_multi_hint: "👥 Lô này có {n} người: nhập số lượng「phần của mỗi người」.",
-  bt_proc: "SL gia công lô này", bt_ok_qty: "Hoàn thành (đạt)", bt_scrap: "Phế", bt_pct: "Tiến độ trạm này", bt_pct_pick: "Chọn", bt_os_qty_send: "SL gửi đi", bt_os_qty_back: "SL đạt lấy về", bt_os_ng: "Không đạt", bt_due_back: "Ngày dự kiến về", bt_note: "Ghi chú",
+  bt_proc: "SL gia công lô này", bt_ok_qty: "Hoàn thành (đạt)", bt_scrap: "Phế", bt_pct: "Tiến độ trạm này", bt_pct_pick: "Chọn", bt_pct_all: "Tiến độ trạm này　chọn một lần cho tất cả:", bt_pct_all_hint: "Sẽ áp dụng cho từng lệnh bên dưới, lệnh nào khác thì sửa riêng", bt_os_qty_send: "SL gửi đi", bt_os_qty_back: "SL đạt lấy về", bt_os_ng: "Không đạt", bt_due_back: "Ngày dự kiến về", bt_note: "Ghi chú",
   bt_wo_total: "Lệnh {q}／đã làm {d}", bt_wo_out: "Còn ở ngoài {o}", bt_err_proc: "{wo}: phải nhập SL gia công, không được bằng 0", bt_err_sum: "{wo}: Hoàn thành＋Phế vượt quá SL gia công", bt_err_os: "{wo}: phải nhập số lượng, không được bằng 0",
   bt_confirm_end: "Xác nhận kết thúc", bt_ended: "Đã kết thúc {no}, thời gian lô {m} phút", bt_cancel: "Hủy", bt_ok: "Xác nhận",
   bt_same_title: "Máy này bạn đang có một lô", bt_same_join: "Thêm các lệnh mới chọn vào lô đó", bt_chg_h: "Điều chỉnh lệnh của lô này", bt_chg_grace: "Lô vừa bắt đầu (trong 5 phút), điều chỉnh sẽ gộp thẳng, không cần nhập số lượng.",
   bt_chg_split: "Đã quá 5 phút: hệ thống sẽ kết thúc lô hiện tại (phải nhập số lượng đến lúc này) rồi tự mở lô mới tính tiếp.", bt_chg_keep1: "Phải giữ ít nhất 1 lệnh; làm xong hết thì bấm kết thúc", bt_changed: "Đã điều chỉnh lệnh", bt_changed_new: "Đã kết thúc lô cũ, mở tiếp {no}",
   bt_mem_h: "Người trong lô này", bt_mem_add: "Thêm người", bt_leave: "Tôi rời trước", bt_remove: "Đưa ra", bt_left: "Đã rời", bt_mem_added: "Đã thêm {n}", bt_mem_left: "Đã rời lô này",
-  bt_seen: "Đã biết", bt_not_me: "Không phải tôi, rời lô", bt_rw_title: "{wo} trạm này đã làm đủ", bt_rw_sub: "Nếu còn làm tiếp, hãy chọn loại:",
+  bt_seen: "Đã biết", bt_not_me: "Không phải tôi, rời lô", bt_seq_title: "{wo}「{st}」có {n} công đoạn", bt_seq_sub: "Lần này làm công đoạn nào?", bt_seq_done: "Đã làm {d}", bt_rw_title: "{wo} trạm này đã làm đủ", bt_rw_sub: "Nếu còn làm tiếp, hãy chọn loại:",
   bt_rec: "📋 Lịch sử lô", bt_rec_load: "Tra cứu", bt_rec_none: "Khoảng thời gian này không có lô", bt_rec_no: "Số lô", bt_rec_where: "Trạm／Máy", bt_rec_who: "Người", bt_rec_time: "Bắt đầu–Kết thúc",
   bt_rec_work: "Giờ lô", bt_rec_labor: "Giờ công", bt_rec_ph: "Gá／Gia công／Kiểm", bt_rec_pz: "Dừng", bt_rec_st: "Trạng thái", bt_rec_done: "Đã kết thúc", bt_rec_alloc: "Giờ phân bổ", bt_rec_prev: "Nối tiếp {no}",
   bt_nowo: "Không lệnh", bt_kind_rework: "Làm lại", bt_kind_touchup: "Sửa nhẹ", bt_kind_other: "Khác",
@@ -111,6 +111,56 @@ Object.assign(window.I18N.vi, {
     } catch (_) { B.osRank = {}; }
   };
 
+  // 途程站名跟固定清單只差「加工／低階加工」字尾的，當成同一站（拋光加工＝拋光、傳統車床低階加工＝傳統車床）
+  B.SAME = { "銀焊加工": "乙炔加工" };                                   // 名字完全不同但其實同一站：途程站名 → 固定清單站名
+  B.fixedSt = () => (window.Report && Report.TEMP_STATIONS) || [];
+  B.canon = function (name) {
+    const L = B.fixedSt(); if (!name || L.includes(name)) return name;
+    if (B.SAME[name] && L.includes(B.SAME[name])) return B.SAME[name];
+    const m = String(name).replace(/(低階)?加工$/, "");
+    return m !== name && L.includes(m) ? m : name;
+  };
+  B.alts = (st) => (B.fixedSt().includes(st) ? [st, st + "加工", st + "低階加工"].concat(Object.keys(B.SAME).filter((k) => B.SAME[k] === st)) : [st]);
+
+  // 未出貨工單的途程裡出現的「工作站」：固定清單沒有的，自動補進選單（例如 拋光加工、傳統車床低階加工）
+  B.loadRouteStations = async function () {
+    if (B.routeSt || !sb.from) return;
+    try {
+      const { data: ws, error } = await sb.from("work_orders").select("work_order_no").is("shipped_at", null).limit(3000);
+      if (error) throw error;
+      const nos = (ws || []).map((w) => w.work_order_no), set = new Set();
+      for (let i = 0; i < nos.length; i += 100) {
+        const { data: rs, error: e2 } = await sb.from("work_order_routes").select("station").eq("station_type", "工作站").in("work_order_no", nos.slice(i, i + 100));
+        if (e2) throw e2;
+        (rs || []).forEach((r) => set.add(B.canon(r.station)));
+      }
+      B.routeSt = [...set];
+    } catch (_) { B.routeSt = []; }
+  };
+
+  // 搜尋結果補判斷：途程用的是別名站（拋光加工）也算在途程內
+  B.fixRoute = async function (hits, station) {
+    const al = B.alts(station), miss = (hits || []).filter((h) => !h.in_route);
+    if (al.length < 2 || !miss.length || !sb.from || B.isOS(station)) return;
+    try {
+      const { data: rs } = await sb.from("work_order_routes").select("work_order_no,seq").in("station", al).in("work_order_no", miss.map((h) => h.wo));
+      (rs || []).forEach((r) => { const h = miss.find((x) => x.wo === r.work_order_no); if (h) { h.in_route = true; if (!h.seq || r.seq < h.seq) h.seq = r.seq; } });
+    } catch (_) {}
+  };
+
+  // 同一張工單、同一站有好幾道（050 拋光、070 拋光）→ 回傳每一道的序號與已做數量
+  B.routeSeqs = async function (wo, station) {
+    if (!sb.from) return [];
+    try {
+      const { data: rs, error } = await sb.from("work_order_routes").select("seq").eq("work_order_no", wo).in("station", B.alts(station)).order("seq");
+      if (error) throw error;
+      const seqs = [...new Set((rs || []).map((r) => r.seq))].sort();
+      if (seqs.length < 2) return seqs.map((s) => ({ seq: s, done: 0 }));
+      const { data: js } = await sb.from("jobs").select("route_seq,qty").eq("work_order_no", wo).eq("station", station).eq("status", "done");
+      return seqs.map((s, i) => ({ seq: s, done: (js || []).filter((j) => j.route_seq === s || (i === 0 && !j.route_seq)).reduce((a, j) => a + Number(j.qty || 0), 0) }));
+    } catch (_) { return []; }
+  };
+
   // ---------- 進報工頁時呼叫 ----------
   B.render = async function () {
     const card = q1("#batchCard");
@@ -119,7 +169,7 @@ Object.assign(window.I18N.vi, {
       if (!B.boot) B.boot = await B.rpc("batch_bootstrap");
     } catch (_) { card.classList.add("hide"); return; }                 // 資料庫還沒升級 → 不顯示
     if (!B.boot || !B.boot.enabled) { card.classList.add("hide"); return; }
-    await B.loadOsRank();
+    await B.loadOsRank(); await B.loadRouteStations();
     card.classList.remove("hide");
     q1("#batchRoot").innerHTML = `
       <p class="muted" style="font-size:14px;margin:0 0 10px">${t("bt_sub")}</p>
@@ -285,6 +335,7 @@ Object.assign(window.I18N.vi, {
     if (base && base.length) {
       const list = base.slice(), i = list.indexOf("開工作單");
       list.splice(i < 0 ? 0 : i + 1, 0, "開製程單＋品管單");
+      (B.routeSt || []).filter((c) => !list.includes(c) && !B.isOS(c)).sort((a, b) => a.localeCompare(b, "zh-Hant")).forEach((c) => list.push(c));
       list.push("其他", "開會");
       main = list.map((c) => B.st(c));
     } else main = sts.filter((s) => !B.isOS(s.code));
@@ -356,7 +407,7 @@ Object.assign(window.I18N.vi, {
     const run = async () => {
       const qv = input.value.trim(), c = ctx(), my = ++seq;
       if (!qv) { hits = []; hitsBox.innerHTML = ""; input._first = null; return; }
-      try { const r = await B.rpc("batch_search_wos", { p_station: c.station, p_q: qv, p_trip: c.trip }); if (my !== seq) return; hits = r || []; draw(qv); } catch (e) { B.fail(e); }
+      try { const r = await B.rpc("batch_search_wos", { p_station: c.station, p_q: qv, p_trip: c.trip }); if (my !== seq) return; hits = r || []; await B.fixRoute(hits, c.station); if (my !== seq) return; draw(qv); } catch (e) { B.fail(e); }
     };
     input.oninput = () => { clearTimeout(tm); tm = setTimeout(run, 220); };
     input.onkeydown = (ev) => { if (ev.key === "Enter") { ev.preventDefault(); if (input._first) { onPick(input._first); input.value = ""; hits = []; hitsBox.innerHTML = ""; input._first = null; } } };
@@ -379,10 +430,40 @@ Object.assign(window.I18N.vi, {
       q1("#btRwCancel", c).onclick = () => { B.close(); res(null); };
     });
   };
+  B.askSeq = function (h, station, seqs) {
+    return new Promise((res) => {
+      const c = B.modal(`
+        <h3>${t("bt_seq_title", { wo: esc(h.wo), st: esc(B.stName(station)), n: seqs.length })}</h3>
+        <p class="muted" style="font-size:14px;margin:0 0 12px">${t("bt_seq_sub")}</p>
+        <div class="rw-opts">${seqs.map((s, i) => `<button type="button" class="btn ghost rw-opt" data-i="${i}"><b>${esc(s.seq)}</b> ${esc(B.stName(station))}<small>${t("bt_seq_done", { d: s.done })}${h.wo_qty != null ? "／" + h.wo_qty : ""}</small></button>`).join("")}</div>
+        <div style="height:14px"></div>
+        <button class="btn ghost" style="width:100%" id="btSeqCancel">${t("bt_cancel")}</button>`);
+      qa(".rw-opt", c).forEach((x) => (x.onclick = () => { B.close(); res(seqs[Number(x.dataset.i)]); }));
+      q1("#btSeqCancel", c).onclick = () => { B.close(); res(null); };
+    });
+  };
+  // 加入工單前要問的事：哪一道（同站多道時）→ 是否重工（那一道已做滿時）。取消回傳 null
+  B.prepPick = async function (h, station) {
+    let asked = false, kind = null;
+    if (!B.isOS(station) && !B.mode(station) && h.in_route) {
+      const seqs = await B.routeSeqs(h.wo, station);
+      if (seqs.length > 1) {
+        asked = true;
+        const s = await B.askSeq(h, station, seqs);
+        if (!s) return null;
+        h.seq = s.seq; h.done = s.done; h.multi = true;
+      }
+    }
+    if (B.needKind(h, station)) { asked = true; kind = await B.askKind(h); if (!kind) return null; }
+    return { asked, kind };
+  };
   B.pick = async function (h) {
     const F = B.F;
     if (F.wos.some((w) => w.wo === h.wo)) return;
-    if (B.needKind(h, F.station)) { const k = await B.askKind(h); if (!k) return; F.kinds[h.wo] = k; }
+    const r = await B.prepPick(h, F.station);
+    if (!r) return;
+    if (r.kind) F.kinds[h.wo] = r.kind;
+    if (F.wos.some((w) => w.wo === h.wo)) return;
     F.wos.push(h); B.drawPicked();
   };
   B.drawPicked = function () {
@@ -390,7 +471,7 @@ Object.assign(window.I18N.vi, {
     if (!box) return;
     box.innerHTML = F.wos.length
       ? `<div class="muted" style="font-size:13px;margin:8px 0 4px">${t("bt_picked", { n: F.wos.length })}</div><div class="bt-wos">` +
-        F.wos.map((w) => `<span class="bt-chip" title="${esc(w.product || "")}">${esc(w.wo)}${F.kinds[w.wo] ? " 🔁" : ""} <b data-rm="${esc(w.wo)}">✕</b></span>`).join("") + `</div>`
+        F.wos.map((w) => `<span class="bt-chip" title="${esc(w.product || "")}">${esc(w.wo)}${w.multi ? "・" + esc(w.seq) : ""}${F.kinds[w.wo] ? " 🔁" : ""} <b data-rm="${esc(w.wo)}">✕</b></span>`).join("") + `</div>`
       : `<div class="muted" style="font-size:13px;margin:8px 0 4px">${t("bt_none_picked")}</div>`;
     qa("[data-rm]", box).forEach((x) => (x.onclick = () => { F.wos = F.wos.filter((w) => w.wo !== x.dataset.rm); delete F.kinds[x.dataset.rm]; B.drawPicked(); }));
   };
@@ -442,10 +523,13 @@ Object.assign(window.I18N.vi, {
       <h3>${esc(title)}</h3>
       <p class="muted" style="font-size:14px;margin:0 0 8px">${esc(B.stName(b.station))}${b.machine ? " · " + esc(b.machine) : ""} · ${t("bt_elapsed")} ${r1(B.liveMin(b))} ${t("bt_min")}</p>
       ${n > 1 && !os ? `<p class="bt-hint">${t("bt_multi_hint", { n })}</p>` : ""}
+      ${!os && (b.items || []).length > 1 ? `<div class="bt-pctall"><b>${t("bt_pct_all")}</b>
+        <div class="bt-pctbtns">${[100, 90, 80, 70, 60, 50, 40, 30, 20, 10].map((p) => `<button type="button" class="btn small ghost" data-pctall="${p}">${p}%</button>`).join("")}</div>
+        <div class="muted" style="font-size:13px">${t("bt_pct_all_hint")}</div></div>` : ""}
       ${(b.items || []).map((i, k) => {
         const d = B.defProc(b, i);
         return `<div class="bt-item" data-k="${k}">
-          <div><strong>${esc(B.woName(i.wo))}</strong> <span class="muted" style="font-size:13px">${esc(i.product || "")}</span></div>
+          <div><strong>${esc(B.woName(i.wo))}</strong>${i.seq && !os ? ` <span class="badge mute">${esc(i.seq)}</span>` : ""} <span class="muted" style="font-size:13px">${esc(i.product || "")}</span></div>
           <div class="muted" style="font-size:13px">${os ? t("bt_wo_out", { o: Number(i.out || 0) }) + (i.wo_qty != null ? "・" + t("bt_qty") + " " + i.wo_qty : "") : (i.wo_qty != null ? t("bt_wo_total", { q: i.wo_qty, d: Number(i.done || 0) }) : "")}</div>
           <div class="bt-grid">
             ${os ? `
@@ -471,6 +555,10 @@ Object.assign(window.I18N.vi, {
       const sync = () => { if (!touched && p.value !== "") g.value = Math.max(0, Number(p.value) - Number(s.value || 0)); };
       p.oninput = sync; s.oninput = sync;
     });
+    qa("[data-pctall]", c).forEach((x) => (x.onclick = () => {
+      qa('.bt-item [data-f="pct"]', c).forEach((sel) => { sel.value = x.dataset.pctall; });
+      qa("[data-pctall]", c).forEach((y) => { y.classList.toggle("primary", y === x); y.classList.toggle("ghost", y !== x); });
+    }));
     q1("#btQNo", c).onclick = B.close;
     q1("#btQOk", c).onclick = async () => {
       const items = [], errBox = q1("#btQErr", c);
@@ -524,12 +612,11 @@ Object.assign(window.I18N.vi, {
     };
     draw();
     B.bindSearch(q1("#btChgSearch", c), q1("#btChgHits", c), () => ({ station: b.station, trip: b.trip, picked: list.map((w) => w.wo) }), async (h) => {
-      if (B.needKind(h, b.station)) {
-        const k = await B.askKind(h);
-        B.openChange(b, list.filter((w) => !w.old).concat(k ? [h] : []), Object.assign(kinds, k ? { [h.wo]: k } : {}));   // 問完回到這個視窗
-        return;
-      }
-      list.push(h); draw();
+      const r = await B.prepPick(h, b.station);
+      if (r && r.kind) kinds[h.wo] = r.kind;
+      if (r) list.push(h);
+      if (!r || r.asked) return B.openChange(b, list.filter((w) => !w.old), kinds);   // 問完回到這個視窗
+      draw();
     });
     q1("#btChgNo", c).onclick = B.close;
     q1("#btChgOk", c).onclick = async () => {

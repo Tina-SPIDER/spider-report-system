@@ -500,3 +500,6 @@ tr.ld-detail td{background:var(--card2);padding:10px 12px}
 .bt-table th{color:var(--muted);font-weight:600}
 .bt-table.inner{font-size:13px;background:var(--card2);border-radius:8px}
 .bt-sub>td{padding:0 8px 10px 24px}
+.bt-pctall{border:1px solid var(--primary);border-radius:10px;padding:10px;margin-bottom:10px;background:rgba(37,99,235,.1)}
+.bt-pctbtns{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 6px}
+.bt-pctbtns .btn{min-width:58px;padding:8px 6px}
