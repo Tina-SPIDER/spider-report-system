@@ -95,7 +95,8 @@ Object.assign(window.I18N.vi, {
   B.stName = (code) => { const s = B.st(code); return window.LANG === "vi" ? (s.vi || s.zh || code) : (s.zh || code); };
   B.isOS = (code) => (B.boot.os_stations || []).includes(code);
   B.mode = (code) => B.st(code).mode || null;                          // desk / other / meeting
-  B.needMachine = (code) => !!code && !B.isOS(code) && !B.mode(code);
+  B.NO_MACHINE = ["巡檢"];                                             // 不用選機台的站
+  B.needMachine = (code) => !!code && !B.isOS(code) && !B.mode(code) && !B.NO_MACHINE.includes(code);
   B.noWoOk = (code) => ["other", "meeting"].includes(B.mode(code));
   B.woName = (w) => (w === NOWO ? t("bt_nowo") : w);
 
