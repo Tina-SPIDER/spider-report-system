@@ -124,6 +124,13 @@ Report.clearLookup = function () {
   if ($("#woNotFound")) { $("#woNotFound").classList.add("hide"); $("#woNotFound").innerHTML = ""; }
 };
 
+// 機台下拉只列這 41 台（Tina 指定，跟合併報工同一份）；其他的用「新增機台」自己輸入
+Report.MACHINE_CODES = ["A0101","A0102","A0104","A0105","A0106","A0107","A0108","A0109","A0111","A0112","A0313","A0214","A0315","A0316","A0117","A0218","A0219","A0220","A0121","A0122","A0323","A0327","A0228","A0230","B0101","C0201","C0102","C0103","C0204","C0105","C0306","C0307","C0308","C0109","C0110","C0111","C0113","C0114","C0115","C0116","A0329"];
+Report.machineList = function () {
+  const list = Report.MACHINE_CODES.map((c) => Report.machines.find((m) => String(m.code).startsWith(c + "-"))).filter(Boolean);
+  return list.length ? list : Report.machines;      // 萬一對不到任何一台，退回原本全部清單
+};
+
 // 臨時工單的站別清單（使用者指定的固定順序，含畫圖／開單等前段作業）
 Report.TEMP_STATIONS = [
   "畫圖-客戶給圖畫圖", "畫圖-客戶給樣品", "畫圖-從頭到尾設計", "開工作單",
@@ -170,7 +177,7 @@ Report.setupTemp = function (no) {
   $("#stationProgress").innerHTML = `<p class="proto-note" style="margin-top:8px">${t("wo_temp_note")}</p>`;
 
   const mopts = ['<option value="">' + t("select_machine") + "</option>"];
-  Report.machines.forEach((m) => {
+  Report.machineList().forEach((m) => {
     const v = String(m.code).replace(/"/g, "&quot;");
     mopts.push(`<option value="${v}">${m.name}</option>`);
   });
@@ -178,7 +185,7 @@ Report.setupTemp = function (no) {
   const msel = $("#selMachine");
   msel.innerHTML = mopts.join("");
   const lastM = Report.lastMachine.get();
-  if (lastM && Report.machines.some((m) => m.code === lastM)) msel.value = lastM;
+  if (lastM && Report.machineList().some((m) => m.code === lastM)) msel.value = lastM;
   msel.onchange = () => {
     const isNew = msel.value === "__new__";
     $("#inNewMachine").classList.toggle("hide", !isNew);
@@ -243,7 +250,7 @@ Report.queryWo = async function () {
 
   // 機台下拉（全廠機台 + 新增機台；可不選）
   const mopts = ['<option value="">' + t("select_machine") + "</option>"];
-  Report.machines.forEach((m) => {
+  Report.machineList().forEach((m) => {
     const v = String(m.code).replace(/"/g, "&quot;");
     mopts.push(`<option value="${v}">${m.name}</option>`);
   });
@@ -252,7 +259,7 @@ Report.queryWo = async function () {
   msel.innerHTML = mopts.join("");
   // 52 台機台在手機上很難找，幫他選上次用的那台（還在清單裡才選）
   const lastM = Report.lastMachine.get();
-  if (lastM && Report.machines.some((m) => m.code === lastM)) msel.value = lastM;
+  if (lastM && Report.machineList().some((m) => m.code === lastM)) msel.value = lastM;
   msel.onchange = () => {
     const isNew = msel.value === "__new__";
     $("#inNewMachine").classList.toggle("hide", !isNew);
