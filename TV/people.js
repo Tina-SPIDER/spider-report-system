@@ -2,7 +2,7 @@
    現場產能看板（/TV）：計算（資料來自 floor_people()）
    規則（Tina 2026-12-08）：
    - 出勤：當天有報工就算出勤
-   - 報工完整：當天沒有報工缺失（忘記按結束、午休／晚餐沒按暫停…），而且報工涵蓋滿 7 小時
+   - 報工完整：當天沒有報工缺失（忘記按結束、午休／晚餐沒按暫停…）、報工涵蓋滿 7 小時、沒有超過 21:00 才按結束、沒有太短的報工（0–3 分鐘，巡檢不算）
    - 加班：平日 17:00 以後才算；週六（週日也一樣）整天都算加班；晚餐 18:00-18:30 不算；最晚算到 20:30（20:45 也算 20:30）；
            以 0.5 小時為單位，不足 0.5 捨去。21:00 以後才按結束的那一筆不採計（當作忘記按結束）
    - 正常工時：當天第一筆開始 ～ 17:00，扣午休 12:00-13:00，最多 8 小時
@@ -75,17 +75,19 @@
     if (!v) return { att: false, err, short: false, ok: false };
     const live = d === P.today || !!v.run;          // 今天／還在做：先不判「不足 7 小時」
     const short = !live && Number(v.cov || 0) < FULL_MIN;
-    return { att: true, err, short, live, ok: !err && !short, v };
+    const late = !!v.n21;                           // 21:00 以後才按結束（或到現在還沒按）
+    const tiny = Number(v.s3 || 0);                 // 太短的報工（0–3 分鐘，巡檢不算）
+    return { att: true, err, short, late, tiny, live, ok: !err && !short && !late && !tiny, v };
   }
 
   // ---------- 一個人、一個期間 ----------
   function stats(P, person, p) {
     const wd = (P.workdays || []).filter((d) => inP(d, p) && d <= P.today);
     const days = Object.keys(person.days || {}).filter((d) => inP(d, p)).sort();
-    let okDays = 0, errDays = 0, shortDays = 0, q = 0, sc = 0, ot = 0, reg = 0, tm = 0, bm = 0, n21 = 0;
+    let okDays = 0, errDays = 0, shortDays = 0, q = 0, sc = 0, ot = 0, reg = 0, tm = 0, bm = 0, n21 = 0, s3 = 0, s3Days = 0;
     days.forEach((d) => {
       const i = dayInfo(P, person, d), v = i.v;
-      if (i.ok) okDays++; if (i.err) errDays++; if (i.short) shortDays++; if (v.n21) n21++;
+      if (i.ok) okDays++; if (i.err) errDays++; if (i.short) shortDays++; if (v.n21) n21++; if (i.tiny) { s3 += i.tiny; s3Days++; }
       q += Number(v.q || 0); sc += Number(v.sc || 0); ot += overtime(v, d); reg += regular(v, d);
       tm += Number(v.tm || 0); bm += Number(v.bm || 0);
     });
@@ -99,7 +101,7 @@
       if (ship && ship <= due) on++; else if (ship || due < P.today) late++;
     });
     return {
-      wd: wd.length, att: days.length, okDays, errDays, shortDays, err, n21, reds, abn,
+      wd: wd.length, att: days.length, okDays, errDays, shortDays, err, n21, s3, s3Days, reds, abn,
       q, sc, yieldPct: q + sc > 0 ? q / (q + sc) * 100 : null,
       on, late, deliv: on + late ? on / (on + late) * 100 : null,
       ot, reg, tm, bm, batchPct: tm ? bm / tm * 100 : null,
@@ -153,7 +155,7 @@
     const q = sum('q'), sc = sum('sc'), tm = sum('tm'), bm = sum('bm');
     return {
       wd: s.length ? Math.max(...s.map((x) => x.wd)) : 0, att: sum('att'), okDays: sum('okDays'), errDays: sum('errDays'), shortDays: sum('shortDays'),
-      err: sum('err'), n21: sum('n21'), reds: pp.reds, abn: pp.abn, people: s.filter((x) => x.att).length,
+      err: sum('err'), n21: sum('n21'), s3: sum('s3'), s3Days: sum('s3Days'), reds: pp.reds, abn: pp.abn, people: s.filter((x) => x.att).length,
       q, sc, yieldPct: q + sc > 0 ? q / (q + sc) * 100 : null, on: pp.on, late: pp.late, deliv: pp.deliv,
       ot: sum('ot'), reg: sum('reg'), tm, bm, batchPct: tm ? bm / tm * 100 : null,
     };

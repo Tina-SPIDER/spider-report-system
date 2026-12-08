@@ -262,13 +262,15 @@ function m1(s, p, plant) {
   if (!s.att) return { v: plant ? '沒有人出勤' : '沒出勤', m: '沒出勤', c: 'mute' };
   if (p.day && !plant) {
     if (s.err) return { v: `報工有錯 ${s.err} <small>筆</small>`, m: `報工有錯 ${s.err} 筆`, c: 'bad' };
+    if (s.n21) return { v: '21 點後才結束', m: '21 點後才結束', c: 'bad' };
+    if (s.s3) return { v: `太短 ${s.s3} <small>筆</small>`, m: `太短 ${s.s3} 筆`, c: 'bad' };
     if (s.shortDays) return { v: '不足 7h', m: '不足 7h', c: 'bad' };
     return { v: s.okDays ? '完整' : '進行中', m: s.okDays ? '完整' : '進行中', c: 'good' };
   }
   const u = plant ? (p.day ? '人' : '人天') : '天';
   return { v: `${s.okDays}／${s.att} <small>${u}完整</small>`, m: `${s.okDays}／${s.att} ${u}完整`, c: s.okDays === s.att ? 'good' : 'bad' };
 }
-const m1foot = (s, p) => `<div class="ft">${!s.att ? '&nbsp;' : [s.errDays ? `有錯 ${s.errDays} ${p.day && !s.people ? '天' : s.people ? '人天' : '天'}（${s.err} 筆）` : '', s.shortDays ? `不足 7 小時 ${s.shortDays} 天` : ''].filter(Boolean).join('・') || '沒有缺失 👍'}</div>`;
+const m1foot = (s, p) => `<div class="ft">${!s.att ? '&nbsp;' : [s.errDays ? `有錯 ${s.errDays} ${p.day && !s.people ? '天' : s.people ? '人天' : '天'}（${s.err} 筆）` : '', s.shortDays ? `不足 7 小時 ${s.shortDays} 天` : '', s.n21 ? `21 點後才結束 ${s.n21} 天` : '', s.s3 ? `太短（0–3 分）${s.s3} 筆` : ''].filter(Boolean).join('・') || '沒有缺失 👍'}</div>`;
 const m2 = (s) => ({ v: `${s.reds} <small>單</small>`, m: `${s.reds} 單`, c: s.reds ? 'bad' : 'good' });
 const m3 = (s) => s.yieldPct == null ? { v: '—', c: 'mute' } : { v: `${s.yieldPct >= 99.95 ? '100.0' : s.yieldPct.toFixed(1)}%`, c: s.yieldPct >= PP.TARGET.yield ? 'good' : 'bad' };
 const m3foot = (s, p, cur) => s.yieldPct == null ? '<div class="ft">沒有完成數</div>'
@@ -338,20 +340,23 @@ function improvePanel(plant, person, s, p) {
   if (stop) rows.push(['停最多', `${L} <em>${esc(stop.cat)}</em> ${Math.round(stop.pct)}%（共 ${f1(stop.hours)} h）`, 'c']);
   if (plant) {
     const ppl = (PD.people || []).map((x) => ({ x, s: PP.stats(PD, x, p) }));
-    const errTop = ppl.filter((o) => o.s.err || o.s.shortDays).sort((a, b) => (b.s.err + b.s.shortDays) - (a.s.err + a.s.shortDays)).slice(0, 3);
-    rows.push(['報工完整', errTop.length ? `${L} 要加強：${errTop.map((o) => `${esc(o.x.name)} <em>${o.s.err ? o.s.err + ' 筆' : ''}${o.s.shortDays ? (o.s.err ? '・' : '') + '不足 ' + o.s.shortDays + ' 天' : ''}</em>`).join('、')}` : `${L} 每個人都完整 👍`, errTop.length ? 'r' : 'g']);
+    const bad = (o) => o.s.err + o.s.shortDays + o.s.n21 + o.s.s3;
+    const why = (o) => [o.s.err ? o.s.err + ' 筆' : '', o.s.shortDays ? '不足 ' + o.s.shortDays + ' 天' : '', o.s.n21 ? '21點後 ' + o.s.n21 + ' 天' : '', o.s.s3 ? '太短 ' + o.s.s3 + ' 筆' : ''].filter(Boolean).join('・');
+    const errTop = ppl.filter(bad).sort((a, b) => bad(b) - bad(a)).slice(0, 3);
+    rows.push(['報工完整', errTop.length ? `${L} 要加強：${errTop.map((o) => `${esc(o.x.name)} <em>${why(o)}</em>`).join('、')}` : `${L} 每個人都完整 👍`, errTop.length ? 'r' : 'g']);
     const red = ppl.filter((o) => o.s.reds);
     if (red.length) rows.push(['紅單', `${L} ${red.map((o) => `${esc(o.x.name)} <em>${o.s.reds}</em>`).join('、')}`, 'r']);
     const otTop = ppl.filter((o) => o.s.ot).sort((a, b) => b.s.ot - a.s.ot).slice(0, 3);
     if (otTop.length) rows.push(['加班最多', `${L} ${otTop.map((o) => `${esc(o.x.name)} <em>${f1(o.s.ot)}h</em>`).join('、')}`, '']);
   } else {
     if (!s.att) rows.push(['報工完整', `${L} 沒有出勤`, 'c']);
-    else if (s.err || s.shortDays) rows.push(['報工完整', `${L} 錯 <em>${s.err}</em> 筆${s.shortDays ? `　不足 7h <em>${s.shortDays}</em> 天` : ''}`, 'r']);
+    else if (s.err || s.shortDays || s.n21 || s.s3) rows.push(['報工完整', `${L}${s.err ? ` 錯 <em>${s.err}</em> 筆` : ''}${s.shortDays ? `　不足 7h <em>${s.shortDays}</em> 天` : ''}${s.n21 ? `　21 點後才結束 <em>${s.n21}</em> 天` : ''}${s.s3 ? `　太短 <em>${s.s3}</em> 筆` : ''}`, 'r']);
     else rows.push(['報工完整', `${L} 都完整 👍`, 'g']);
     const kinds = {}; (person.iss || []).filter((x) => PP.inP(x[0], p)).forEach((x) => (kinds[x[1]] = (kinds[x[1]] || 0) + 1));
     const kTop = Object.entries(kinds).sort((a, b) => b[1] - a[1]);
     if (kTop.length) rows.push(['錯在哪', kTop.slice(0, 3).map(([k, n]) => `${esc(k)} <em>${n}</em>`).join('、'), 'r']);
     if (s.n21) rows.push(['21 點後', `${L} <em>${s.n21}</em> 天超過 21:00 才按結束`, 'r']);
+    if (s.s3) rows.push(['太短', `${L} <em>${s.s3}</em> 筆報工只有 0–3 分鐘（多半是按錯或補按）`, 'r']);
     const reds = (person.red || []).filter((x) => PP.inP(x[0], p));
     if (reds.length) rows.push(['紅單', `${L} <em>${reds.length}</em> 張：「${esc(reds[reds.length - 1][2])}」`, 'r']);
   }
@@ -365,18 +370,18 @@ function improvePanel(plant, person, s, p) {
 function viewRank() {
   const p = PER[pi];
   const R = (PD.people || []).map((x) => ({ x, s: PP.stats(PD, x, p) })).filter((o) => o.s.att)
-    .sort((a, b) => (b.s.okDays / b.s.att - a.s.okDays / a.s.att) || (a.s.err - b.s.err) || (a.s.shortDays - b.s.shortDays) || a.x.name.localeCompare(b.x.name));
+    .sort((a, b) => (b.s.okDays / b.s.att - a.s.okDays / a.s.att) || ((a.s.err + a.s.shortDays + a.s.n21 + a.s.s3) - (b.s.err + b.s.shortDays + b.s.n21 + b.s.s3)) || a.x.name.localeCompare(b.x.name));
   const rate = (o) => Math.round(o.s.okDays / o.s.att * 100);
   return `<div class="view"><div class="vhead"><span class="vname">報工完整榜</span><span class="vteam muted">${p.label}　${R.length} 人出勤</span>${periodChips()}</div>
-    <div class="panel" style="overflow:hidden"><table class="rk"><thead><tr><th>名次</th><th>姓名</th><th>出勤</th><th>完整</th><th>完整率</th><th>報工有錯</th><th>不足 7h</th><th>21 點後才結束</th><th>紅單</th><th>良率</th><th>加班</th></tr></thead><tbody>
+    <div class="panel" style="overflow:hidden"><table class="rk"><thead><tr><th>名次</th><th>姓名</th><th>出勤</th><th>完整</th><th>完整率</th><th>報工有錯</th><th>不足 7h</th><th>21 點後才結束</th><th>太短 0–3 分</th><th>紅單</th><th>良率</th><th>加班</th></tr></thead><tbody>
     ${R.map((o, k) => { const s = o.s, r = rate(o); return `<tr class="${k < 3 && r === 100 ? 'rtop' : ''}"><td class="rkn">${k + 1}</td>
       <td><span class="dot" style="background:${teamColor(o.x.team)}"></span>${esc(o.x.name)} <small class="muted">${esc(o.x.team || '')}</small></td>
       <td>${s.att} 天</td><td class="${s.okDays === s.att ? 'good-t' : 'bad-t'}">${s.okDays} 天</td>
       <td class="${r === 100 ? 'good-t' : 'bad-t'}">${r}%</td>
       <td class="${s.err ? 'bad-t' : 'mute-t'}">${s.err ? s.err + ' 筆' : '—'}</td><td class="${s.shortDays ? 'bad-t' : 'mute-t'}">${s.shortDays ? s.shortDays + ' 天' : '—'}</td>
-      <td class="${s.n21 ? 'bad-t' : 'mute-t'}">${s.n21 ? s.n21 + ' 天' : '—'}</td><td class="${s.reds ? 'bad-t' : 'mute-t'}">${s.reds || '—'}</td>
+      <td class="${s.n21 ? 'bad-t' : 'mute-t'}">${s.n21 ? s.n21 + ' 天' : '—'}</td><td class="${s.s3 ? 'bad-t' : 'mute-t'}">${s.s3 ? s.s3 + ' 筆' : '—'}</td><td class="${s.reds ? 'bad-t' : 'mute-t'}">${s.reds || '—'}</td>
       <td class="${s.yieldPct == null ? 'mute-t' : s.yieldPct >= PP.TARGET.yield ? 'good-t' : 'bad-t'}">${s.yieldPct == null ? '—' : s.yieldPct.toFixed(1) + '%'}</td>
-      <td>${f1(s.ot)} h</td></tr>`; }).join('') || `<tr><td colspan="11" class="muted" style="padding:2em">${p.label}沒有人出勤</td></tr>`}
+      <td>${f1(s.ot)} h</td></tr>`; }).join('') || `<tr><td colspan="12" class="muted" style="padding:2em">${p.label}沒有人出勤</td></tr>`}
     </tbody></table></div></div>`;
 }
 
@@ -450,7 +455,7 @@ function demoPeople() {
       const work = Math.max(0, l - f - 60 - (l > 1110 ? 30 : 0) - gap);
       const st = {}, mc = {}; sts.forEach(([s, m], j) => { const v = Math.round(work * (j ? 0.3 : sts.length > 1 ? 0.7 : 1)); st[s] = v; if (m) mc[m + '|' + s] = v; });
       const q = sts[0][0] === '巡檢' ? 0 : 20 + Math.floor(rnd() * 60), sc = q && rnd() < 0.15 * (1 + pi % 2) ? 1 + Math.floor(rnd() * 3) : 0;
-      days[d] = { f, l: forgot ? 1440 : l, l2: forgot ? 1015 : l, cov: work, q, sc, n21: forgot, run: isT && nowMin < l + 5, st, mc, tm: work, bm: rnd() < 0.3 ? Math.round(work * 0.6) : 0 };
+      days[d] = { f, l: forgot ? 1440 : l, l2: forgot ? 1015 : l, cov: work, q, sc, n21: forgot, s3: rnd() < 0.08 ? 1 + Math.floor(rnd() * 2) : 0, run: isT && nowMin < l + 5, st, mc, tm: work, bm: rnd() < 0.3 ? Math.round(work * 0.6) : 0 };
       if (forgot) iss.push([d, '忘記按結束', '38' + (600 + k), sts[0][0]]);
       else if (rnd() < 0.05 * pi) iss.push([d, KIND[1 + Math.floor(rnd() * 2)], '38' + (600 + k), sts[0][0]]);
       if (!isT && sts[0][0] !== '巡檢' && rnd() < 0.03 * (pi % 3)) red.push([d, '38' + (600 + k), ['孔位偏 0.08，超出公差', '首件沒有自主檢就量產', '拋光不足'][k % 3]]);

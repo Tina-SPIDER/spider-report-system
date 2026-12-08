@@ -543,7 +543,6 @@ tr.ld-detail td{background:var(--card2);padding:10px 12px}
 .fl-btns .btn{min-width:140px}
 .btn.fl-btn-red{background:#dc2626;border-color:#dc2626;color:#fff;font-weight:700}
 .btn.fl-btn-red:hover{background:#b91c1c}
-.fl-lead-red{margin:0 0 12px;text-align:right}
 .fl-abn{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 16px}
 .fl-abn .fl-sub{flex:1;min-width:200px}
 .fl-abn.on{display:block;background:rgba(251,146,60,.14);border:2px solid #fb923c;border-radius:var(--radius);padding:12px 14px}

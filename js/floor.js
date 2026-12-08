@@ -48,10 +48,10 @@
     fl_red_voided: "已撤銷", fl_red_ackd: "對方已確認", fl_red_wait: "對方未確認", fl_red_cnt: "今天開了 {n} 張",
     fl_e_open: "你已經有一筆異常在計時，請先按「異常結束」", fl_e_forbid: "沒有權限做這個動作",
     fl_close_btn: "🔒 這站已報工完畢，關閉這一站", fl_closed: "🔒 這一站已關閉", fl_closed_by: "{n} 於 {d} 關閉",
-    fl_reopen: "重新打開", fl_close_q: "確定關閉「{s}」？關閉後首頁、指派清單不再列這一站（主管、組長可以再打開）。",
+    fl_reopen: "重新打開", fl_close_q: "確定關閉「{s}」？關閉後首頁、指派清單不再列這一站（只有主管可以再打開）。",
     fl_close_ok: "已關閉這一站", fl_reopen_ok: "已重新打開", fl_close_note: "備註（選填）",
     fl_start_closed_q: "「{s}」這一站已經關閉了（已報工完畢）。確定還要再報工嗎？",
-    fl_confirm: "確定", fl_cancel: "取消",
+    fl_confirm: "確定", fl_cancel: "取消", fl_close: "關閉", fl_red_how: "要開紅單：先按「開始巡檢」，巡檢中發現異常再開。",
   });
   Object.assign(window.I18N.vi, {
     fl_hm: "{h} giờ {m} phút", fl_m: "{m} phút",
@@ -78,7 +78,7 @@
     fl_reopen: "Mở lại", fl_close_q: "Đóng «{s}»? Sau khi đóng sẽ không hiện ở trang chủ / danh sách giao việc.",
     fl_close_ok: "Đã đóng công đoạn", fl_reopen_ok: "Đã mở lại", fl_close_note: "Ghi chú (không bắt buộc)",
     fl_start_closed_q: "Công đoạn «{s}» đã đóng (đã báo xong). Vẫn muốn báo công tiếp?",
-    fl_confirm: "Xác nhận", fl_cancel: "Hủy",
+    fl_confirm: "Xác nhận", fl_cancel: "Hủy", fl_close: "Đóng", fl_red_how: "Muốn lập phiếu đỏ: bấm «Bắt đầu tuần tra» trước, thấy bất thường mới lập.",
   });
 
   F.CATS = [
@@ -119,6 +119,7 @@
     const m = await sb.from("qc_members").select("is_inspector").eq("employee_id", App.ME.id).maybeSingle();
     F.insp = !!(m.data && m.data.is_inspector);
     F.canRed = F.insp || isBoss();          // 開紅單：主管＋巡檢員（組長不行）
+    F.canInsp = F.canRed;                   // 巡檢卡：巡檢員＋主管（紅單要在巡檢中才開得了）
     await Promise.all([F.loadReds(false), F.loadInsp()]);
     // 紅單即時推送：有人開給我就馬上跳；推送斷掉時每 2 分鐘補查一次
     try {
@@ -187,7 +188,7 @@
     const { data: mr } = await sb.from("red_tickets").select("id,created_at").eq("target_id", App.ME.id).is("void_at", null);
     const ms = monthStart().getTime();
     F.myRed = { month: (mr || []).filter((r) => new Date(r.created_at).getTime() >= ms).length, total: (mr || []).length };
-    if (!F.insp) { F.inspJobs = []; return; }
+    if (!F.canInsp) { F.inspJobs = []; return; }
     const { data } = await sb.from("jobs").select("id,status,start_at,paused_at,paused_minutes,work_minutes,station,work_order_no,batch_id")
       .eq("employee_id", App.ME.id).eq("station", F.INSP).gte("start_at", dayStart().toISOString());
     F.inspJobs = (data || []).filter((j) => j.status !== "void");
@@ -228,8 +229,8 @@
           <button class="btn fl-red-btn" data-act="ack" data-id="${esc(r.id)}">✓ ${t("fl_red_ack")}</button>
         </div>`).join("");
     }
-    // 巡檢（巡檢員才有）
-    if (F.insp) {
+    // 巡檢（巡檢員＋主管）：去巡檢 → 發現異常才開紅單，所以紅單鈕只在巡檢中出現
+    if (F.canInsp) {
       const open = F.inspOpen(), inB = !open && F.inspBatch();
       const cnt = F._myRedToday;
       h += `<div class="card fl-card fl-insp">
@@ -242,13 +243,11 @@
         <div class="fl-btns">
           ${open ? `<button class="btn primary grow" data-act="insp-end">${t("fl_insp_end")}</button>`
                  : inB ? "" : `<button class="btn go grow" data-act="insp-start">${t("fl_insp_start")}</button>`}
-          <button class="btn fl-btn-red grow" data-act="red-new">${t("fl_red_open")}</button>
+          ${open || inB ? `<button class="btn fl-btn-red grow" data-act="red-new">${t("fl_red_open")}</button>` : ""}
         </div>
-        ${cnt ? `<div class="fl-sub" style="margin-top:10px"><a href="#" data-act="red-new" style="color:#fca5a5">${t("fl_red_cnt", { n: cnt })}</a></div>` : ""}
+        ${open || inB ? "" : `<div class="fl-sub" style="margin-top:8px">${t("fl_red_how")}</div>`}
+        ${cnt ? `<div class="fl-sub" style="margin-top:10px"><a href="#" data-act="red-mine" style="color:#fca5a5">${t("fl_red_cnt", { n: cnt })}</a></div>` : ""}
       </div>`;
-    } else if (F.canRed) {
-      // 主管：只有開紅單（不用巡檢計時）
-      h += `<div class="fl-lead-red"><button class="btn fl-btn-red small" data-act="red-new">${t("fl_red_open")}</button></div>`;
     }
     // 我累積的紅單張數（有被開過才顯示）
     if (F.myRed && F.myRed.total) h += `<div class="fl-mycnt">🟥 ${t("fl_my_red", { m: F.myRed.month, n: F.myRed.total })}</div>`;
@@ -282,6 +281,7 @@
           else if (act === "insp-start") await F.startInsp();
           else if (act === "insp-end") { const j = F.inspOpen(); if (j) await F.endInsp(j.id); }
           else if (act === "red-new") F.openRedForm();
+          else if (act === "red-mine") F.openRedMine();
           else if (act === "abn-start") F.openAbn();
           else if (act === "abn-end") await F.endAbn();
         } finally { b.disabled = false; }
@@ -506,6 +506,17 @@
     };
     F.drawMine(c);
     c.querySelector("#flRedWo").focus();
+  };
+
+  // 只看（撤銷）我今天開的紅單：巡檢結束後也能撤銷開錯的
+  F.openRedMine = function () {
+    const c = F.modal(`
+      <h3>🟥 ${t("fl_red_mine_today")}</h3>
+      <div id="flRedMine"></div>
+      <div style="height:14px"></div>
+      <div class="row"><button class="btn ghost grow" id="flRedCancel">${t("fl_close")}</button></div>`, true);
+    c.querySelector("#flRedCancel").onclick = F.close;
+    F.drawMine(c);
   };
 
   // 我今天開的紅單（可撤銷）
