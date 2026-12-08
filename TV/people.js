@@ -1,140 +1,185 @@
 /* ============================================================
-   每人產能看板：計算（資料來自 floor_people()）
+   現場產能看板（/TV）：計算（資料來自 floor_people()）
    規則（Tina 2026-12-08）：
    - 出勤：當天有報工就算出勤
-   - 加班：17:00 以後才算；晚餐 18:00-18:30 不算；最晚算到 20:30（20:45 也算 20:30）；
+   - 報工完整：當天沒有報工缺失（忘記按結束、午休／晚餐沒按暫停…），而且報工涵蓋滿 7 小時
+   - 加班：平日 17:00 以後才算；週六（週日也一樣）整天都算加班；晚餐 18:00-18:30 不算；最晚算到 20:30（20:45 也算 20:30）；
            以 0.5 小時為單位，不足 0.5 捨去。21:00 以後才按結束的那一筆不採計（當作忘記按結束）
    - 正常工時：當天第一筆開始 ～ 17:00，扣午休 12:00-13:00，最多 8 小時
-   - 達交：ERP 交期（行事曆可調）；出貨日 ≤ 交期＝準時，過了交期還沒出貨＝遲交，還沒到期的不算
+   - 達交：ERP 交期（行事曆可調）；出貨日 ≤ 交期＝準時，過了交期還沒出貨＝逾期，還沒到期的不算
    - 良率：完成數 ÷（完成數＋報廢數）
    同一份檔案給看板用，也給 node 測試用
    ============================================================ */
 (function (root) {
-  const LUNCH = [720, 780], DINNER = [1080, 1110], OT_START = 1020, OT_END = 1230, LATEST = 1260;
-  const TARGET = { iss: 0, red: 0, yield: 95, deliv: 80 };
+  const LUNCH = [720, 780], DINNER = [1080, 1110], OT_START = 1020, OT_END = 1230, LATEST = 1260, FULL_MIN = 420;
+  const TARGET = { yield: 99, deliv: 80 };
   const ov = (a, b, r) => Math.max(0, Math.min(b, r[1]) - Math.max(a, r[0]));
   const floorHalf = (h) => Math.floor(h * 2 + 1e-9) / 2;
+  const d10 = (x) => String(x).slice(0, 10);
 
   // 當天「有效的最後結束」：21:00 以後才結束的不採計，改用 21:00 前最後一次結束
   const lastEnd = (d) => (d.l <= LATEST ? d.l : (d.l2 != null ? d.l2 : d.f));
 
-  // 加班（小時，0.5 為單位）
-  function overtime(d) {
+  // 週六、週日：整天算加班
+  const isRest = (date) => { if (!date) return false; const w = parse(date).getDay(); return w === 6 || w === 0; };
+
+  // 加班（小時，0.5 為單位）；date＝'YYYY-MM-DD'
+  function overtime(d, date) {
     if (!d) return 0;
     const end = Math.min(lastEnd(d), OT_END);
+    if (isRest(date)) {             // 週末：第一筆開始就算，扣午休、晚餐，一樣最多算到 20:30
+      if (end <= d.f) return 0;
+      return floorHalf((end - d.f - ov(d.f, end, LUNCH) - ov(d.f, end, DINNER)) / 60);
+    }
     if (end <= OT_START) return 0;
     const start = Math.max(d.f, OT_START);
     if (end <= start) return 0;
-    const min = end - start - ov(start, end, DINNER);
-    return floorHalf(min / 60);
+    return floorHalf((end - start - ov(start, end, DINNER)) / 60);
   }
 
   // 正常工時（小時）：第一筆開始 ～ 17:00（或更早結束），扣午休，最多 8 小時
-  function regular(d) {
-    if (!d) return 0;
+  function regular(d, date) {
+    if (!d || isRest(date)) return 0;
     const end = Math.min(lastEnd(d), OT_START);
     if (end <= d.f) return 0;
     return Math.min(8, Math.round((end - d.f - ov(d.f, end, LUNCH)) / 60 * 10) / 10);
   }
 
-  // 出勤分鐘（扣午休、晚餐），用來比對報工有沒有涵蓋到
-  function attend(d) {
-    const end = Math.min(lastEnd(d), OT_END);
-    if (end <= d.f) return 0;
-    return end - d.f - ov(d.f, end, LUNCH) - ov(d.f, end, DINNER);
-  }
-  // 沒報到工的時間（分）：出勤中有多少時間沒有任何報工在跑
-  const gapMin = (d) => Math.max(0, attend(d) - Math.min(d.cov || 0, attend(d)));
-
   // ---------- 日期 ----------
   const ymd = (dt) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
-  const parse = (s) => { const [y, m, d] = String(s).slice(0, 10).split('-').map(Number); return new Date(y, m - 1, d); };
+  const parse = (s) => { const [y, m, d] = d10(s).split('-').map(Number); return new Date(y, m - 1, d); };
   const addD = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return ymd(d); };
   const monday = (s) => { const d = parse(s); const w = (d.getDay() + 6) % 7; d.setDate(d.getDate() - w); return ymd(d); };
   const md = (s) => { const d = parse(s); return `${d.getMonth() + 1}/${d.getDate()}`; };
+  const WD = ['日', '一', '二', '三', '四', '五', '六'];
+  const wk = (s) => '週' + WD[parse(s).getDay()];
 
   // 四個期間：今天／昨天（前一個上班日）／上週／上上週（週一～週日）
   function periods(P) {
     const t = P.today, wd = (P.workdays || []).filter((d) => d <= t);
     const prev = wd.filter((d) => d < t).pop() || addD(t, -1);
     const m0 = monday(t), w1 = addD(m0, -7), w2 = addD(m0, -14);
-    const yLabel = prev === addD(t, -1) ? '昨天' : `前一工作日`;
     return [
-      { key: 'today', label: '今天', sub: md(t), from: t, to: t },
-      { key: 'prev', label: yLabel, sub: md(prev), from: prev, to: prev },
-      { key: 'w1', label: '上週', sub: `${md(w1)}～${md(addD(w1, 6))}`, from: w1, to: addD(w1, 6) },
-      { key: 'w2', label: '上上週', sub: `${md(w2)}～${md(addD(w2, 6))}`, from: w2, to: addD(w2, 6) },
+      { key: 'today', label: '今天', short: '今天', sub: `${md(t)}（${wk(t)}）`, from: t, to: t, day: true },
+      { key: 'prev', label: prev === addD(t, -1) ? '昨天' : '前一工作日', short: '昨天', sub: `${md(prev)}（${wk(prev)}）`, from: prev, to: prev, day: true },
+      { key: 'w1', label: '上週', short: '上週', sub: `${md(w1)}–${md(addD(w1, 6))}`, from: w1, to: addD(w1, 6) },
+      { key: 'w2', label: '上上週', short: '上上週', sub: `${md(w2)}–${md(addD(w2, 6))}`, from: w2, to: addD(w2, 6) },
     ];
   }
-  const inP = (d, p) => d >= p.from && d <= p.to;
+  const inP = (d, p) => d10(d) >= p.from && d10(d) <= p.to;
+
+  // ---------- 一個人、一天 ----------
+  function dayInfo(P, person, d) {
+    const v = (person.days || {})[d];
+    const err = (person.iss || []).filter((x) => d10(x[0]) === d).length;
+    if (!v) return { att: false, err, short: false, ok: false };
+    const live = d === P.today || !!v.run;          // 今天／還在做：先不判「不足 7 小時」
+    const short = !live && Number(v.cov || 0) < FULL_MIN;
+    return { att: true, err, short, live, ok: !err && !short, v };
+  }
 
   // ---------- 一個人、一個期間 ----------
   function stats(P, person, p) {
     const wd = (P.workdays || []).filter((d) => inP(d, p) && d <= P.today);
-    const days = Object.entries(person.days || {}).filter(([d]) => inP(d, p));
-    const att = days.length;
-    const issues = (person.iss || []).filter((x) => inP(String(x[0]).slice(0, 10), p)).length;
-    // 報工時數不完整：出勤中超過 1 小時沒有報工（今天、還在做的不算）
-    const gaps = days.filter(([d, v]) => d < P.today && !v.run && gapMin(v) >= 60).length;
-    const reds = (person.red || []).filter((x) => inP(String(x[0]).slice(0, 10), p)).length;
-    let q = 0, sc = 0, ot = 0, reg = 0;
-    days.forEach(([, v]) => { q += Number(v.q || 0); sc += Number(v.sc || 0); ot += overtime(v); reg += regular(v); });
-    const yieldPct = q + sc > 0 ? q / (q + sc) * 100 : null;
+    const days = Object.keys(person.days || {}).filter((d) => inP(d, p)).sort();
+    let okDays = 0, errDays = 0, shortDays = 0, q = 0, sc = 0, ot = 0, reg = 0, tm = 0, bm = 0, n21 = 0;
+    days.forEach((d) => {
+      const i = dayInfo(P, person, d), v = i.v;
+      if (i.ok) okDays++; if (i.err) errDays++; if (i.short) shortDays++; if (v.n21) n21++;
+      q += Number(v.q || 0); sc += Number(v.sc || 0); ot += overtime(v, d); reg += regular(v, d);
+      tm += Number(v.tm || 0); bm += Number(v.bm || 0);
+    });
+    const err = (person.iss || []).filter((x) => inP(x[0], p)).length;
+    const reds = (person.red || []).filter((x) => inP(x[0], p)).length;
+    const abn = (person.abn || []).filter((x) => inP(x[0], p));
     let on = 0, late = 0;
     (person.wos || []).forEach(([, due, ship]) => {
-      due = String(due).slice(0, 10); ship = ship ? String(ship).slice(0, 10) : null;
+      due = d10(due); ship = ship ? d10(ship) : null;
       if (!inP(due, p)) return;
-      if (ship && ship <= due) on++;
-      else if (ship || due < P.today) late++;
+      if (ship && ship <= due) on++; else if (ship || due < P.today) late++;
     });
-    const deliv = on + late ? on / (on + late) * 100 : null;
-    return { wd: wd.length, att, issues, gaps, miss: issues + gaps, reds, q, sc, yieldPct, on, late, deliv, ot, reg };
+    return {
+      wd: wd.length, att: days.length, okDays, errDays, shortDays, err, n21, reds, abn,
+      q, sc, yieldPct: q + sc > 0 ? q / (q + sc) * 100 : null,
+      on, late, deliv: on + late ? on / (on + late) * 100 : null,
+      ot, reg, tm, bm, batchPct: tm ? bm / tm * 100 : null,
+    };
   }
 
-  // ---------- 近 N 個上班日（圖表、比重、持續改善用）----------
-  function recent(P, n) {
-    return (P.workdays || []).filter((d) => d <= P.today).slice(-n);
+  // 前 n 個整週（不含本週）
+  const pastWeeks = (P, n) => { const m0 = monday(P.today); return Array.from({ length: n }, (_, k) => ({ from: addD(m0, -7 * (k + 1)), to: addD(m0, -7 * (k + 1) + 6) })); };
+  // 平常一週加班（前 4 週有出勤的週平均）
+  function usualOT(P, person) {
+    const s = pastWeeks(P, 4).map((w) => stats(P, person, w)).filter((x) => x.att);
+    return s.length ? s.reduce((a, x) => a + x.ot, 0) / s.length : null;
+  }
+  // 前 4 週準時達交率
+  function deliv4(P, person) {
+    let on = 0, late = 0; pastWeeks(P, 4).forEach((w) => { const s = stats(P, person, w); on += s.on; late += s.late; });
+    return on + late ? on / (on + late) * 100 : null;
   }
 
+  // ---------- 近 N 個上班日 ----------
+  const recent = (P, n) => (P.workdays || []).filter((d) => d <= P.today).slice(-n);
   function chart(P, person, n) {
-    return recent(P, n).map((d) => {
-      const v = (person.days || {})[d];
-      return { d, reg: v ? regular(v) : 0, ot: v ? overtime(v) : 0, att: !!v };
+    return recent(P, n).map((d) => { const v = (person.days || {})[d]; return { d, reg: v ? regular(v, d) : 0, ot: v ? overtime(v, d) : 0, att: !!v }; });
+  }
+
+  // 機台時數：每台 → 各期間小時、主要站別（近 22 個上班日排序）
+  function machines(P, list, pers, n) {
+    const r22 = new Set(recent(P, n || 22)), m = {};
+    list.forEach((person) => Object.entries(person.days || {}).forEach(([d, v]) => Object.entries(v.mc || {}).forEach(([k, min]) => {
+      const [mach, st] = k.split('|'); const x = m[mach] || (m[mach] = { mach, st: {}, tot: 0, per: {} });
+      min = Number(min || 0);
+      if (r22.has(d)) { x.tot += min; x.st[st] = (x.st[st] || 0) + min; }
+      pers.forEach((p) => { if (inP(d, p)) x.per[p.key] = (x.per[p.key] || 0) + min; });
+    })));
+    return Object.values(m).filter((x) => x.tot > 0).sort((a, b) => b.tot - a.tot).map((x) => {
+      const i = x.mach.indexOf('-');
+      return { code: i > 0 ? x.mach.slice(0, i) : x.mach, name: i > 0 ? x.mach.slice(i + 1) : '', station: Object.entries(x.st).sort((a, b) => b[1] - a[1])[0][0], per: x.per, tot: x.tot };
     });
   }
 
-  function share(P, person, n) {
-    const ds = new Set(recent(P, n)), m = {};
-    Object.entries(person.days || {}).forEach(([d, v]) => { if (ds.has(d)) Object.entries(v.st || {}).forEach(([k, x]) => (m[k] = (m[k] || 0) + Number(x || 0))); });
-    const tot = Object.values(m).reduce((a, b) => a + b, 0);
-    return Object.entries(m).map(([k, x]) => ({ k, min: x, pct: tot ? x / tot * 100 : 0 })).sort((a, b) => b.min - a.min);
+  // ---------- 全廠：把所有人加起來（達交用工單去重複）----------
+  function plantPerson(P) {
+    const all = P.people || [], wos = {};
+    all.forEach((p) => (p.wos || []).forEach((w) => (wos[w[0]] = w)));
+    return { id: 'plant', name: '全廠', days: {}, iss: [], red: all.flatMap((p) => p.red || []), abn: all.flatMap((p) => p.abn || []), wos: Object.values(wos) };
+  }
+  function plantStats(P, p) {
+    const s = (P.people || []).map((x) => stats(P, x, p));
+    const sum = (k) => s.reduce((a, x) => a + (x[k] || 0), 0);
+    const pp = stats(P, plantPerson(P), p);       // 紅單、達交（去重複）
+    const q = sum('q'), sc = sum('sc'), tm = sum('tm'), bm = sum('bm');
+    return {
+      wd: s.length ? Math.max(...s.map((x) => x.wd)) : 0, att: sum('att'), okDays: sum('okDays'), errDays: sum('errDays'), shortDays: sum('shortDays'),
+      err: sum('err'), n21: sum('n21'), reds: pp.reds, abn: pp.abn, people: s.filter((x) => x.att).length,
+      q, sc, yieldPct: q + sc > 0 ? q / (q + sc) * 100 : null, on: pp.on, late: pp.late, deliv: pp.deliv,
+      ot: sum('ot'), reg: sum('reg'), tm, bm, batchPct: tm ? bm / tm * 100 : null,
+    };
+  }
+  function plantUsualOT(P) {
+    const s = pastWeeks(P, 4).map((w) => plantStats(P, w)).filter((x) => x.att);
+    return s.length ? s.reduce((a, x) => a + x.ot, 0) / s.length : null;
+  }
+  // 全廠每天：平均每位出勤人員的正常／加班
+  function plantChart(P, n) {
+    return recent(P, n).map((d) => {
+      const vs = (P.people || []).map((p) => (p.days || {})[d]).filter(Boolean);
+      if (!vs.length) return { d, reg: 0, ot: 0, att: false };
+      return { d, att: true, n: vs.length, reg: vs.reduce((a, v) => a + regular(v, d), 0) / vs.length, ot: vs.reduce((a, v) => a + overtime(v, d), 0) / vs.length };
+    });
   }
 
-  // 持續改善：依個人目前的問題自動列出（近 N 個上班日）
-  function improve(P, person, n) {
-    const ds = recent(P, n), from = ds[0] || P.today, inR = (d) => String(d).slice(0, 10) >= from && String(d).slice(0, 10) <= P.today;
-    const out = [];
-    const kinds = {};
-    (person.iss || []).filter((x) => inR(x[0])).forEach((x) => { const k = x[1]; (kinds[k] = kinds[k] || []).push(String(x[0]).slice(0, 10)); });
-    Object.entries(kinds).sort((a, b) => b[1].length - a[1].length).forEach(([k, arr]) =>
-      out.push({ lv: 2, t: `${k} ${arr.length} 次`, s: `最近一次 ${md(arr.sort().pop())}` }));
-    const gapDays = Object.entries(person.days || {}).filter(([d, v]) => inR(d) && d < P.today && !v.run && gapMin(v) >= 60).sort((a, b) => b[0].localeCompare(a[0]));
-    if (gapDays.length) {
-      const [d, v] = gapDays[0];
-      out.push({ lv: 2, t: `報工時數不完整 ${gapDays.length} 天`, s: `例：${md(d)} 出勤 ${(attend(v) / 60).toFixed(1)} 小時，有 ${(gapMin(v) / 60).toFixed(1)} 小時沒有報工` });
-    }
-    const late21 = Object.entries(person.days || {}).filter(([d, v]) => inR(d) && v.n21).map(([d]) => d).sort();
-    if (late21.length) out.push({ lv: 2, t: `超過 21:00 才結束報工 ${late21.length} 天`, s: `最近 ${md(late21.pop())}，那天加班只算到 21:00 前最後一次結束` });
-    const reds = (person.red || []).filter((x) => inR(x[0]));
-    if (reds.length) { const r = reds[reds.length - 1]; out.push({ lv: 3, t: `被開紅單 ${reds.length} 張`, s: `最近：${md(r[0])} 工單 ${r[1]}「${r[2]}」` }); }
-    const all = stats(P, person, { from, to: P.today });
-    if (all.yieldPct != null && all.yieldPct < TARGET.yield) out.push({ lv: 2, t: `良率 ${all.yieldPct.toFixed(1)}%，低於 ${TARGET.yield}%`, s: `報廢 ${all.sc} 件／完成 ${all.q} 件` });
-    if (all.deliv != null && all.deliv < TARGET.deliv) out.push({ lv: 2, t: `準時達交 ${all.deliv.toFixed(0)}%，低於 ${TARGET.deliv}%`, s: `做過的工單有 ${all.late} 張遲交` });
-    const abn = (person.abn || []).filter((x) => inR(x[0]));
-    if (abn.length) out.push({ lv: 1, t: `異常停工 ${abn.length} 次，共 ${(abn.reduce((a, x) => a + Number(x[2] || 0), 0) / 60).toFixed(1)} 小時`, s: '品質異常、插單、待料…（不算個人缺失，供追原因）' });
-    return out;
+  // 停最多：期間內異常分鐘最多的類別
+  function topStop(abn) {
+    const m = {}; let tot = 0;
+    abn.forEach((x) => { const c = String(x[1]).replace(/^其他：.*/, '其他'); m[c] = (m[c] || 0) + Number(x[2] || 0); tot += Number(x[2] || 0); });
+    const top = Object.entries(m).sort((a, b) => b[1] - a[1])[0];
+    return top ? { cat: top[0], pct: tot ? top[1] / tot * 100 : 0, hours: tot / 60, n: abn.length } : null;
   }
 
-  const api = { TARGET, overtime, regular, attend, gapMin, lastEnd, periods, stats, recent, chart, share, improve, md, addD, monday };
+  const api = { TARGET, FULL_MIN, isRest, overtime, regular, lastEnd, periods, dayInfo, stats, usualOT, deliv4, recent, chart, machines,
+    plantPerson, plantStats, plantUsualOT, plantChart, topStop, md, wk, addD, monday, inP };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.People = api;
 })(typeof window !== 'undefined' ? window : globalThis);
