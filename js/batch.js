@@ -279,7 +279,7 @@ Object.assign(window.I18N.vi, {
       if (act === "pause") { await B.rpc("batch_pause", { p_batch: id, p_reason: null }); await B.load(); return B.askReason([id]); }
       if (act === "resume") { await B.rpc("batch_resume", { p_batch: id }); return B.load(); }
       if (act === "phase") { await B.rpc("batch_set_phase", { p_batch: id, p_phase: Number(bn.dataset.p) }); return B.load(); }
-      if (act === "end") return B.openEnd(b);
+      if (act === "end") return B.hasPhase(b) && b.phase === 0 ? B.askEndPhase(b) : B.openEnd(b);
       if (act === "change") return B.openChange(b, []);
       if (act === "members") return B.openMembers(b);
     } catch (e) { B.fail(e); B.load(); }
@@ -589,6 +589,38 @@ Object.assign(window.I18N.vi, {
       try { await onOk(items, (q1("#btDue", c) || {}).value || null, q1("#btNote", c).value.trim() || null); B.close(); }
       catch (e) { errBox.textContent = B.msg(e).text; errBox.classList.remove("hide"); ok.disabled = false; }
     };
+  };
+
+  // 還在「架模校正」就按結束：先問是架機做完要開始加工，還是整批都做完（避免誤把整批收掉）
+  Object.assign(window.I18N.zh, {
+    bt_ep_title: "現在還在「架模校正」", bt_ep_sub: "你是要結束哪一個？",
+    bt_ep_next: "架機做完，開始加工", bt_ep_next_sub: "繼續計時，換成「實機加工」",
+    bt_ep_all: "整批都做完了", bt_ep_all_sub: "填數量、結束這一批", bt_ep_cancel: "取消", bt_ep_moved: "已換成「實機加工」，繼續計時中",
+  });
+  Object.assign(window.I18N.vi, {
+    bt_ep_title: "Hiện vẫn đang «Gá khuôn – hiệu chỉnh»", bt_ep_sub: "Bạn muốn kết thúc phần nào?",
+    bt_ep_next: "Gá máy xong, bắt đầu gia công", bt_ep_next_sub: "Tiếp tục tính giờ, chuyển sang «Gia công»",
+    bt_ep_all: "Cả lô đã làm xong", bt_ep_all_sub: "Nhập số lượng, kết thúc lô này", bt_ep_cancel: "Hủy", bt_ep_moved: "Đã chuyển sang «Gia công», vẫn đang tính giờ",
+  });
+  B.askEndPhase = function (b) {
+    const c = B.modal(`
+      <h3>${t("bt_ep_title")}</h3>
+      <p class="muted" style="font-size:14px;margin:0 0 12px">${esc(b.batch_no)}　${t("bt_ep_sub")}</p>
+      <div class="rw-opts">
+        <button type="button" class="btn ghost rw-opt" data-go="next">▶ ${t("bt_ep_next")}<small>${t("bt_ep_next_sub")}</small></button>
+        <button type="button" class="btn ghost rw-opt" data-go="all">■ ${t("bt_ep_all")}<small>${t("bt_ep_all_sub")}</small></button>
+      </div>
+      <div style="height:14px"></div>
+      <button type="button" class="btn ghost" style="width:100%" data-go="cancel">${t("bt_ep_cancel")}</button>`);
+    qa("button[data-go]", c).forEach((bn) => (bn.onclick = async () => {
+      const go = bn.dataset.go;
+      B.close();
+      if (go === "all") return B.openEnd(b);
+      if (go === "next") {
+        try { await B.rpc("batch_set_phase", { p_batch: b.id, p_phase: 1 }); toast(t("bt_ep_moved"), "ok"); } catch (e) { B.fail(e); }
+        B.load();
+      }
+    }));
   };
 
   B.openEnd = function (b) {
