@@ -1,0 +1,5 @@
+{
+  "rewrites": [
+    { "source": "/qc", "destination": "/QC/index.html" }
+  ]
+}
