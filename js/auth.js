@@ -162,6 +162,7 @@ App.loadProfile = async function () {
   Nav.render();
   Nav.bindDrawer();
   Notify.start();
+  if (window.Floor) Floor.start();     // 紅單、巡檢、異常計時（v123）
 
   $("#loginView").classList.add("hide");
   $("#appView").classList.remove("hide");
@@ -174,6 +175,7 @@ App.logout = async function () {
   await sb.auth.signOut();
   App.ME = null;
   if (window.Notify) Notify.stop();
+  if (window.Floor) Floor.stop();
   document.body.classList.remove("nav-open");
   App.showLogin();
 };

@@ -40,6 +40,7 @@ Report.render = async function () {
   await Report.ensureStations();
   await Report.ensureMachines();
   Report.bind();
+  if (window.Floor) Floor.refresh();      // 紅單／巡檢／異常（v123）
   Report.clearLookup();
   await Report.loadAssignments();
   await Report.loadRunning();
@@ -109,6 +110,17 @@ Report.bind = function () {
     }, 600);
   };
   $("#btnStart").onclick = Report.start;
+  if ($("#btnInspQuick")) $("#btnInspQuick").onclick = Report.startInsp;
+};
+
+// 巡檢免工單：直接開一筆「巡檢／巡檢」的報工（有升級就走 Floor，畫面會一起更新）
+Report.startInsp = async function () {
+  if (window.Floor && Floor.ready) return Floor.startInsp();
+  const { error } = await sb.rpc("start_job", { p_work_order_no: "巡檢", p_station: "巡檢", p_machine: null });
+  if (error) return toast(friendlyErr(error), "err");
+  toast(t("fl_insp_ok"), "ok");
+  Report.clearLookup();
+  await Report.loadRunning();
 };
 
 Report.clearLookup = function () {
@@ -226,13 +238,13 @@ Report.queryWo = async function () {
 
   // 工序下拉：只列「這張工單的製程站」+ 新增站名選項
   const { data: routes } = await sb.from("work_order_routes")
-    .select("seq,station,station_type,drawing_path").eq("work_order_no", data.work_order_no).order("seq");
+    .select("*").eq("work_order_no", data.work_order_no).order("seq");
   Report._routes = routes || [];
   const opts = ['<option value="">' + t("select_station") + "</option>"];
   Report._routes.forEach((r) => {
     const v = String(r.station).replace(/"/g, "&quot;");
     // 代碼跟著選項走：同站名有好幾道時，才分得出他選的是哪一道
-    opts.push(`<option value="${v}" data-seq="${String(r.seq).replace(/"/g, "&quot;")}">${r.seq} ${r.station}</option>`);
+    opts.push(`<option value="${v}" data-seq="${String(r.seq).replace(/"/g, "&quot;")}">${r.seq} ${r.station}${r.closed_at ? "　🔒" : ""}</option>`);
   });
   opts.push(`<option value="__new__">${t("new_station")}</option>`);
   const sel = $("#selStation");
@@ -330,8 +342,34 @@ Report.updateStationProgress = async function () {
   box.innerHTML = `<div class="station-progress">
     <span class="badge ${cls}">${t("st_progress")}</span>
     <span class="sp-txt">${txt}</span>${bar}</div>
+    <div id="stationClose"></div>
     <div id="stationScore"></div>`;
   Report.updateStationScore(station, reqId);
+  Report.updateStationClose(station, seq, (data || []).length > 0, reqId);
+};
+
+// 關閉單站（v123）：已關閉就標出來；主管、組長、在這站報過工的人可以關
+Report.updateStationClose = async function (station, seq, mineDone, reqId) {
+  const box = $("#stationClose");
+  if (!box || !window.Floor || !Report.current) return;
+  const routes = Report._routes || [];
+  const r = (seq && routes.find((x) => String(x.seq) === String(seq) && x.station === station)) || routes.find((x) => x.station === station);
+  if (!r) { box.innerHTML = ""; return; }
+  if (r.closed_at) r._closedBy = await Floor.nameOf(r.closed_by);
+  if (reqId !== Report._spReq) return;
+  box.innerHTML = Floor.routeBox(Report.current.work_order_no, r, mineDone);
+  Floor.bindRoute(box, async () => {
+    // 重新抓這張單的製程，下拉的 🔒 跟狀態一起更新
+    const keep = $("#selStation").value;
+    const { data: rts } = await sb.from("work_order_routes").select("*").eq("work_order_no", Report.current.work_order_no).order("seq");
+    Report._routes = rts || [];
+    [...$("#selStation").options].forEach((o) => {
+      const rr = Report._routes.find((x) => o.dataset.seq && String(x.seq) === o.dataset.seq);
+      if (rr) o.textContent = `${rr.seq} ${rr.station}${rr.closed_at ? "　🔒" : ""}`;
+    });
+    if ($("#selStation").value !== keep) $("#selStation").value = keep;
+    Report.updateStationProgress();
+  });
 };
 
 // 本站分數：貨編總分 × 該站比例（要「已確認」才生效）。
@@ -469,6 +507,8 @@ Report.start = async function () {
   let station = $("#selStation").value;
   if (station === "__new__") station = $("#selNewStation").value;
   if (!station) return toast(t("select_station"), "err");
+  // 巡檢：不管上面打了哪張單，一律記成工單「巡檢」、不用機台，只累積巡檢時間
+  if (station === "巡檢") return Report.startInsp();
   // 委外站（加工戶）：不用選機台，改問是「送出」還是「取回」這一趟
   const _route = (Report._routes || []).find((r) => String(r.seq) === String(Report.pickedSeq()) && r.station === station)
     || (Report._routes || []).find((r) => r.station === station);
@@ -476,6 +516,9 @@ Report.start = async function () {
   let machine = $("#selMachine").value;
   if (machine === "__new__") machine = $("#inNewMachine").value.trim();
   if (!machine) { $("#selMachine").focus(); return toast(t("machine_required"), "err"); }   // 機台必填
+  // 這一站已經被關閉（已報工完畢）：不硬擋，問一次
+  if (_route && _route.closed_at && window.Floor &&
+      !(await Floor.confirm(t("fl_start_closed_q", { s: (_route.seq ? _route.seq + " " : "") + station })))) return;
   // 這一站已經做滿工單數量了還要開工：不硬擋（補做、退貨重工現場都會發生），
   // 但要他選是「稍微處理」還是「重工製作」——重工會影響整張單的獎金，得記下來。
   // 開始前先問：前一站有沒有自主檢？沒有就退回、不給開始
@@ -564,9 +607,10 @@ Report.loadAssignments = async function () {
   //   有指定站別 → 自己在那一站做滿工單數量
   //   沒指定站別 → 整張單的廠內站都做滿（各站顆數不能相加，那是同一批貨走不同站）
   const [{ data: rts }, { data: js }] = await Promise.all([
-    sb.from("work_order_routes").select("work_order_no,station,station_type").in("work_order_no", nos),
+    sb.from("work_order_routes").select("*").in("work_order_no", nos),
     sb.from("jobs").select("work_order_no,station,qty,status,employee_id").eq("status", "done").in("work_order_no", nos),
   ]);
+  const closedSt = new Set((rts || []).filter((r) => r.closed_at).map((r) => r.work_order_no + "|" + r.station));
   const mineQty = {}, anyQty = {};
   (js || []).forEach((j) => {
     const wk = j.work_order_no + "|" + (j.station || "");
@@ -576,6 +620,7 @@ Report.loadAssignments = async function () {
   const routeMap = {};
   (rts || []).forEach((r) => { (routeMap[r.work_order_no] = routeMap[r.work_order_no] || []).push(r); });
   const isDone = (a) => {
+    if (a.station && closedSt.has(a.work_order_no + "|" + a.station)) return true;     // 已關閉這一站
     const total = Number((map[a.work_order_no] || {}).qty);
     const hasTotal = isFinite(total) && total > 0;
     if (a.station) {
@@ -585,6 +630,7 @@ Report.loadAssignments = async function () {
     const inhouse = (routeMap[a.work_order_no] || []).filter((r) => r.station_type !== "加工戶");
     if (!inhouse.length) return false;
     return inhouse.every((r) => {
+      if (r.closed_at) return true;
       const d = anyQty[a.work_order_no + "|" + r.station] || 0;
       return hasTotal ? d >= total : d > 0;
     });
@@ -845,6 +891,7 @@ Report.loadLastProgress = async function (job) {
 Report.openFinish = function (id) {
   const _j = (Report.jobs || []).find((x) => x.id === id);
   if (_j && (_j.job_kind === "os_send" || _j.job_kind === "os_back")) return Report.openOsEnd(_j);
+  if (_j && window.Floor && Floor.isInsp(_j)) return Floor.endInsp(_j.id);     // 巡檢：直接結束，只記時間
   $("#finishJobId").value = id;
   $("#finWork").value = "";
   $("#finQty").value = "";
@@ -904,6 +951,20 @@ Report.confirmOsEnd = async function (j) {
   if (window.Home) Home.refreshIfActive();
 };
 
+// 完成度選 100%：結束後順手問要不要「關閉這一站」（v123）
+Report.offerClose = async function (job, pct) {
+  const box = $("#finCloseBox");
+  if (!box) return;
+  box.innerHTML = "";
+  if (!window.Floor || !Floor.ready || pct !== 100 || !job || job.batch_id || Floor.isInsp(job)) return;
+  const { data: rts, error } = await sb.from("work_order_routes").select("*").eq("work_order_no", job.work_order_no).order("seq");
+  if (error || !rts || !rts.length) return;
+  const r = (job.route_seq && rts.find((x) => String(x.seq) === String(job.route_seq))) || rts.find((x) => x.station === job.station);
+  if (!r || r.closed_at || !("closed_at" in r) || r.station_type === "加工戶") return;
+  box.innerHTML = Floor.routeBox(job.work_order_no, r, true);
+  Floor.bindRoute(box, () => { box.innerHTML = `<p class="muted" style="font-size:14px;margin:0 0 12px">${t("fl_closed")}</p>`; });
+};
+
 Report.confirmFinish = async function () {
   const id = $("#finishJobId").value;
   // 生產數量必填：沒填就沒辦法累計「做了幾顆」，分批報工的進度會永遠停在 0。
@@ -945,6 +1006,7 @@ Report.confirmFinish = async function () {
   $("#finForm").classList.add("hide");
   $("#finDoneMsg").textContent = t("fin_qty_done", { n: qty }) + (st ? `　（${st}）` : "");
   $("#finDone").classList.remove("hide");
+  Report.offerClose((Report.jobs || []).find((j) => j.id === id), Report._finPct);
   await Report.loadRunning();
   Report.updateStationProgress();      // 剛結束的顆數要立刻反映在進度上
   if (window.Home) Home.refreshIfActive();

@@ -97,7 +97,7 @@ Object.assign(window.I18N.vi, {
   B.mode = (code) => B.st(code).mode || null;                          // desk / other / meeting
   B.NO_MACHINE = ["巡檢"];                                             // 不用選機台的站
   B.needMachine = (code) => !!code && !B.isOS(code) && !B.mode(code) && !B.NO_MACHINE.includes(code);
-  B.noWoOk = (code) => ["other", "meeting"].includes(B.mode(code));
+  B.noWoOk = (code) => code === "巡檢" || ["other", "meeting"].includes(B.mode(code));   // 巡檢不用打工單，自動記成「巡檢」
   B.woName = (w) => (w === NOWO ? t("bt_nowo") : w);
 
   // 委外廠商排序用：近 60 天各廠商的委外報工次數（常用的排前面）。查不到就照名稱排，不影響使用
@@ -153,9 +153,11 @@ Object.assign(window.I18N.vi, {
   B.routeSeqs = async function (wo, station) {
     if (!sb.from) return [];
     try {
-      const { data: rs, error } = await sb.from("work_order_routes").select("seq").eq("work_order_no", wo).in("station", B.alts(station)).order("seq");
+      const { data: rs, error } = await sb.from("work_order_routes").select("*").eq("work_order_no", wo).in("station", B.alts(station)).order("seq");
       if (error) throw error;
-      const seqs = [...new Set((rs || []).map((r) => r.seq))].sort();
+      // 已經關掉的那一道不給選（全部都關了才照列，讓他看得到）
+      const open = (rs || []).filter((r) => !r.closed_at);
+      const seqs = [...new Set((open.length ? open : rs || []).map((r) => r.seq))].sort();
       if (seqs.length < 2) return seqs.map((s) => ({ seq: s, done: 0 }));
       const { data: js } = await sb.from("jobs").select("route_seq,qty").eq("work_order_no", wo).eq("station", station).eq("status", "done");
       return seqs.map((s, i) => ({ seq: s, done: (js || []).filter((j) => j.route_seq === s || (i === 0 && !j.route_seq)).reduce((a, j) => a + Number(j.qty || 0), 0) }));
@@ -484,12 +486,12 @@ Object.assign(window.I18N.vi, {
     if (B.needMachine(st) && !F.machine) return toast(t("bt_need_machine"), "err");
     if (B.mode(st) === "other" && !F.content.trim()) return toast(t("bt_need_content"), "err");
     // 開始前先問：前一站有沒有自主檢？沒有的工單退回、不開始
-    if (F.wos.length && !B.mode(st)) {
+    if (F.wos.length && !B.mode(st) && st !== "巡檢") {
       const okWos = await SelfCheck.gate(F.wos.map((w) => ({ wo: w.wo, seq: w.seq })), st, null, B.isOS(st) ? F.trip : null);
       if (!okWos) { B.drawPicked(); return; }
       if (okWos.length < F.wos.length) { F.wos.filter((w) => !okWos.includes(w.wo)).forEach((w) => delete F.kinds[w.wo]); F.wos = F.wos.filter((w) => okWos.includes(w.wo)); B.drawPicked(); }
     }
-    let wos = F.wos.map((w) => w.wo);
+    let wos = st === "巡檢" ? ["巡檢"] : F.wos.map((w) => w.wo);
     if (!wos.length) { if (B.noWoOk(st)) wos = [NOWO]; else return toast(t("bt_need_wo"), "err"); }
     const seqs = {}; F.wos.forEach((w) => { if (w.seq) seqs[w.wo] = w.seq; });
     const btn = q1("#btStart"); if (btn) btn.disabled = true;

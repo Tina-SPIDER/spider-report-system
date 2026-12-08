@@ -1,0 +1,586 @@
+// ============================================================
+//  現場工具（v123）
+//   ① 巡檢計時：巡檢員不用填工單，一鍵「開始巡檢／結束巡檢」，只累積巡檢時間
+//   ② 異常計時：品質異常／插單…按開始、結束，另外累計；期間自己的報工自動暫停（不算製作工時）
+//   ③ 開紅單：巡檢員填 工單／抽檢時間／被開單的人／缺失說明 → 對方首頁馬上跳紅卡
+//   ④ 關閉單站：加工製程單上某一站已報工完畢 → 關掉（首頁、指派不再列）
+//  資料庫還沒升級（supabase/_live_v123_floor.sql 沒跑）時：整塊隱藏，其他功能照舊。
+// ============================================================
+(function () {
+  "use strict";
+  const F = (window.Floor = { ready: false, insp: false, canRed: false, abn: null, reds: [], inspJobs: [], emps: [] });
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const p2 = (n) => String(n).padStart(2, "0");
+  const hms = (ms) => { let s = Math.max(0, Math.floor(ms / 1000)); const h = Math.floor(s / 3600); s %= 3600; return `${p2(h)}:${p2(Math.floor(s / 60))}:${p2(s % 60)}`; };
+  const hm = (min) => { min = Math.round(min || 0); const h = Math.floor(min / 60), m = min % 60; return h ? t("fl_hm", { h, m }) : t("fl_m", { m }); };
+  const when = (iso) => { const d = new Date(iso); return `${d.getMonth() + 1}/${d.getDate()} ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+  const dayStart = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
+  const monthStart = () => { const d = dayStart(); d.setDate(1); return d; };
+  const isLead = () => !!(App.ME && ["主管", "組長"].includes(App.ME.role));
+  const isBoss = () => !!(App.ME && App.ME.role === "主管");
+  const errMsg = (e) => {
+    const m = String((e && e.message) || e || "");
+    if (/ABN_ALREADY_OPEN/.test(m)) return t("fl_e_open");
+    if (/FORBIDDEN/.test(m)) return t("fl_e_forbid");
+    return window.friendlyErr ? friendlyErr(e) : m;
+  };
+
+  // ---------- 文字（中／越）----------
+  Object.assign(window.I18N.zh, {
+    fl_hm: "{h} 小時 {m} 分", fl_m: "{m} 分",
+    fl_red_title: "紅單", fl_red_new: "你收到一張紅單", fl_red_by: "開單：{n}", fl_red_at: "抽檢 {d}",
+    fl_red_ack: "我知道了", fl_red_acked: "已確認，請改善", fl_red_more: "還有 {n} 張",
+    fl_abn_title: "異常計時", fl_abn_hint: "遇到品質異常、插單、設備故障…按「異常開始」，你進行中的報工會自動暫停（不算製作工時），異常時間另外累計。",
+    fl_abn_start: "⚠ 異常開始", fl_abn_end: "異常結束", fl_abn_now: "異常中", fl_abn_pick: "選異常類別",
+    fl_abn_wo: "相關工單（選填）", fl_abn_note: "說明（選填）", fl_abn_note_req: "請說明是什麼異常", fl_abn_go: "開始計時",
+    fl_abn_started: "異常計時開始，進行中的報工已暫停", fl_abn_ended: "異常 {m}，報工已自動繼續",
+    fl_abn_paused: "已暫停 {n} 筆報工", fl_abn_end_q: "異常處理好了嗎？按確定後，剛才暫停的報工會自動繼續。",
+    fl_c_quality: "品質異常", fl_c_insert: "插單", fl_c_break: "設備故障", fl_c_material: "待料", fl_c_drawing: "等圖面／等確認", fl_c_other: "其他",
+    fl_insp_title: "巡檢", fl_insp_start: "▶ 開始巡檢", fl_insp_end: "■ 結束巡檢", fl_insp_now: "巡檢中",
+    fl_insp_batch: "合併報工巡檢中（請在合併報工結束）", fl_my_red: "我的紅單：本月 {m} 張・累計 {n} 張", fl_red_cnt_m: "本月 {n} 張",
+    fl_insp_quick: "🔍 巡檢（不用打工單）",
+    fl_insp_today: "今天巡檢累計 {t}", fl_insp_none: "今天還沒巡檢", fl_insp_ok: "開始巡檢，計時中", fl_insp_done: "巡檢結束，這次 {t}",
+    fl_red_open: "🟥 開紅單", fl_red_form: "開紅單", fl_red_wo: "工單號碼", fl_red_time: "抽檢日期時間",
+    fl_red_who: "被開單的人", fl_red_desc: "缺失說明", fl_red_desc_ph: "一句話，讓對方知道錯在哪",
+    fl_red_send: "開單", fl_red_sent: "已開紅單給 {n}，對方首頁會馬上跳出", fl_red_need: "請填：{f}",
+    fl_red_worked: "做過這張單的人", fl_red_all: "全部人員", fl_red_pick: "請選擇",
+    fl_red_mine_today: "我今天開的紅單", fl_red_void: "撤銷", fl_red_void_q: "確定撤銷這張紅單？（開錯人／開錯單才撤銷）",
+    fl_red_voided: "已撤銷", fl_red_ackd: "對方已確認", fl_red_wait: "對方未確認", fl_red_cnt: "今天開了 {n} 張",
+    fl_e_open: "你已經有一筆異常在計時，請先按「異常結束」", fl_e_forbid: "沒有權限做這個動作",
+    fl_close_btn: "🔒 這站已報工完畢，關閉這一站", fl_closed: "🔒 這一站已關閉", fl_closed_by: "{n} 於 {d} 關閉",
+    fl_reopen: "重新打開", fl_close_q: "確定關閉「{s}」？關閉後首頁、指派清單不再列這一站（主管、組長可以再打開）。",
+    fl_close_ok: "已關閉這一站", fl_reopen_ok: "已重新打開", fl_close_note: "備註（選填）",
+    fl_start_closed_q: "「{s}」這一站已經關閉了（已報工完畢）。確定還要再報工嗎？",
+    fl_confirm: "確定", fl_cancel: "取消",
+  });
+  Object.assign(window.I18N.vi, {
+    fl_hm: "{h} giờ {m} phút", fl_m: "{m} phút",
+    fl_red_title: "Phiếu đỏ", fl_red_new: "Bạn nhận được một phiếu đỏ", fl_red_by: "Người lập: {n}", fl_red_at: "Kiểm lúc {d}",
+    fl_red_ack: "Tôi đã biết", fl_red_acked: "Đã xác nhận, hãy cải thiện", fl_red_more: "Còn {n} phiếu",
+    fl_abn_title: "Tính giờ bất thường", fl_abn_hint: "Gặp lỗi chất lượng, chen đơn, hỏng máy… bấm «Bắt đầu bất thường»: công việc đang làm sẽ tự tạm dừng (không tính giờ sản xuất), giờ bất thường tính riêng.",
+    fl_abn_start: "⚠ Bắt đầu bất thường", fl_abn_end: "Kết thúc bất thường", fl_abn_now: "Đang bất thường", fl_abn_pick: "Chọn loại bất thường",
+    fl_abn_wo: "Lệnh SX liên quan (không bắt buộc)", fl_abn_note: "Ghi chú (không bắt buộc)", fl_abn_note_req: "Hãy ghi rõ bất thường gì", fl_abn_go: "Bắt đầu tính giờ",
+    fl_abn_started: "Bắt đầu tính giờ bất thường, công việc đang làm đã tạm dừng", fl_abn_ended: "Bất thường {m}, công việc đã tự tiếp tục",
+    fl_abn_paused: "Đã tạm dừng {n} công việc", fl_abn_end_q: "Đã xử lý xong chưa? Bấm xác nhận, công việc vừa tạm dừng sẽ tự tiếp tục.",
+    fl_c_quality: "Lỗi chất lượng", fl_c_insert: "Chen đơn", fl_c_break: "Hỏng máy", fl_c_material: "Chờ vật liệu", fl_c_drawing: "Chờ bản vẽ / xác nhận", fl_c_other: "Khác",
+    fl_insp_title: "Tuần tra kiểm tra", fl_insp_start: "▶ Bắt đầu tuần tra", fl_insp_end: "■ Kết thúc tuần tra", fl_insp_now: "Đang tuần tra",
+    fl_insp_batch: "Đang tuần tra trong báo công gộp (kết thúc ở đó)", fl_my_red: "Phiếu đỏ của tôi: tháng này {m}・tổng {n}", fl_red_cnt_m: "tháng này {n}",
+    fl_insp_quick: "🔍 Tuần tra (không cần số lệnh)",
+    fl_insp_today: "Hôm nay đã tuần tra {t}", fl_insp_none: "Hôm nay chưa tuần tra", fl_insp_ok: "Bắt đầu tuần tra, đang tính giờ", fl_insp_done: "Kết thúc tuần tra, lần này {t}",
+    fl_red_open: "🟥 Lập phiếu đỏ", fl_red_form: "Lập phiếu đỏ", fl_red_wo: "Số lệnh SX", fl_red_time: "Ngày giờ kiểm",
+    fl_red_who: "Người bị lập phiếu", fl_red_desc: "Mô tả lỗi", fl_red_desc_ph: "Một câu, cho người đó biết sai ở đâu",
+    fl_red_send: "Lập phiếu", fl_red_sent: "Đã lập phiếu đỏ cho {n}", fl_red_need: "Hãy điền: {f}",
+    fl_red_worked: "Người đã làm lệnh này", fl_red_all: "Tất cả nhân viên", fl_red_pick: "Chọn",
+    fl_red_mine_today: "Phiếu đỏ tôi lập hôm nay", fl_red_void: "Hủy", fl_red_void_q: "Hủy phiếu đỏ này?",
+    fl_red_voided: "Đã hủy", fl_red_ackd: "Đã xác nhận", fl_red_wait: "Chưa xác nhận", fl_red_cnt: "Hôm nay lập {n} phiếu",
+    fl_e_open: "Bạn đang có một bất thường đang tính giờ, hãy kết thúc trước", fl_e_forbid: "Không có quyền",
+    fl_close_btn: "🔒 Công đoạn này đã báo xong, đóng lại", fl_closed: "🔒 Công đoạn đã đóng", fl_closed_by: "{n} đóng lúc {d}",
+    fl_reopen: "Mở lại", fl_close_q: "Đóng «{s}»? Sau khi đóng sẽ không hiện ở trang chủ / danh sách giao việc.",
+    fl_close_ok: "Đã đóng công đoạn", fl_reopen_ok: "Đã mở lại", fl_close_note: "Ghi chú (không bắt buộc)",
+    fl_start_closed_q: "Công đoạn «{s}» đã đóng (đã báo xong). Vẫn muốn báo công tiếp?",
+    fl_confirm: "Xác nhận", fl_cancel: "Hủy",
+  });
+
+  F.CATS = [
+    { code: "品質異常", k: "fl_c_quality" }, { code: "插單", k: "fl_c_insert" }, { code: "設備故障", k: "fl_c_break" },
+    { code: "待料", k: "fl_c_material" }, { code: "等圖面", k: "fl_c_drawing" }, { code: "其他", k: "fl_c_other" },
+  ];
+  F.INSP = "巡檢";       // 巡檢報工：工單號碼、站別都寫「巡檢」
+  F.isInsp = (j) => !!j && j.station === F.INSP && j.work_order_no === F.INSP;
+
+  // ---------- 小視窗 ----------
+  F.modal = function (html, wide) {
+    let m = document.getElementById("flModal");
+    if (!m) { m = document.createElement("div"); m.id = "flModal"; m.className = "modal hide"; m.innerHTML = `<div class="modal-card"></div>`; document.body.appendChild(m); }
+    const c = m.querySelector(".modal-card");
+    c.style.maxWidth = wide ? "560px" : "";
+    c.innerHTML = html;
+    m.classList.remove("hide");
+    return c;
+  };
+  F.close = () => { const m = document.getElementById("flModal"); if (m) m.classList.add("hide"); };
+  F.confirm = (msg, danger) => new Promise((res) => {
+    const c = F.modal(`<p style="margin:0 0 16px;font-size:17px">${esc(msg)}</p>
+      <div class="row"><button class="btn ghost grow" data-x="0">${t("fl_cancel")}</button>
+      <button class="btn ${danger ? "danger" : "primary"} grow" data-x="1">${t("fl_confirm")}</button></div>`);
+    c.querySelectorAll("[data-x]").forEach((b) => (b.onclick = () => { F.close(); res(b.dataset.x === "1"); }));
+  });
+
+  // ============================================================
+  //  啟動（登入後）／停止（登出）
+  // ============================================================
+  F.start = async function () {
+    F.stop();
+    if (!App.ME || !window.sb) return;
+    const r = await sb.from("work_abnormals").select("*").eq("employee_id", App.ME.id).is("ended_at", null).maybeSingle();
+    F.ready = !r.error;                          // 表不存在＝資料庫還沒升級 → 全部不顯示
+    if (!F.ready) return;
+    F.abn = r.data || null;
+    const m = await sb.from("qc_members").select("is_inspector").eq("employee_id", App.ME.id).maybeSingle();
+    F.insp = !!(m.data && m.data.is_inspector);
+    F.canRed = F.insp || isBoss();          // 開紅單：主管＋巡檢員（組長不行）
+    await Promise.all([F.loadReds(false), F.loadInsp()]);
+    // 紅單即時推送：有人開給我就馬上跳；推送斷掉時每 2 分鐘補查一次
+    try {
+      if (sb.channel) {
+        F.ch = sb.channel("red-" + App.ME.id)
+          .on("postgres_changes", { event: "INSERT", schema: "public", table: "red_tickets", filter: "target_id=eq." + App.ME.id }, () => F.loadReds(true))
+          .subscribe();
+      }
+    } catch (_) { F.ch = null; }
+    F.poll = setInterval(() => { if (!document.hidden) F.loadReds(true); }, 120000);
+    if (!F._vis) {
+      F._vis = true;
+      document.addEventListener("visibilitychange", () => { if (!document.hidden && F.ready && App.ME) F.loadReds(true); });
+    }
+    F.timer = setInterval(F.tick, 1000);
+    F.repaint();
+  };
+
+  // 換頁進首頁／報工頁時：重抓自己的異常、巡檢、紅單（主管可能替你結束了異常）
+  F.refresh = async function () {
+    if (!F.ready || !App.ME) return;
+    const r = await sb.from("work_abnormals").select("*").eq("employee_id", App.ME.id).is("ended_at", null).maybeSingle();
+    if (!r.error) F.abn = r.data || null;
+    await Promise.all([F.loadInsp(), F.loadReds(true)]);
+    F.repaint();
+  };
+
+  F.stop = function () {
+    clearInterval(F.poll); clearInterval(F.timer); F.poll = F.timer = null;
+    try { if (F.ch && sb.removeChannel) sb.removeChannel(F.ch); } catch (_) {}
+    F.ch = null; F.ready = false; F.abn = null; F.reds = []; F.inspJobs = []; F._seen = null;
+    ["homeFloor", "reportFloor"].forEach((id) => { const el = document.getElementById(id); if (el) el.innerHTML = ""; });
+  };
+
+  // ============================================================
+  //  資料
+  // ============================================================
+  F.loadReds = async function (notify) {
+    if (!App.ME) return;
+    const { data, error } = await sb.from("red_tickets").select("*")
+      .eq("target_id", App.ME.id).is("ack_at", null).is("void_at", null).order("created_at", { ascending: false });
+    if (error) return;
+    const list = data || [];
+    // 開單人姓名
+    const ids = [...new Set(list.map((r) => r.issued_by).filter(Boolean))];
+    if (ids.length) {
+      const { data: es } = await sb.from("employees").select("id,name").in("id", ids);
+      const nm = {}; (es || []).forEach((e) => (nm[e.id] = e.name));
+      list.forEach((r) => (r._by = nm[r.issued_by] || ""));
+    }
+    const before = F._seen || new Set();
+    const fresh = notify && F._seen ? list.filter((r) => !before.has(String(r.id))) : [];
+    F._seen = new Set(list.map((r) => String(r.id)));
+    F.reds = list;
+    F.repaint();
+    if (fresh.length) F.popRed(fresh[0], list.length);
+  };
+
+  F.loadInsp = async function () {
+    if (!App.ME) return;
+    if (F.canRed) {      // 今天我開了幾張紅單
+      const { data: rs } = await sb.from("red_tickets").select("id,void_at").eq("issued_by", App.ME.id).gte("created_at", dayStart().toISOString());
+      F._myRedToday = (rs || []).filter((r) => !r.void_at).length;
+    }
+    // 我累積幾張紅單（本月／全部，撤銷的不算）
+    const { data: mr } = await sb.from("red_tickets").select("id,created_at").eq("target_id", App.ME.id).is("void_at", null);
+    const ms = monthStart().getTime();
+    F.myRed = { month: (mr || []).filter((r) => new Date(r.created_at).getTime() >= ms).length, total: (mr || []).length };
+    if (!F.insp) { F.inspJobs = []; return; }
+    const { data } = await sb.from("jobs").select("id,status,start_at,paused_at,paused_minutes,work_minutes,station,work_order_no,batch_id")
+      .eq("employee_id", App.ME.id).eq("station", F.INSP).gte("start_at", dayStart().toISOString());
+    F.inspJobs = (data || []).filter((j) => j.status !== "void");
+  };
+  // 單張的巡檢（可以在這裡按結束）；合併報工裡的巡檢要到合併報工那邊結束
+  F.inspOpen = () => F.inspJobs.find((j) => (j.status === "running" || j.status === "paused") && F.isInsp(j) && !j.batch_id) || null;
+  F.inspBatch = () => F.inspJobs.find((j) => (j.status === "running" || j.status === "paused") && j.batch_id) || null;
+  F.jobMs = (j, now) => {
+    if (j.status === "done") return Number(j.work_minutes || 0) * 60000;
+    const open = j.status === "paused" && j.paused_at ? now - new Date(j.paused_at).getTime() : 0;
+    return now - new Date(j.start_at).getTime() - Number(j.paused_minutes || 0) * 60000 - open;
+  };
+  F.inspTodayMs = (now) => F.inspJobs.reduce((s, j) => s + Math.max(0, F.jobMs(j, now)), 0);
+
+  // ============================================================
+  //  畫面：首頁最上面、報工頁最上面各放一塊
+  // ============================================================
+  F.repaint = function () {
+    ["homeFloor", "reportFloor"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      if (!F.ready || !App.ME) { el.innerHTML = ""; return; }
+      el.innerHTML = F.html();
+      F.bind(el);
+    });
+    F.tick();
+  };
+
+  F.html = function () {
+    let h = "";
+    // 紅單（最醒目）
+    if (F.reds.length) {
+      h += F.reds.map((r) => `
+        <div class="fl-red" data-red="${esc(r.id)}">
+          <div class="fl-red-h"><span class="fl-red-tag">🟥 ${t("fl_red_title")}</span><b>${esc(r.work_order_no)}</b>${r.station ? `<span class="fl-red-st">${esc(r.station)}</span>` : ""}</div>
+          <div class="fl-red-d">${esc(r.description)}</div>
+          <div class="fl-red-s">${t("fl_red_at", { d: when(r.inspected_at) })}${r._by ? "　·　" + esc(t("fl_red_by", { n: r._by })) : ""}</div>
+          <button class="btn fl-red-btn" data-act="ack" data-id="${esc(r.id)}">✓ ${t("fl_red_ack")}</button>
+        </div>`).join("");
+    }
+    // 巡檢（巡檢員才有）
+    if (F.insp) {
+      const open = F.inspOpen(), inB = !open && F.inspBatch();
+      const cnt = F._myRedToday;
+      h += `<div class="card fl-card fl-insp">
+        <div class="fl-row">
+          <h3 style="margin:0">🔍 ${t("fl_insp_title")}</h3>
+          ${open ? `<span class="badge go">${t("fl_insp_now")}</span><span class="fl-timer" data-fl-insp>…</span>`
+                 : inB ? `<span class="badge go">${t("fl_insp_batch")}</span>` : ""}
+        </div>
+        <div class="fl-sub" data-fl-insp-today>…</div>
+        <div class="fl-btns">
+          ${open ? `<button class="btn primary grow" data-act="insp-end">${t("fl_insp_end")}</button>`
+                 : inB ? "" : `<button class="btn go grow" data-act="insp-start">${t("fl_insp_start")}</button>`}
+          <button class="btn fl-btn-red grow" data-act="red-new">${t("fl_red_open")}</button>
+        </div>
+        ${cnt ? `<div class="fl-sub" style="margin-top:10px"><a href="#" data-act="red-new" style="color:#fca5a5">${t("fl_red_cnt", { n: cnt })}</a></div>` : ""}
+      </div>`;
+    } else if (F.canRed) {
+      // 主管：只有開紅單（不用巡檢計時）
+      h += `<div class="fl-lead-red"><button class="btn fl-btn-red small" data-act="red-new">${t("fl_red_open")}</button></div>`;
+    }
+    // 我累積的紅單張數（有被開過才顯示）
+    if (F.myRed && F.myRed.total) h += `<div class="fl-mycnt">🟥 ${t("fl_my_red", { m: F.myRed.month, n: F.myRed.total })}</div>`;
+    // 異常計時
+    if (F.abn) {
+      const a = F.abn;
+      h += `<div class="fl-abn on">
+        <div class="fl-row"><b>⚠ ${t("fl_abn_now")}：${esc(F.catName(a.category))}</b>${a.work_order_no ? `<span class="fl-sub">${esc(a.work_order_no)}</span>` : ""}
+          <span class="fl-timer" data-fl-abn>…</span></div>
+        ${a.note ? `<div class="fl-sub">${esc(a.note)}</div>` : ""}
+        <button class="btn primary" style="width:100%;margin-top:8px" data-act="abn-end">■ ${t("fl_abn_end")}</button>
+      </div>`;
+    } else {
+      h += `<div class="fl-abn"><button class="btn danger small" data-act="abn-start">${t("fl_abn_start")}</button>
+        <span class="fl-sub">${t("fl_abn_hint")}</span></div>`;
+    }
+    return h;
+  };
+
+  F.catName = (code) => { const c = F.CATS.find((x) => x.code === code); if (c) return t(c.k); return String(code || "").replace(/^其他：/, t("fl_c_other") + "："); };
+
+  F.bind = function (el) {
+    el.querySelectorAll("[data-act]").forEach((b) => {
+      b.onclick = async (e) => {
+        e.preventDefault();
+        const act = b.dataset.act;
+        if (b.disabled) return;
+        b.disabled = true;
+        try {
+          if (act === "ack") await F.ack(b.dataset.id);
+          else if (act === "insp-start") await F.startInsp();
+          else if (act === "insp-end") { const j = F.inspOpen(); if (j) await F.endInsp(j.id); }
+          else if (act === "red-new") F.openRedForm();
+          else if (act === "abn-start") F.openAbn();
+          else if (act === "abn-end") await F.endAbn();
+        } finally { b.disabled = false; }
+      };
+    });
+  };
+
+  F.tick = function () {
+    if (!F.ready) return;
+    const now = Date.now();
+    document.querySelectorAll("[data-fl-abn]").forEach((el) => { if (F.abn) el.textContent = "⏱ " + hms(now - new Date(F.abn.started_at).getTime()); });
+    const open = F.inspOpen();
+    document.querySelectorAll("[data-fl-insp]").forEach((el) => { if (open) el.textContent = "⏱ " + hms(F.jobMs(open, now)); });
+    const tot = F.inspTodayMs(now);
+    document.querySelectorAll("[data-fl-insp-today]").forEach((el) => {
+      el.textContent = tot > 0 ? t("fl_insp_today", { t: hm(tot / 60000) }) : t("fl_insp_none");
+    });
+  };
+
+  // 合併報工有開（資料庫有升級、畫面已畫出來）
+  F.batchOn = () => !!(window.Batch && Batch.boot && Batch.boot.enabled && document.getElementById("btForm"));
+
+  // 報工或批次狀態變了 → 重新整理報工頁上的清單
+  F.refreshLists = async function () {
+    if (App.activeView === "report") {
+      if (window.Report) await Report.loadRunning();
+      if (F.batchOn()) { try { await Batch.load(); } catch (_) {} }
+    }
+    if (App.activeView === "home" && window.Home) Home.render();
+  };
+
+  // ============================================================
+  //  ① 巡檢計時
+  // ============================================================
+  F.startInsp = async function () {
+    const { error } = await sb.rpc("start_job", { p_work_order_no: F.INSP, p_station: F.INSP, p_machine: null });
+    if (error) return toast(errMsg(error), "err");
+    toast(t("fl_insp_ok"), "ok");
+    await F.loadInsp(); F.repaint(); F.refreshLists();
+  };
+
+  F.endInsp = async function (jobId) {
+    const { data, error } = await sb.rpc("end_job", { p_job_id: jobId, p_qty: 0, p_scrap: 0, p_note: null, p_work_content: F.INSP });
+    if (error) return toast(errMsg(error), "err");
+    await F.loadInsp();
+    const j = F.inspJobs.find((x) => x.id === jobId);
+    toast(t("fl_insp_done", { t: hm(j ? Number(j.work_minutes || 0) : 0) }), "ok");
+    F.repaint(); F.refreshLists();
+    return data;
+  };
+
+  // ============================================================
+  //  ② 異常計時
+  // ============================================================
+  F.openAbn = function () {
+    let cat = null;
+    const mine = ((window.Report && Report.jobs) || []).filter((j) => !F.isInsp(j)).map((j) => j.work_order_no);
+    const chips = [...new Set(mine)].slice(0, 6);
+    const c = F.modal(`
+      <h3>⚠ ${t("fl_abn_title")}</h3>
+      <p class="muted" style="font-size:14px;margin:0 0 10px">${t("fl_abn_hint")}</p>
+      <label>${t("fl_abn_pick")}</label>
+      <div class="pause-reasons fl-cats">${F.CATS.map((x) => `<button type="button" class="btn ghost pause-r" data-c="${esc(x.code)}">${t(x.k)}</button>`).join("")}</div>
+      <label>${t("fl_abn_wo")}</label>
+      <input id="flAbnWo" autocomplete="off">
+      ${chips.length ? `<div class="fl-chips">${chips.map((w) => `<button type="button" class="fl-chip" data-w="${esc(w)}">${esc(w)}</button>`).join("")}</div>` : ""}
+      <label>${t("fl_abn_note")}</label>
+      <input id="flAbnNote" autocomplete="off">
+      <div style="height:14px"></div>
+      <div class="row"><button class="btn ghost grow" id="flAbnCancel">${t("fl_cancel")}</button>
+        <button class="btn danger grow" id="flAbnGo">${t("fl_abn_go")}</button></div>`, true);
+    c.querySelectorAll("[data-c]").forEach((b) => (b.onclick = () => {
+      cat = b.dataset.c;
+      c.querySelectorAll("[data-c]").forEach((x) => x.classList.toggle("sel", x === b));
+      if (cat === "其他") c.querySelector("#flAbnNote").focus();
+    }));
+    c.querySelectorAll("[data-w]").forEach((b) => (b.onclick = () => { c.querySelector("#flAbnWo").value = b.dataset.w; }));
+    c.querySelector("#flAbnCancel").onclick = F.close;
+    c.querySelector("#flAbnGo").onclick = async (e) => {
+      if (!cat) return toast(t("fl_abn_pick"), "err");
+      let note = c.querySelector("#flAbnNote").value.trim();
+      let category = cat;
+      if (cat === "其他") {
+        if (!note) { c.querySelector("#flAbnNote").focus(); return toast(t("fl_abn_note_req"), "err"); }
+        category = "其他：" + note.slice(0, 30); note = note.length > 30 ? note : "";
+      }
+      e.target.disabled = true;
+      const { data, error } = await sb.rpc("abn_start", { p_category: category, p_note: note || null, p_wo: c.querySelector("#flAbnWo").value.trim() || null });
+      e.target.disabled = false;
+      if (error) return toast(errMsg(error), "err");
+      F.close();
+      F.abn = data;
+      const n = ((data && data.paused_jobs) || []).length + ((data && data.paused_batches) || []).length;
+      toast(t("fl_abn_started") + (n ? "（" + t("fl_abn_paused", { n }) + "）" : ""), "ok");
+      F.repaint(); F.refreshLists();
+    };
+  };
+
+  F.endAbn = async function () {
+    if (!F.abn) return;
+    if (!(await F.confirm(t("fl_abn_end_q")))) return;
+    const { data, error } = await sb.rpc("abn_end", { p_id: F.abn.id });
+    if (error) return toast(errMsg(error), "err");
+    F.abn = null;
+    toast(t("fl_abn_ended", { m: hm(Number((data && data.minutes) || 0)) }), "ok");
+    F.repaint(); F.refreshLists();
+  };
+
+  // ============================================================
+  //  ③ 紅單：收到（首頁紅卡＋跳出視窗）
+  // ============================================================
+  F.ack = async function (id) {
+    const { error } = await sb.rpc("red_ack", { p_id: Number(id) || id });
+    if (error) return toast(errMsg(error), "err");
+    toast(t("fl_red_acked"), "ok");
+    F.close();
+    await F.loadReds(false);
+  };
+
+  F.popRed = function (r, total) {
+    try { if (navigator.vibrate) navigator.vibrate([300, 120, 300]); } catch (_) {}
+    const c = F.modal(`
+      <div class="fl-red fl-red-pop">
+        <div class="fl-red-h"><span class="fl-red-tag">🟥 ${t("fl_red_new")}</span></div>
+        <div class="fl-red-h" style="margin-top:6px"><b style="font-size:22px">${esc(r.work_order_no)}</b>${r.station ? `<span class="fl-red-st">${esc(r.station)}</span>` : ""}</div>
+        <div class="fl-red-d" style="font-size:20px">${esc(r.description)}</div>
+        <div class="fl-red-s">${t("fl_red_at", { d: when(r.inspected_at) })}${r._by ? "　·　" + esc(t("fl_red_by", { n: r._by })) : ""}</div>
+        ${total > 1 ? `<div class="fl-red-s">${t("fl_red_more", { n: total - 1 })}</div>` : ""}
+        <button class="btn fl-red-btn" style="width:100%" id="flPopAck">✓ ${t("fl_red_ack")}</button>
+      </div>`);
+    c.parentElement.classList.add("fl-red-modal");
+    c.querySelector("#flPopAck").onclick = () => F.ack(r.id);
+  };
+
+  // ============================================================
+  //  ③ 紅單：開單（巡檢員、主管）
+  // ============================================================
+  F.loadEmps = async function () {
+    if (F.emps.length) return F.emps;
+    const { data } = await sb.from("employees").select("id,name,team,role,active").eq("active", true).order("name");
+    F.emps = (data || []).filter((e) => e.id !== App.ME.id);
+    return F.emps;
+  };
+
+  F.localNow = () => { const d = new Date(); d.setSeconds(0, 0); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+
+  // 每個人本月被開幾張（撤銷的不算）→ 開單時名字後面顯示，避免同一個人被重複開還不知道
+  F.loadRedCounts = async function () {
+    const { data } = await sb.from("red_tickets").select("target_id").is("void_at", null).gte("created_at", monthStart().toISOString());
+    const m = {}; (data || []).forEach((r) => (m[r.target_id] = (m[r.target_id] || 0) + 1));
+    return m;
+  };
+
+  F.openRedForm = async function () {
+    const [emps, rc] = await Promise.all([F.loadEmps(), F.loadRedCounts()]);
+    const cntTag = (id) => (rc[id] ? `　🟥${t("fl_red_cnt_m", { n: rc[id] })}` : "");
+    const c = F.modal(`
+      <h3>🟥 ${t("fl_red_form")}</h3>
+      <label>${t("fl_red_wo")} <span class="req">*</span></label>
+      <input id="flRedWo" autocomplete="off" inputmode="text">
+      <label>${t("fl_red_time")} <span class="req">*</span></label>
+      <input id="flRedTime" type="datetime-local" value="${F.localNow()}">
+      <label>${t("fl_red_who")} <span class="req">*</span></label>
+      <select id="flRedWho"></select>
+      <label>${t("fl_red_desc")} <span class="req">*</span></label>
+      <input id="flRedDesc" maxlength="100" placeholder="${esc(t("fl_red_desc_ph"))}" autocomplete="off">
+      <div style="height:14px"></div>
+      <div class="row"><button class="btn ghost grow" id="flRedCancel">${t("fl_cancel")}</button>
+        <button class="btn fl-btn-red grow" id="flRedGo">${t("fl_red_send")}</button></div>
+      <div id="flRedMine" style="margin-top:14px"></div>`, true);
+    const sel = c.querySelector("#flRedWho");
+    const fill = (workers) => {
+      const keep = sel.value;
+      const wk = workers || [];
+      const wIds = new Set(wk.map((w) => w.employee_id));
+      const opt = (id, label, st) => `<option value="${esc(id)}"${st ? ` data-st="${esc(st)}"` : ""}>${esc(label)}</option>`;
+      let h = `<option value="">${t("fl_red_pick")}</option>`;
+      if (wk.length) {
+        const seen = new Set();
+        h += `<optgroup label="${esc(t("fl_red_worked"))}">` + wk.filter((w) => { const k = w.employee_id + "|" + w.station; if (seen.has(k)) return false; seen.add(k); return w.employee_id !== App.ME.id; })
+          .map((w) => opt(w.employee_id, `${w.name}　${w.station || ""}${cntTag(w.employee_id)}`, w.station)).join("") + "</optgroup>";
+      }
+      h += `<optgroup label="${esc(t("fl_red_all"))}">` + emps.filter((e) => !wIds.has(e.id)).map((e) => opt(e.id, e.name + (e.team ? `（${e.team}）` : "") + cntTag(e.id))).join("") + "</optgroup>";
+      sel.innerHTML = h;
+      if (keep && [...sel.options].some((o) => o.value === keep)) sel.value = keep;
+      else if (wk.length) sel.selectedIndex = 1;      // 最近做過這張單的人排第一個，先幫他選好
+    };
+    fill([]);
+    // 打完工單號 → 查做過這張單的人
+    let tm = null, reqNo = 0;
+    c.querySelector("#flRedWo").oninput = (e) => {
+      clearTimeout(tm);
+      const wo = e.target.value.trim();
+      tm = setTimeout(async () => {
+        const my = ++reqNo;
+        if (wo.length < 3) return fill([]);
+        const { data } = await sb.rpc("red_wo_workers", { p_wo: wo });
+        if (my === reqNo) fill(data || []);
+      }, 450);
+    };
+    c.querySelector("#flRedCancel").onclick = F.close;
+    c.querySelector("#flRedGo").onclick = async (e) => {
+      const wo = c.querySelector("#flRedWo").value.trim();
+      const tm_ = c.querySelector("#flRedTime").value;
+      const who = sel.value;
+      const desc = c.querySelector("#flRedDesc").value.trim();
+      const miss = [!wo && t("fl_red_wo"), !tm_ && t("fl_red_time"), !who && t("fl_red_who"), !desc && t("fl_red_desc")].filter(Boolean);
+      if (miss.length) return toast(t("fl_red_need", { f: miss.join("、") }), "err");
+      const o = sel.selectedOptions[0];
+      e.target.disabled = true;
+      const { error } = await sb.from("red_tickets").insert({
+        work_order_no: wo, station: (o && o.dataset.st) || null, inspected_at: new Date(tm_).toISOString(),
+        target_id: who, description: desc, issued_by: App.ME.id,
+      });
+      e.target.disabled = false;
+      if (error) return toast(errMsg(error), "err");
+      const nm = (F.emps.find((x) => x.id === who) || {}).name || "";
+      toast(t("fl_red_sent", { n: nm }), "ok");
+      c.querySelector("#flRedWo").value = ""; c.querySelector("#flRedDesc").value = "";
+      c.querySelector("#flRedTime").value = F.localNow(); fill([]); sel.value = "";
+      F.drawMine(c);
+    };
+    F.drawMine(c);
+    c.querySelector("#flRedWo").focus();
+  };
+
+  // 我今天開的紅單（可撤銷）
+  F.drawMine = async function (c) {
+    const box = c.querySelector("#flRedMine");
+    if (!box) return;
+    const { data } = await sb.from("red_tickets").select("*").eq("issued_by", App.ME.id)
+      .gte("created_at", dayStart().toISOString()).order("created_at", { ascending: false });
+    const list = data || [];
+    F._myRedToday = list.filter((r) => !r.void_at).length;
+    if (!list.length) { box.innerHTML = ""; F.repaint(); return; }
+    const emps = await F.loadEmps();
+    const nm = (id) => (emps.find((e) => e.id === id) || {}).name || "";
+    box.innerHTML = `<div class="fl-sub" style="margin-bottom:6px">${t("fl_red_mine_today")}</div>` + list.map((r) => `
+      <div class="fl-mine${r.void_at ? " void" : ""}">
+        <div><b>${esc(r.work_order_no)}</b>　${esc(nm(r.target_id))}　<span class="muted">${when(r.inspected_at)}</span></div>
+        <div class="fl-sub">${esc(r.description)}</div>
+        <div class="fl-row">${r.void_at ? `<span class="badge mute">${t("fl_red_voided")}</span>`
+          : `${r.ack_at ? `<span class="badge go">${t("fl_red_ackd")}</span>` : `<span class="badge warn">${t("fl_red_wait")}</span>`}
+             <button class="btn small ghost" data-void="${esc(r.id)}">${t("fl_red_void")}</button>`}</div>
+      </div>`).join("");
+    box.querySelectorAll("[data-void]").forEach((b) => (b.onclick = async () => {
+      if (!window.confirm(t("fl_red_void_q"))) return;
+      const { error } = await sb.rpc("red_void", { p_id: Number(b.dataset.void) || b.dataset.void, p_reason: null });
+      if (error) return toast(errMsg(error), "err");
+      F.drawMine(c);
+    }));
+    F.repaint();
+  };
+
+  // ============================================================
+  //  ④ 關閉單站
+  // ============================================================
+  // 報工頁選到某一道時，在「這一站做了幾顆」下面加關站狀態／按鈕
+  //   route：work_order_routes 那一列（有 closed_at 欄位才會出現）；mineDone：自己在這站有完成報工
+  F.routeBox = function (wo, route, mineDone) {
+    if (!F.ready || !route || !("closed_at" in route)) return "";
+    if (route.closed_at) {
+      return `<div class="fl-closed"><span class="badge mute">${t("fl_closed")}</span>
+        <span class="fl-sub">${esc(t("fl_closed_by", { n: route._closedBy || "", d: when(route.closed_at) }))}</span>
+        ${isBoss() ? `<button class="btn small ghost" data-route="reopen" data-wo="${esc(wo)}" data-seq="${esc(route.seq)}">${t("fl_reopen")}</button>` : ""}</div>`;
+    }
+    if (!(isLead() || mineDone)) return "";
+    return `<div class="fl-closed"><button class="btn small ghost" data-route="close" data-wo="${esc(wo)}" data-seq="${esc(route.seq)}" data-st="${esc(route.station)}">${t("fl_close_btn")}</button></div>`;
+  };
+
+  F.bindRoute = function (el, after) {
+    el.querySelectorAll("[data-route]").forEach((b) => (b.onclick = async () => {
+      const ok = b.dataset.route === "close" ? await F.closeRoute(b.dataset.wo, b.dataset.seq, b.dataset.st) : await F.reopenRoute(b.dataset.wo, b.dataset.seq);
+      if (ok && after) after();
+    }));
+  };
+
+  F.closeRoute = async function (wo, seq, station) {
+    if (!(await F.confirm(t("fl_close_q", { s: (seq ? seq + " " : "") + (station || "") })))) return false;
+    const { error } = await sb.rpc("route_close", { p_wo: wo, p_seq: seq, p_note: null });
+    if (error) { toast(errMsg(error), "err"); return false; }
+    toast(t("fl_close_ok"), "ok");
+    return true;
+  };
+
+  F.reopenRoute = async function (wo, seq) {
+    const { error } = await sb.rpc("route_reopen", { p_wo: wo, p_seq: seq });
+    if (error) { toast(errMsg(error), "err"); return false; }
+    toast(t("fl_reopen_ok"), "ok");
+    return true;
+  };
+
+  // 關站的人姓名（顯示用）
+  F.nameOf = async function (id) {
+    if (!id) return "";
+    const e = (F.emps || []).find((x) => x.id === id);
+    if (e) return e.name;
+    if (App.ME && App.ME.id === id) return App.ME.name;
+    const { data } = await sb.from("employees").select("name").eq("id", id).maybeSingle();
+    return (data && data.name) || "";
+  };
+})();

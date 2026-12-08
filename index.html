@@ -4,14 +4,14 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
   <title>通產工業 生產報工系統</title>
-  <link rel="stylesheet" href="css/style.css?v=121">
+  <link rel="stylesheet" href="css/style.css?v=122">
 </head>
 <body>
 
   <!-- 頂列 -->
   <header>
     <button id="btnMenu" class="hdr-btn menu-btn hide" aria-label="選單">☰</button>
-    <img src="logo.png?v=121" class="header-logo" alt="logo">
+    <img src="logo.png?v=122" class="header-logo" alt="logo">
     <h1 data-i18n="app_title">通產工業 生產報工系統</h1>
     <span id="whoami"></span>
     <button id="btnTools" class="hdr-btn hide" data-i18n="hdr_tools">📥 工具/下載</button>
@@ -37,7 +37,7 @@
   <section id="loginView">
     <div class="login-wrap">
       <div class="login-card">
-        <img src="logo.png?v=121" class="login-logo" alt="logo">
+        <img src="logo.png?v=122" class="login-logo" alt="logo">
         <h2 data-i18n="login">登入</h2>
         <form id="loginForm">
           <label data-i18n="account">帳號</label>
@@ -63,7 +63,17 @@
 
       <!-- 我的看板（登入後首頁）-->
       <div id="view-home" class="view">
+        <!-- 現場工具（v123）：紅單紅卡、巡檢、異常計時。資料庫沒升級時是空的 -->
+        <div id="homeFloor"></div>
         <div class="card home-head"><div id="homeHead"></div></div>
+        <!-- 今天要做的工單放最上面（2026-12-08 Tina） -->
+        <div class="card">
+          <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:12px">
+            <h3 data-i18n="home_wo" style="margin:0">今天要做的工單</h3>
+            <button id="btnHomeReport" class="btn go" data-i18n="home_go_report">🛠️ 我要報工</button>
+          </div>
+          <div id="homeWo"></div>
+        </div>
         <div class="stat-row" id="homeStats" style="margin-bottom:16px"></div>
         <div class="card">
           <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px">
@@ -84,13 +94,6 @@
           <div id="homeRunning"></div>
         </div>
         <div class="card">
-          <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:12px">
-            <h3 data-i18n="home_wo" style="margin:0">今天要做的工單</h3>
-            <button id="btnHomeReport" class="btn go" data-i18n="home_go_report">🛠️ 我要報工</button>
-          </div>
-          <div id="homeWo"></div>
-        </div>
-        <div class="card">
           <h3 data-i18n="home_todo">今天要完成的待辦</h3>
           <div id="homeTodo"></div>
         </div>
@@ -98,6 +101,8 @@
 
       <!-- 報工 -->
       <div id="view-report" class="view hide">
+        <!-- 現場工具（v123）：紅單、巡檢、異常計時 -->
+        <div id="reportFloor"></div>
         <!-- 合併報工（v114）：資料庫還沒升級或不在試用名單時，這一塊不會出現 -->
         <div class="card hide" id="batchCard">
           <h3 data-i18n="bt_title">合併報工（多張工單一起做）</h3>
@@ -113,6 +118,7 @@
             <input id="inWoNo" class="grow" data-i18n-ph="wo_no" placeholder="工單號碼" autocomplete="off">
             <button id="btnQueryWo" class="btn primary" data-i18n="query">查詢</button>
           </div>
+          <div style="margin-top:8px"><button id="btnInspQuick" class="btn small ghost" data-i18n="fl_insp_quick">🔍 巡檢（不用打工單）</button></div>
           <div id="woNotFound" class="hide" style="margin-top:10px"></div>
 
           <div id="woInfo" class="hide">
@@ -840,6 +846,8 @@
       <div id="finDone" class="hide">
         <p style="font-size:19px;font-weight:700;margin:6px 0 4px">✅ <span data-i18n="fin_ok">已完成報工</span></p>
         <p class="muted" id="finDoneMsg" style="font-size:14px;margin:0 0 14px"></p>
+        <!-- 完成度 100%：順手問要不要關閉這一站（v123） -->
+        <div id="finCloseBox"></div>
         <div class="row">
           <button id="btnFinClose" class="btn ghost grow" data-i18n="fin_close">關閉</button>
           <button id="btnFinAgain" class="btn go grow" data-i18n="fin_again">再開一單</button>
@@ -886,22 +894,23 @@
   <!-- SheetJS：讀取 Excel 檔 -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <!-- 設定與程式（?v= 版本號：更新後改數字即可避免快取） -->
-  <script src="js/config.js?v=121"></script>
-  <script src="js/i18n.js?v=121"></script>
-  <script src="js/auth.js?v=121"></script>
-  <script src="js/report.js?v=121"></script>
-  <script src="js/batch.js?v=121"></script>
-  <script src="js/incident.js?v=121"></script>
-  <script src="js/todo.js?v=121"></script>
-  <script src="js/home.js?v=121"></script>
-  <script src="js/score.js?v=121"></script>
-  <script src="js/mystats.js?v=121"></script>
-  <script src="js/board.js?v=121"></script>
-  <script src="js/appeals.js?v=121"></script>
-  <script src="js/admin.js?v=121"></script>
-  <script src="js/scoreplan.js?v=121"></script>
-  <script src="js/calendar.js?v=121"></script>
-  <script src="js/nav.js?v=121"></script>
-  <script src="js/notify.js?v=121"></script>
+  <script src="js/config.js?v=122"></script>
+  <script src="js/i18n.js?v=122"></script>
+  <script src="js/auth.js?v=122"></script>
+  <script src="js/report.js?v=122"></script>
+  <script src="js/batch.js?v=122"></script>
+  <script src="js/floor.js?v=122"></script>
+  <script src="js/incident.js?v=122"></script>
+  <script src="js/todo.js?v=122"></script>
+  <script src="js/home.js?v=122"></script>
+  <script src="js/score.js?v=122"></script>
+  <script src="js/mystats.js?v=122"></script>
+  <script src="js/board.js?v=122"></script>
+  <script src="js/appeals.js?v=122"></script>
+  <script src="js/admin.js?v=122"></script>
+  <script src="js/scoreplan.js?v=122"></script>
+  <script src="js/calendar.js?v=122"></script>
+  <script src="js/nav.js?v=122"></script>
+  <script src="js/notify.js?v=122"></script>
 </body>
 </html>

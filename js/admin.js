@@ -2381,7 +2381,9 @@ Admin.showProgressDetail = async function (wo) {
     if (!s.last || new Date(j.end_at) > new Date(s.last.end_at)) s.last = j;
     if (j.employees && j.employees.name) s.names.add(j.employees.name);
   });
+  const closedSeq = new Set(routes.filter((r) => r.closed_at).map((r) => String(r.seq)));   // v123 手動關閉的站
   const stDone = (seq) => {
+    if (closedSeq.has(String(seq))) return "done";
     const s = byRoute[String(seq)];
     if (!s) return "none";
     if (!hasTotal) return "done";                 // 沒總數可比，維持舊behaviour
@@ -2415,8 +2417,10 @@ Admin.showProgressDetail = async function (wo) {
     <div class="pg-status ${stCls}">${stTxt}</div>
   </div>`;
 
+  // 關閉單站（v123）：欄位存在才顯示；主管、組長可以關／重新打開
+  const canClose = !!(window.Floor && Floor.ready && routes.length && ("closed_at" in routes[0]) && Admin.canOperate());
   const head = `<tr><th>#</th><th>${t("station")}</th><th>${t("status")}</th><th class="r">${t("st_qty_col")}</th>
-    <th>${t("maker_done")}</th><th class="r">${t("pg_mins")}</th><th>${t("done_time")}</th></tr>`;
+    <th>${t("maker_done")}</th><th class="r">${t("pg_mins")}</th><th>${t("done_time")}</th>${canClose ? "<th></th>" : ""}</tr>`;
   const body = routes.map((r) => {
     const outsourced = r.station_type !== "工作站";
     const s = byRoute[String(r.seq)];
@@ -2434,6 +2438,7 @@ Admin.showProgressDetail = async function (wo) {
         if (late) cls = "warn-row";
       } else badge = `<span class="badge mute">${t("outsourced")}</span>`;
     }
+    else if (r.closed_at) badge = `<span class="badge mute">${t("fl_closed")}</span>`;
     else if (state === "done") badge = `<span class="badge go">${t("progress_done")}</span>`;
     else if (state === "partial") { badge = `<span class="badge warn">${t("progress_partial")}</span>`; cls = "warn-row"; }
     else { badge = `<span class="badge mute">${t("progress_undone")}</span>`; cls = "warn-row"; }
@@ -2446,10 +2451,15 @@ Admin.showProgressDetail = async function (wo) {
     const minCell = mins
       ? `${mins}${per ? ` <small class="muted">(${per}/${t("as_u_qty")})</small>` : ""}`
       : `<span class="muted">—</span>`;
+    const wq = String(wo).replace(/"/g, "&quot;"), sq = String(r.seq).replace(/"/g, "&quot;"), stq = String(r.station).replace(/"/g, "&quot;");
+    const closeCell = !canClose ? "" : `<td>${outsourced ? "" : r.closed_at
+      ? (App.ME.role === "主管" ? `<button class="btn small ghost" data-route="reopen" data-wo="${wq}" data-seq="${sq}">${t("fl_reopen")}</button>` : "")
+      : `<button class="btn small ghost" data-route="close" data-wo="${wq}" data-seq="${sq}" data-st="${stq}">🔒</button>`}</td>`;
     return `<tr class="${cls}"><td>${r.seq}</td><td>${r.station}</td><td>${badge}</td>
-      <td class="r">${qtyCell}</td><td>${who}</td><td class="r" style="white-space:nowrap">${minCell}</td><td>${last}</td></tr>`;
+      <td class="r">${qtyCell}</td><td>${who}</td><td class="r" style="white-space:nowrap">${minCell}</td><td>${last}</td>${closeCell}</tr>`;
   }).join("");
   $("#pgTable").innerHTML = `<table>${head}${body}</table>`;
+  if (canClose) Floor.bindRoute($("#pgTable"), () => Admin.showProgressDetail(wo));
   Admin.loadWoIncidents(wo);
 };
 

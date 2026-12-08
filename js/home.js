@@ -24,6 +24,7 @@ Home.render = async function () {
   const rb = $("#btnHomeReport");
   if (rb) rb.onclick = () => App.go("report");
 
+  if (window.Floor) Floor.refresh();      // 紅單／巡檢／異常（不擋住下面的內容）
   await Promise.all([Home.loadRunning(), Home.loadWos(), Home.loadTodos(), Home.loadScore()]);
   Home.paint();
   Home.renderLoadCard();     // 負載卡另外算，不擋住上面的內容
@@ -66,10 +67,13 @@ Home.loadWos = async function () {
 
   const nos = [...new Set(list.map((a) => a.work_order_no))];
   // 這裡要抓「所有人」的完成顆數，因為一批貨可能是兩個人接力做完的
-  const [{ data: wos }, { data: done }] = await Promise.all([
+  const [{ data: wos }, { data: done }, { data: rts }] = await Promise.all([
     sb.from("work_orders").select("*").in("work_order_no", nos),
     sb.from("jobs").select("work_order_no,station,qty,status").eq("status", "done").in("work_order_no", nos),
+    sb.from("work_order_routes").select("*").in("work_order_no", nos),
   ]);
+  // 主管／組長（或做完的人）已經「關閉」的站：當作做完了（v123；欄位還沒建時 closed_at 不存在 → 不影響）
+  const closed = new Set((rts || []).filter((r) => r.closed_at).map((r) => r.work_order_no + "|" + r.station));
   const wMap = {}; (wos || []).forEach((w) => (wMap[w.work_order_no] = w));
   const qtyMap = {};   // 工單|站 -> 已完成顆數
   (done || []).forEach((j) => {
@@ -86,7 +90,7 @@ Home.loadWos = async function () {
     const hasTotal = isFinite(total) && total > 0;
     const doneQty = a.station ? (qtyMap[a.work_order_no + "|" + a.station] || 0) : 0;
     // 只有「數量做滿」才算完成；沒有總數就一律不標完成，免得分批做的被誤判
-    const finished = !!(a.station && hasTotal && doneQty >= total);
+    const finished = !!(a.station && ((hasTotal && doneQty >= total) || closed.has(a.work_order_no + "|" + a.station)));
     return { ...a, customer: w.customer, product_name: w.product_name, when, finished, doneQty, total: hasTotal ? total : null };
   }).filter((a) => { if (a.finished) { Home.data.woDone++; return false; } return true; })   // 做完的不用再擋在看板上
     .sort((x, y) => rank[x.when] - rank[y.when]);
