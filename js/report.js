@@ -171,6 +171,7 @@ Report.setupTemp = function (no) {
   });
   const sel = $("#selStation");
   sel.innerHTML = opts.join("");
+  if (window.Fav) Fav.apply(sel);
   sel.onchange = () => { Report.updateStationProgress(); };
   $("#selNewStation").classList.add("hide");
   $("#drawingBox").innerHTML = "";
@@ -236,6 +237,7 @@ Report.queryWo = async function () {
   opts.push(`<option value="__new__">${t("new_station")}</option>`);
   const sel = $("#selStation");
   sel.innerHTML = opts.join("");
+  if (window.Fav) Fav.apply(sel);
   // 選「新增站名」時展開第二層下拉——跟臨時工單同一份固定站別清單，不讓現場手打
   Report.fillNewStationSel();
   sel.onchange = () => {

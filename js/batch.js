@@ -368,6 +368,7 @@ Object.assign(window.I18N.vi, {
           <div style="height:12px"></div>
           <button id="btStart" class="btn go block">${t("bt_start")}</button>` : ""}
       </div>`;
+    Fav.apply(q1("#btStation", box));
     q1("#btStation", box).onchange = (ev) => { Object.assign(F, { station: ev.target.value, wos: [], kinds: {}, machine: "", machineNew: false, content: "" }); B.hits = []; B.drawForm(); };
     qa("[data-trip]", box).forEach((x) => (x.onclick = () => { F.trip = x.dataset.trip; F.wos = []; B.drawForm(); }));
     const ms = q1("#btMachine", box);
@@ -706,3 +707,65 @@ Object.assign(window.I18N.vi, {
     qa("[data-end]", box).forEach((x) => (x.onclick = () => { B.at = Date.now(); B.openEnd(B.rec[Number(x.dataset.end)]); }));
   };
 })();
+
+// ============================================================
+//  常用工站（星星）：每個人自己標，標了的站排在下拉最上面。
+//    記在這台裝置的瀏覽器裡（依登入的人分開），不動資料庫。單張報工與合併報工共用同一份。
+// ============================================================
+Object.assign(window.I18N.zh, { fav_group: "★ 我的常用", fav_add: "加到我的常用", fav_del: "從常用移除", fav_added: "已加到常用：{s}", fav_removed: "已從常用移除：{s}" });
+Object.assign(window.I18N.vi, { fav_group: "★ Thường dùng", fav_add: "Thêm vào thường dùng", fav_del: "Bỏ khỏi thường dùng", fav_added: "Đã thêm: {s}", fav_removed: "Đã bỏ: {s}" });
+window.Fav = {
+  key: () => "favStations:" + ((window.App && App.ME && App.ME.id) || "anon"),
+  list() { try { const a = JSON.parse(localStorage.getItem(Fav.key()) || "[]"); return Array.isArray(a) ? a : []; } catch (_) { return []; } },
+  has: (v) => Fav.list().includes(v),
+  ok: (v) => !!v && v !== "__new__",
+  toggle(v) {
+    const a = Fav.list(), i = a.indexOf(v);
+    if (i < 0) a.push(v); else a.splice(i, 1);
+    try { localStorage.setItem(Fav.key(), JSON.stringify(a)); } catch (_) {}
+    return i < 0;
+  },
+  // 把下拉裡「我的常用」的選項搬到最上面一組
+  arrange(sel) {
+    const v = sel.value;
+    sel.innerHTML = sel._favHtml;
+    const favs = Fav.list(), hit = [...sel.options].filter((o) => Fav.ok(o.value) && favs.includes(o.value));
+    if (hit.length) {
+      const g = document.createElement("optgroup");
+      g.label = t("fav_group");
+      hit.sort((a, b) => favs.indexOf(a.value) - favs.indexOf(b.value)).forEach((o) => g.appendChild(o));
+      const first = sel.options[0];
+      if (first && first.value === "" && first.parentNode === sel) first.after(g); else sel.prepend(g);
+    }
+    sel.value = v;
+    if (sel.value !== v) sel.value = "";
+  },
+  star(sel) {
+    const b = sel._favBtn; if (!b) return;
+    const v = sel.value, on = Fav.ok(v) && Fav.has(v);
+    b.textContent = on ? "★" : "☆";
+    b.classList.toggle("on", on);
+    b.disabled = !Fav.ok(v);
+    b.title = on ? t("fav_del") : t("fav_add");
+  },
+  // 每次重新產生下拉內容後呼叫一次
+  apply(sel) {
+    if (!sel) return;
+    sel._favHtml = sel.innerHTML;
+    if (!sel.parentNode.classList.contains("fav-wrap")) {
+      const w = document.createElement("div"); w.className = "fav-wrap";
+      sel.before(w); w.appendChild(sel);
+      const b = document.createElement("button"); b.type = "button"; b.className = "fav-btn";
+      w.appendChild(b);
+      b.onclick = () => {
+        const s = w.querySelector("select"), v = s.value; if (!Fav.ok(v)) return;
+        const on = Fav.toggle(v), o = [...s.options].find((x) => x.value === v);
+        Fav.arrange(s); Fav.star(s);
+        if (window.toast) toast(t(on ? "fav_added" : "fav_removed", { s: o ? o.textContent.replace(/^d+s+/, "") : v }));
+      };
+      sel.addEventListener("change", () => Fav.star(sel));
+    }
+    sel._favBtn = sel.parentNode.querySelector(".fav-btn");
+    Fav.arrange(sel); Fav.star(sel);
+  },
+};
