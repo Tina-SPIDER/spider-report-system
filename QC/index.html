@@ -1,140 +1,309 @@
-<!doctype html>
-<html lang="zh-Hant">
+<!DOCTYPE html>
+<html lang="zh-TW">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>通產工業｜每日巡檢看板</title>
-<style>
-:root{
-  color-scheme: light;
-  --plane:#f9f9f7; --surface:#fcfcfb; --ink:#0b0b0b; --ink2:#52514e; --muted:#898781;
-  --grid:#e1e0d9; --axis:#c3c2b7; --border:rgba(11,11,11,.10); --wash:rgba(11,11,11,.04);
-  --ok:#2a78d6; --ng:#d03b3b; --good:#0ca30c; --goodtext:#006300; --warn:#fab219; --warnbg:#fff4d6; --ngbg:#fbe9e9; --goodbg:#e6f5e6;
-}
-@media (prefers-color-scheme: dark){
-  :root{
-    color-scheme: dark;
-    --plane:#0d0d0d; --surface:#1a1a19; --ink:#f0efec; --ink2:#c3c2b7; --muted:#898781;
-    --grid:#2c2c2a; --axis:#383835; --border:rgba(255,255,255,.10); --wash:rgba(255,255,255,.05);
-    --ok:#3987e5; --ng:#d03b3b; --good:#0ca30c; --goodtext:#0ca30c; --warn:#fab219; --warnbg:#3a2f10; --ngbg:#3a1717; --goodbg:#11300f;
-  }
-}
-*{box-sizing:border-box}
-body{margin:0;background:var(--plane);color:var(--ink);font:14px/1.5 system-ui,-apple-system,"Segoe UI","Microsoft JhengHei",sans-serif}
-.hide{display:none !important}
-.wrap{max-width:1280px;margin:0 auto;padding:20px 16px 48px}
-header{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 24px;margin-bottom:16px}
-h1{font-size:20px;margin:0;font-weight:700}
-.sub{color:var(--ink2);font-size:12px}
-.filters{margin-left:auto;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-select,button,.btn,input,textarea{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:6px 10px}
-select,button,.btn{cursor:pointer;text-decoration:none}
-button:hover,.btn:hover,select:hover{background:var(--wash)}
-button.primary{background:var(--ink);color:var(--surface);border-color:var(--ink)}
-button.primary:hover{opacity:.88;background:var(--ink)}
-button.danger{color:var(--ng)}
-button.mini{padding:2px 8px;font-size:12px}
-button:disabled{opacity:.5;cursor:default}
-.banner{padding:8px 12px;border-radius:8px;margin-bottom:12px;font-size:13px}
-.banner.demo{background:var(--warnbg)} .banner.err{background:var(--ngbg)}
-.kpis{display:grid;grid-template-columns:repeat(7,1fr);gap:12px;margin-bottom:12px}
-@media(max-width:1000px){.kpis{grid-template-columns:repeat(4,1fr)}}
-@media(max-width:560px){.kpis{grid-template-columns:repeat(2,1fr)}}
-.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px 16px}
-.kpi{text-align:left;width:100%}
-button.kpi{cursor:pointer} button.kpi:hover{background:var(--wash)}
-div.kpi{cursor:default}
-.kpi .lab{color:var(--ink2);font-size:12px}
-.kpi .val{font-size:30px;font-weight:700;line-height:1.2;margin:2px 0}
-.kpi .val small{font-size:14px;font-weight:400;color:var(--ink2);margin-left:2px}
-.kpi .note{font-size:12px;color:var(--ink2);min-height:18px}
-.chip{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;white-space:nowrap}
-.chip.good{background:var(--goodbg);color:var(--goodtext)}
-.chip.bad{background:var(--ngbg);color:var(--ng)}
-.chip.warn{background:var(--warnbg);color:var(--ink)}
-.chip.mute{background:var(--wash);color:var(--ink2)}
-.grid2{display:grid;grid-template-columns:2fr 1fr;gap:12px;margin-bottom:12px}
-@media(max-width:900px){.grid2{grid-template-columns:1fr}}
-h2{font-size:15px;margin:0 0 2px}
-.hint{color:var(--muted);font-size:12px;margin-bottom:8px}
-.legend{display:flex;gap:14px;font-size:12px;color:var(--ink2);margin-bottom:4px}
-.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
-svg{display:block;width:100%;height:auto}
-svg text{fill:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
-.col:hover .hit{fill:var(--wash)} .col{cursor:pointer}
-.st{display:grid;grid-template-columns:minmax(64px,auto) 1fr auto;gap:4px 10px;align-items:center;font-size:13px}
-.st .row{display:contents;cursor:pointer}
-.st .row:hover .nm{text-decoration:underline}
-.st .bar{display:flex;gap:2px;height:14px}
-.st .bar span{display:block;height:100%;border-radius:0 4px 4px 0;min-width:3px}
-.st .num{color:var(--ink2);font-variant-numeric:tabular-nums;font-size:12px;white-space:nowrap}
-.tblwrap{overflow-x:auto}
-table{border-collapse:collapse;width:100%;font-size:13px}
-th{color:var(--ink2);font-weight:600;text-align:left;font-size:12px;border-bottom:1px solid var(--axis);padding:6px 8px;white-space:nowrap}
-td{padding:7px 8px;border-bottom:1px solid var(--grid);vertical-align:top;white-space:nowrap}
-td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
-tr.click{cursor:pointer} tr.click:hover td{background:var(--wash)}
-tr.miss td{color:var(--muted)}
-tr.hl td{background:var(--warnbg)}
-.go{color:var(--muted)}
-.empty{color:var(--muted);padding:18px 0;text-align:center}
-#tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--surface);padding:6px 9px;border-radius:6px;font-size:12px;line-height:1.5;z-index:50;display:none;white-space:nowrap}
-#mask{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;z-index:20}
-#drawer{position:fixed;top:0;right:0;bottom:0;width:min(1120px,96vw);background:var(--plane);z-index:30;transform:translateX(102%);transition:transform .2s;display:flex;flex-direction:column;box-shadow:-8px 0 24px rgba(0,0,0,.18)}
-#drawer.open{transform:none} #mask.open{display:block}
-#drawer .head{display:flex;align-items:flex-start;gap:12px;padding:16px 20px;border-bottom:1px solid var(--border);background:var(--surface)}
-#drawer .head h2{font-size:17px}
-#drawer .body{padding:16px 20px;overflow:auto;flex:1}
-.x{margin-left:auto}
-.sec{margin-bottom:12px}
-.seg{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden}
-.seg button{border:0;border-radius:0;background:var(--surface);padding:6px 16px}
-.seg button.on{background:var(--ink);color:var(--surface)}
-.seg.ox button[data-v="X"].on{background:var(--ng);color:#fff}
-tr.tot td{background:var(--wash)}
-th.grp{text-align:center;border-left:1px solid var(--axis)}
-td.gl,th.gl{border-left:1px solid var(--axis)}
-td.pc{cursor:pointer} tr.cur:hover td{background:var(--wash)}
-.mark{font-weight:700}
-.mark.o{color:var(--goodtext)} .mark.x{color:var(--ng)}
-/* 登入 */
-.login{max-width:340px;margin:12vh auto 0}
-.login h2{font-size:18px;margin-bottom:12px}
-.login input{width:100%;margin-bottom:10px;padding:10px 12px;font-size:16px}
-.login button{width:100%;padding:10px}
-/* 填報 */
-.ebar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-bottom:12px}
-.form{display:grid;grid-template-columns:repeat(4,1fr);gap:10px 12px}
-@media(max-width:760px){.form{grid-template-columns:repeat(2,1fr)}}
-.form label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--ink2);min-width:0}
-.form label.w2{grid-column:span 2}
-.form label.wall{grid-column:1/-1}
-.form input,.form select,.form textarea{width:100%;font-size:16px;padding:8px 10px}
-.form .seg{align-self:flex-start}
-.form .seg button{padding:8px 20px;font-size:16px}
-.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
-.actions .sp{flex:1}
-details.card>summary{cursor:pointer;font-weight:600}
-details.card[open]>summary{margin-bottom:10px}
-textarea{width:100%;min-height:110px;font-family:ui-monospace,Consolas,monospace;font-size:12px;white-space:pre}
-#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--surface);padding:8px 16px;border-radius:8px;z-index:60;display:none;max-width:90vw}
-#toast.err{background:var(--ng);color:#fff}
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SPIDER 通產工業｜每日巡檢與準時達交績效整合看板</title>
+  <style>
+    :root {
+      --bg: #050b14;
+      --card: #0b1628;
+      --card-elev: #0f1d34;
+      --card-inner: #08101e;
+      --border: #1a2f4d;
+      --border-hi: #2b4f7e;
+      --text: #eef4ff;
+      --muted: #93a7c4;
+      --cyan: #22d3ee;
+      --blue: #3b82f6;
+      --green: #10b981;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      /* 填報頁用 */
+      --ink: #eef4ff; --ink2: #93a7c4; --grid: rgba(25, 44, 71, 0.7);
+      --wash: rgba(34, 211, 238, 0.08); --ng: #f87171; --goodtext: #34d399;
+      --goodbg: rgba(16, 185, 129, 0.16); --warnbg: rgba(245, 158, 11, 0.16); --ngbg: rgba(239, 68, 68, 0.16);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "Microsoft JhengHei", "PingFang TC", sans-serif;
+      background:
+        radial-gradient(ellipse 75% 45% at 85% 0%, rgba(34, 211, 238, 0.09), transparent 60%),
+        radial-gradient(ellipse 60% 50% at 15% 10%, rgba(59, 130, 246, 0.11), transparent 60%),
+        var(--bg);
+      color: var(--text);
+      padding: 12px 16px;
+      font-size: 14px;
+    }
+    .container { width: 100%; max-width: 1920px; margin: 0 auto; }
+    .hide { display: none !important; }
+
+    /* 頁面切換列（看板／填報） */
+    .appbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 10px; }
+    .appbar .app-title { font-size: 15px; font-weight: 800; color: #fff; margin-right: auto; }
+    .appbar .who { color: var(--muted); font-size: 13px; }
+    .appbar a.action-btn { text-decoration: none; }
+
+    /* Top Bar */
+    .topbar {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 10px;
+      background: linear-gradient(180deg, rgba(15, 29, 52, 0.92), rgba(11, 22, 40, 0.95));
+      border: 1px solid var(--border); border-radius: 14px; padding: 10px 16px; margin-bottom: 10px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+    }
+    .brand-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .brand-title { font-size: 19px; font-weight: 800; color: #fff; }
+    .brand-sub {
+      font-size: 12px; color: var(--cyan); font-weight: 600;
+      background: rgba(34, 211, 238, 0.1); border: 1px solid rgba(34, 211, 238, 0.25);
+      padding: 2px 9px; border-radius: 999px;
+    }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .btn-group {
+      display: inline-flex; background: var(--card-inner); border: 1px solid var(--border);
+      border-radius: 9px; padding: 2px;
+    }
+    .btn-group button {
+      background: transparent; border: none; color: var(--muted);
+      padding: 6px 11px; border-radius: 7px; font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    .btn-group button:hover { color: #fff; }
+    .btn-group button.active {
+      background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #fff; font-weight: 700;
+    }
+    select, .action-btn {
+      background: var(--card-inner); color: var(--text); border: 1px solid var(--border);
+      padding: 6px 11px; border-radius: 9px; font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    select:hover, .action-btn:hover { border-color: var(--border-hi); background: var(--card-elev); }
+    .action-btn.print { border-color: rgba(148, 163, 184, 0.35); color: #cbd5e1; }
+    .action-btn.sync {
+      background: linear-gradient(135deg, #0891b2, #0e7490);
+      border-color: rgba(34, 211, 238, 0.5); color: #fff; font-weight: 700;
+    }
+    .action-btn:disabled { opacity: .5; cursor: default; }
+
+    /* Executive Focus Banner */
+    .banner {
+      background: linear-gradient(90deg, rgba(14, 116, 144, 0.26) 0%, rgba(15, 29, 52, 0.88) 58%, rgba(11, 22, 40, 0.96) 100%);
+      border: 1px solid rgba(56, 189, 248, 0.32); border-radius: 12px; padding: 10px 16px; margin-bottom: 10px;
+      display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap;
+    }
+    .banner-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex: 1; }
+    .banner-pill {
+      background: rgba(34, 211, 238, 0.16); color: var(--cyan); border: 1px solid rgba(34, 211, 238, 0.38);
+      font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; white-space: nowrap;
+    }
+    .banner-desc { font-size: 14px; color: #e2e8f0; font-weight: 700; }
+    .focus-chip {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: rgba(245, 158, 11, 0.16); border: 1px solid rgba(251, 191, 36, 0.42);
+      color: #fde68a; font-size: 13px; font-weight: 700; padding: 3px 11px; border-radius: 8px;
+    }
+    .focus-chip.ok {
+      background: rgba(16, 185, 129, 0.16); border-color: rgba(52, 211, 153, 0.42); color: #a7f3d0;
+    }
+    .banner-metrics { display: flex; gap: 22px; align-items: center; }
+    .banner-metrics .m-item { display: flex; align-items: baseline; gap: 6px; }
+    .banner-metrics .m-label { font-size: 12px; color: var(--muted); font-weight: 600; }
+    .banner-metrics .m-val { font-size: 21px; font-weight: 800; color: var(--cyan); }
+    .banner-metrics .m-val.amber { color: var(--amber); }
+
+    /* 系統訊息（示範資料、讀取失敗） */
+    .notice { padding: 8px 14px; border-radius: 10px; margin-bottom: 10px; font-size: 13px; font-weight: 600; }
+    .notice.warn { background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(251, 191, 36, 0.4); color: #fde68a; }
+    .notice.err { background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(248, 113, 113, 0.45); color: #fecaca; }
+    .notice a { color: inherit; }
+
+    /* 4 KPI Cards */
+    .grid-4 {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 10px;
+    }
+    @media (max-width: 1100px) { .grid-4 { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 640px) { .grid-4 { grid-template-columns: 1fr; } }
+    .kpi-card {
+      background: linear-gradient(180deg, var(--card-elev) 0%, var(--card) 100%);
+      border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px;
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+      cursor: pointer; transition: border-color 0.15s ease, transform 0.12s ease;
+    }
+    .kpi-card:hover { border-color: var(--border-hi); transform: translateY(-1px); }
+    .kpi-title { font-size: 14px; color: var(--muted); font-weight: 700; }
+    .kpi-val { font-size: 30px; font-weight: 800; color: #fff; line-height: 1.15; margin: 4px 0 6px; }
+    .kpi-val.muted { color: #94a3b8; font-size: 24px; }
+    .kpi-sub-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+
+    .target-pill {
+      display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 6px;
+    }
+    .pill-pass { background: rgba(16, 185, 129, 0.16); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35); }
+    .pill-fail { background: rgba(239, 68, 68, 0.16); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.35); }
+    .pill-info { background: rgba(34, 211, 238, 0.14); color: #38bdf8; border: 1px solid rgba(34, 211, 238, 0.32); }
+    .pill-amber { background: rgba(245, 158, 11, 0.16); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.35); }
+    .pill-flat { background: rgba(148, 163, 184, 0.12); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.25); }
+
+    /* Ring Gauge */
+    .ring-wrap { position: relative; width: 66px; height: 66px; flex-shrink: 0; }
+    .ring-wrap svg { width: 66px; height: 66px; transform: rotate(-90deg); }
+    .ring-wrap circle.bg { fill: none; stroke: #172942; stroke-width: 6.5; }
+    .ring-wrap circle.fg { fill: none; stroke-width: 6.5; stroke-linecap: round; }
+    .ring-center {
+      position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+      font-size: 13px; font-weight: 800; color: #f1f5f9;
+    }
+
+    /* Full-Width Side-by-Side Dual Charts */
+    .grid-charts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+    .grid-bot { display: grid; grid-template-columns: 0.92fr 1.53fr; gap: 10px; }
+    @media (max-width: 1024px) { .grid-charts, .grid-bot { grid-template-columns: 1fr; } }
+
+    .panel {
+      background: linear-gradient(180deg, var(--card-elev) 0%, var(--card) 100%);
+      border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px;
+      display: flex; flex-direction: column; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.24);
+    }
+    .panel-header {
+      display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px; flex-wrap: wrap;
+    }
+    .panel-title { font-size: 16px; font-weight: 800; color: #fff; }
+    .chart-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 7px 8px; border-bottom: 1px solid rgba(25, 44, 71, 0.7); text-align: left; }
+    th { color: var(--muted); font-weight: 700; font-size: 12px; }
+    tr.clickable-row { cursor: pointer; }
+    tr.clickable-row:hover { background: rgba(34, 211, 238, 0.1); }
+    tr.selected-row { background: rgba(37, 99, 235, 0.3) !important; }
+
+    /* Enlarged Anomaly Table */
+    .anom-table { font-size: 15px; }
+    .anom-table th { font-size: 13px; color: #cbd5e1; padding: 8px 10px; }
+    .anom-table td { padding: 9px 10px; font-weight: 600; color: #f8fafc; }
+    .anom-tag {
+      display: inline-block; padding: 3px 9px; border-radius: 6px;
+      font-size: 13px; font-weight: 800; letter-spacing: 0.2px;
+    }
+    .tag-red { background: rgba(239, 68, 68, 0.22); color: #fecaca; border: 1px solid rgba(248, 113, 113, 0.45); }
+    .tag-amber { background: rgba(245, 158, 11, 0.22); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.45); }
+    .tag-green { background: rgba(16, 185, 129, 0.22); color: #a7f3d0; border: 1px solid rgba(52, 211, 153, 0.45); }
+
+    /* Right Slide-Over Detail Drawer */
+    .drawer-backdrop {
+      position: fixed; inset: 0; background: rgba(2, 6, 15, 0.55);
+      z-index: 900; display: none;
+    }
+    .drawer-backdrop.open { display: block; }
+    .detail-drawer {
+      position: fixed; top: 0; right: 0; width: 470px; max-width: 100vw; height: 100vh;
+      background: linear-gradient(180deg, #0f1f38 0%, #081222 100%);
+      border-left: 1px solid rgba(34, 211, 238, 0.45);
+      box-shadow: -12px 0 36px rgba(0, 0, 0, 0.65);
+      z-index: 950; padding: 18px 18px 24px;
+      display: flex; flex-direction: column; gap: 12px;
+      transform: translateX(100%); transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+      overflow-y: auto;
+    }
+    .detail-drawer.open { transform: translateX(0); }
+    .drawer-head {
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
+      padding-bottom: 10px; border-bottom: 1px solid var(--border);
+    }
+    .drawer-title { font-weight: 800; color: var(--cyan); font-size: 16px; line-height: 1.4; }
+    .drawer-close {
+      background: var(--card-inner); border: 1px solid var(--border-hi); color: #e2e8f0;
+      border-radius: 7px; padding: 5px 11px; font-size: 12.5px; font-weight: 700; cursor: pointer; flex-shrink: 0;
+    }
+    .drawer-close:hover { background: var(--card-elev); color: #fff; border-color: var(--cyan); }
+    .drawer-body { color: #f1f5f9; line-height: 1.65; font-size: 14px; }
+    .drawer-gap-box {
+      margin-top: 12px; padding: 11px 12px;
+      background: rgba(11, 22, 40, 0.85); border: 1px solid var(--border);
+      border-radius: 10px; color: #cbd5e1; font-size: 13px; line-height: 1.6;
+    }
+    .drawer-actions { margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap; }
+
+    .anom-kpi-strip { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+    .clear-person-btn {
+      background: rgba(239, 68, 68, 0.2); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.45);
+      padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .table-scroll { max-height: 245px; overflow-y: auto; }
+    .svg-click { cursor: pointer; }
+    .svg-click:hover { opacity: 0.85; }
+
+    /* ===== 登入／填報頁 ===== */
+    .card {
+      background: linear-gradient(180deg, var(--card-elev) 0%, var(--card) 100%);
+      border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; margin-bottom: 10px;
+    }
+    .card h2 { font-size: 16px; font-weight: 800; color: #fff; margin-bottom: 2px; }
+    .hint { color: var(--muted); font-size: 12px; margin-bottom: 8px; }
+    .login { max-width: 340px; margin: 12vh auto 0; }
+    .login input { width: 100%; margin-bottom: 10px; }
+    .login .action-btn { width: 100%; padding: 10px; }
+    input, textarea, .form select {
+      font: inherit; color: var(--text); background: var(--card-inner); border: 1px solid var(--border);
+      border-radius: 9px; padding: 8px 10px; font-size: 15px;
+    }
+    input:focus, textarea:focus, select:focus { outline: none; border-color: var(--cyan); }
+    .ebar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-bottom: 10px; }
+    .ebar label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-weight: 600; }
+    .form { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px 12px; }
+    @media (max-width: 760px) { .form { grid-template-columns: repeat(2, 1fr); } }
+    .form label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); font-weight: 600; min-width: 0; }
+    .form label.w2 { grid-column: span 2; }
+    .form label.wall { grid-column: 1 / -1; }
+    .form input, .form select, .form textarea { width: 100%; }
+    .form .btn-group { align-self: flex-start; }
+    .form .btn-group button { padding: 8px 18px; font-size: 15px; }
+    .btn-group.ox button[data-v="X"].active { background: linear-gradient(135deg, #dc2626, #b91c1c); }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
+    .actions .sp { flex: 1; }
+    .action-btn.primary { background: linear-gradient(135deg, #2563eb, #1d4ed8); border-color: #3b82f6; color: #fff; }
+    .action-btn.danger { color: #f87171; border-color: rgba(239, 68, 68, 0.45); }
+    .action-btn.mini { padding: 2px 8px; font-size: 12px; }
+    details.card > summary { cursor: pointer; font-weight: 800; color: #fff; }
+    details.card[open] > summary { margin-bottom: 10px; }
+    textarea { width: 100%; min-height: 110px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; white-space: pre; }
+    .chip { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+    .chip.good { background: var(--goodbg); color: var(--goodtext); }
+    .chip.bad { background: var(--ngbg); color: var(--ng); }
+    .chip.warn { background: var(--warnbg); color: #fde68a; }
+    .mark { font-weight: 800; } .mark.o { color: var(--goodtext); } .mark.x { color: var(--ng); }
+    .empty { color: var(--muted); padding: 18px 0; text-align: center; }
+    tr.hl td { background: rgba(245, 158, 11, 0.16); }
+    td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+    .tblwrap { overflow-x: auto; }
+    .tblwrap td { white-space: nowrap; }
+    #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #e2e8f0; color: #0b1628; padding: 8px 16px; border-radius: 8px; z-index: 990; display: none; max-width: 90vw; font-weight: 700; }
+    #toast.err { background: #ef4444; color: #fff; }
+
+    @page { size: A4 landscape; margin: 10mm; }
+    @media print {
+      .controls, .appbar, .drawer-backdrop, .detail-drawer, .notice { display: none !important; }
+      body { background: #fff !important; color: #000 !important; }
+      .panel, .kpi-card, .topbar, .banner {
+        background: #fff !important; color: #000 !important; border-color: #cbd5e1 !important; box-shadow: none !important;
+      }
+      .table-scroll { max-height: none !important; overflow: visible !important; }
+    }
+  </style>
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <div>
-      <h1>通產工業｜每日巡檢看板</h1>
-      <div class="sub" id="stamp">載入中…</div>
-    </div>
-    <div class="filters hide" id="topNav">
-      <div class="seg" id="segPage"><button data-p="board">看板</button><button data-p="new" id="navNew">填報</button></div>
-      <span class="sub" id="who"></span>
-      <a class="btn" href="/">← 報工系統</a>
-      <button id="btnLogout">登出</button>
-    </div>
-  </header>
+<div class="container">
+  <!-- 頁面切換列 -->
+  <div class="appbar">
+    <div class="app-title">SPIDER 通產工業｜品檢巡檢</div>
+    <div class="btn-group hide" id="segPage"><button data-p="board">看板</button><button data-p="new" id="navNew">填報</button></div>
+    <span class="who" id="who"></span>
+    <a class="action-btn" href="/">← 報工系統</a>
+    <button class="action-btn hide" id="btnLogout">登出</button>
+  </div>
+  <div id="notices"></div>
 
   <!-- 登入 -->
   <section id="vLogin" class="hide">
@@ -143,175 +312,269 @@ textarea{width:100%;min-height:110px;font-family:ui-monospace,Consolas,monospace
       <div class="hint">使用報工系統的帳號密碼</div>
       <input id="inAccount" placeholder="帳號" autocomplete="username" autocapitalize="none">
       <input id="inPassword" type="password" placeholder="密碼" autocomplete="current-password">
-      <button class="primary" type="submit">登入</button>
+      <button class="action-btn primary" type="submit">登入</button>
     </form>
   </section>
 
-  <!-- 沒有權限／尚未建表 -->
-  <section id="vMsg" class="hide"><div class="banner err" id="msgBox"></div></section>
+  <!-- 沒有權限／讀取失敗 -->
+  <section id="vMsg" class="hide"><div class="notice err" id="msgBox"></div></section>
 
-  <!-- 看板 -->
+  <!-- ===== 看板 ===== -->
   <section id="vBoard" class="hide">
-    <div class="ebar">
-      <div class="seg" id="segView"><button data-v="day">日</button><button data-v="week">週</button><button data-v="month">月</button></div>
-      <label>月份 <select id="selMonth"></select></label>
-      <label>巡檢員 <select id="selInsp"></select></label>
-      <button id="btnReload" title="重新讀取資料">↻ 更新</button>
-    </div>
-    <div id="banner"></div>
-    <div id="missAlert"></div>
-    <div class="sub" id="kpiCap" style="margin:0 0 8px"></div>
-    <div class="kpis" id="kpis"></div>
-    <div class="card sec" id="curSum"></div>
-    <div class="grid2">
-      <div class="card">
-        <h2 id="ttlTrend">每日巡檢站數</h2>
-        <div class="hint" id="hintTrend">點任一天的柱子，可看當天逐項明細</div>
-        <div class="legend"><span><i style="background:var(--ok)"></i>合格 (O)</span><span><i style="background:var(--ng)"></i>品質異常 (X)</span></div>
-        <div id="chartDaily"></div>
+    <div class="topbar">
+      <div class="brand-row">
+        <div class="brand-title">SPIDER 通產工業｜每日巡檢與準時達交績效整合看板</div>
+        <div class="brand-sub" id="syncTime"></div>
       </div>
-      <div class="card">
-        <h2>各站別／工序</h2>
-        <div class="hint">依異常數排序；點站別看明細</div>
-        <div id="chartStation"></div>
+      <div class="controls">
+        <div class="btn-group">
+          <button id="modeDay" class="active" onclick="setMode('day')">日結報表</button>
+          <button id="modeWeek" onclick="setMode('week')">週結總覽</button>
+          <button id="modeMonth" onclick="setMode('month')">月結總覽</button>
+        </div>
+        <select id="periodSelect" onchange="render()"></select>
+        <div class="btn-group">
+          <button id="teamAll" class="active" onclick="setTeam('ALL')">全廠合計</button>
+          <button id="teamA" onclick="setTeam('A隊')">A隊 (6人)</button>
+          <button id="teamB" onclick="setTeam('B隊')">B隊 (5人)</button>
+        </div>
+        <button class="action-btn print" onclick="window.print()">🖨️ 列印 / PDF</button>
+        <button class="action-btn sync" onclick="loadData()">↻ 立即同步</button>
       </div>
     </div>
-    <div class="card sec">
-      <h2>異常追蹤清單</h2>
-      <div class="hint">包含「品質異常」（產品本身有問題，品質判定 X）與「作業異常」（行為判定 X，例如未寫上檢表，不計入合格率）；未結案排在最前。點一列跳到該張巡檢表明細</div>
-      <div class="tblwrap" id="tblNg"></div>
+
+    <!-- Executive Focus Banner -->
+    <div class="banner">
+      <div class="banner-left">
+        <span class="banner-pill" id="bannerBadge">日結</span>
+        <span class="banner-desc" id="summaryBanner">載入中...</span>
+        <span class="focus-chip" id="focusChip">管理焦點計算中...</span>
+      </div>
+      <div class="banner-metrics">
+        <div class="m-item"><span class="m-label">總巡檢站數</span><span class="m-val" id="topStations">0 站</span></div>
+        <div class="m-item"><span class="m-label">異常件數（含未交表）</span><span class="m-val amber" id="topAnomalies">0 件</span></div>
+      </div>
     </div>
-    <div class="card sec">
-      <h2 id="ttlSum">每日彙總（日期 × 巡檢員）</h2>
-      <div class="hint" id="hintSum">由明細自動統計。點一列看當天該巡檢員的完整巡檢表</div>
-      <div class="tblwrap" id="tblDaily"></div>
+
+    <div class="grid-4" id="kpiGrid"></div>
+
+    <!-- Full-Width Side-by-Side Dual Charts -->
+    <div class="grid-charts">
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title" id="qualChartTitle">📈 品質良率折線圖（目標 95%）</div>
+          <div class="btn-group">
+            <button id="chartDaily" class="active" onclick="setChartMode('daily')">逐日</button>
+            <button id="chartWeekly" onclick="setChartMode('weekly')">逐週</button>
+          </div>
+        </div>
+        <div class="chart-legend">
+          <span><span style="color:#10b981;">━●━</span> 實際良率 (%)</span>
+          <span><span style="color:#f59e0b;">- - -</span> 95% 目標線</span>
+          <span>（點擊節點或日期可從右側滑出詳情）</span>
+        </div>
+        <div id="qualityChartBox"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title" id="statChartTitle">📊 巡檢站數與未交表直條圖</div>
+          <span id="latestChartTag" style="font-size:12px;color:#93c5fd;font-weight:700;"></span>
+        </div>
+        <div class="chart-legend">
+          <span><span style="color:#0ea5e9;">▮</span> 巡檢站數</span>
+          <span><span style="color:#ef4444;">▮</span> 未交表（作業異常）</span>
+          <span>（點擊柱狀、數字或日期可從右側滑出詳情）</span>
+        </div>
+        <div id="stationsChartBox"></div>
+      </div>
+    </div>
+
+    <div class="grid-bot">
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title" id="matrixTitle">人員異常歸戶（含未交表計入作業）</div>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>#</th><th>人員</th><th>隊別</th><th>品質</th><th>作業</th><th>合計</th></tr></thead>
+            <tbody id="personMatrixBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">異常明細（點擊任一列從右側滑出完整內容）</div>
+          <div class="btn-group">
+            <button id="afAll" class="active" onclick="setAnomFilter('ALL')">全部</button>
+            <button id="afQual" onclick="setAnomFilter('品質異常')">品質</button>
+            <button id="afWork" onclick="setAnomFilter('作業異常')">作業</button>
+          </div>
+        </div>
+        <div class="anom-kpi-strip" id="anomKpiStrip"></div>
+        <div class="table-scroll" id="anomalyContainer"></div>
+      </div>
     </div>
   </section>
 
-  <!-- 填報 -->
+  <!-- ===== 填報 ===== -->
   <section id="vNew" class="hide">
-    <div id="bannerNew"></div>
     <div class="ebar">
       <label>日期 <input type="date" id="eDate"></label>
       <label>巡檢員 <select id="eInsp"></select></label>
-      <span class="sub" id="eCount"></span>
+      <span class="who" id="eCount"></span>
     </div>
-    <div class="card sec">
+    <div class="card">
       <h2 id="fTitle">新增一站</h2>
       <div class="hint" id="fHint">填完按「儲存」，會自動跳到下一項</div>
       <div class="form">
         <label>項次 <input id="fNo" type="number" inputmode="numeric" min="1"></label>
         <label>巡檢時間 <input id="fTime" type="time"></label>
-        <label class="w2">單別 <div class="seg" id="fType"><button type="button" data-v="一般單">一般單</button><button type="button" data-v="敏感單">敏感單</button></div></label>
+        <label class="w2">單別 <div class="btn-group" id="fType"><button type="button" data-v="一般單">一般單</button><button type="button" data-v="敏感單">敏感單</button></div></label>
         <label>工單號碼 <input id="fWo" inputmode="numeric" autocomplete="off"></label>
         <label>抽檢站別/工序 <input id="fSt" list="dlSt" autocomplete="off"><datalist id="dlSt"></datalist></label>
         <label>球標 <input id="fBall" inputmode="numeric" autocomplete="off" placeholder="沒有就留空"></label>
         <label></label>
         <label>製作員自檢 <input id="fSelf" autocomplete="off" placeholder="照原寫法，例 56.0"></label>
         <label>品檢員他檢 <input id="fQc" autocomplete="off"></label>
-        <label>品質判定（產品） <div class="seg ox" id="fRes"><button type="button" data-v="O">O 合格</button><button type="button" data-v="X">X 異常</button></div></label>
-        <label>行為判定（作業） <div class="seg ox" id="fBeh"><button type="button" data-v="O">O 正常</button><button type="button" data-v="X">X 異常</button></div></label>
+        <label>品質判定（產品） <div class="btn-group ox" id="fRes"><button type="button" data-v="O">O 合格</button><button type="button" data-v="X">X 異常</button></div></label>
+        <label>行為判定（作業） <div class="btn-group ox" id="fBeh"><button type="button" data-v="O">O 正常</button><button type="button" data-v="X">X 異常</button></div></label>
       </div>
       <div class="form" id="fAb" style="margin-top:10px">
         <label class="wall">異常描述 <input id="fDesc" autocomplete="off"></label>
         <label>後續處置方式 <select id="fAct"><option>無異常</option><option>執行返工</option><option>轉用</option><option>報廢</option><option>其他</option></select></label>
         <label>業務通知狀態 <select id="fNtf"><option>無需通知</option><option>待通知</option><option>已通知</option></select></label>
         <label>結案狀態 <select id="fCls"><option>無異常</option><option>處理中</option><option>已結案</option></select></label>
-        <label>責任人姓名 <input id="fResp" autocomplete="off"></label>
+        <label>責任人姓名 <input id="fResp" list="dlPeople" autocomplete="off"><datalist id="dlPeople"></datalist></label>
         <label>損失金額 <input id="fLoss" type="number" inputmode="decimal" min="0" step="any"></label>
       </div>
       <div class="actions">
-        <button class="primary" id="btnSave">儲存</button>
-        <button id="btnCancel" class="hide">取消修改</button>
+        <button class="action-btn primary" id="btnSave">儲存</button>
+        <button class="action-btn hide" id="btnCancel">取消修改</button>
         <span class="sp"></span>
-        <button class="danger hide" id="btnDel">刪除這一項</button>
+        <button class="action-btn danger hide" id="btnDel">刪除這一項</button>
       </div>
     </div>
-    <div class="card sec">
+    <div class="card">
       <h2 id="eListTitle">當天巡檢表</h2>
       <div class="hint">點一列可以修改（例如異常處理完後把結案狀態改成「已結案」）</div>
       <div class="tblwrap" id="eList"></div>
     </div>
 
-    <details class="card sec hide" id="admMembers">
+    <details class="card hide" id="admMembers">
       <summary>巡檢員名單（誰可以使用這個頁面）</summary>
       <div class="hint">主管、組長本來就可以看與填。其他人要加進名單：「巡檢員」可填報；「只能看」適合給備份用的帳號。</div>
       <div class="tblwrap" id="memList"></div>
       <div class="actions">
         <select id="memEmp"></select>
         <select id="memKind"><option value="1">巡檢員（可填報）</option><option value="0">只能看</option></select>
-        <button id="btnMemAdd">加入名單</button>
+        <button class="action-btn" id="btnMemAdd">加入名單</button>
       </div>
     </details>
 
-    <details class="card sec hide" id="admImport">
+    <details class="card hide" id="admImport">
       <summary>從 Google 試算表貼上匯入（舊資料搬家用）</summary>
       <div class="hint">到試算表「每日巡檢與異常明細」分頁，連同第一列表頭一起選取（Ctrl+A）、複製，再貼到下面。日期＋巡檢員＋項次已經存在的列會自動跳過，不會重複。</div>
       <textarea id="impText" placeholder="把試算表的內容貼在這裡（含表頭那一列）"></textarea>
-      <div class="actions"><button id="btnImpCheck">檢查</button><button class="primary hide" id="btnImpGo">匯入</button><span class="sub" id="impInfo"></span></div>
+      <div class="actions"><button class="action-btn" id="btnImpCheck">檢查</button><button class="action-btn primary hide" id="btnImpGo">匯入</button><span class="who" id="impInfo"></span></div>
     </details>
   </section>
 </div>
-<div id="tip"></div>
-<div id="toast"></div>
-<div id="mask"></div>
-<aside id="drawer" aria-hidden="true">
-  <div class="head"><div><h2 id="dTitle"></h2><div class="sub" id="dSub"></div></div><button class="x" id="dClose">✕ 關閉</button></div>
-  <div class="body" id="dBody"></div>
+
+<!-- Right Slide-Over Detail Drawer -->
+<div class="drawer-backdrop" id="drawerBackdrop" onclick="closeDetail()"></div>
+<aside class="detail-drawer" id="detailDrawer" aria-label="詳細內容抽屜">
+  <div class="drawer-head">
+    <div class="drawer-title" id="detailTitle">完整內容檢視</div>
+    <button class="drawer-close" onclick="closeDetail()">關閉 ✕</button>
+  </div>
+  <div class="drawer-body" id="detailBody"></div>
 </aside>
+<div id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="/js/config.js?v=121"></script>
+<script src="/js/config.js?v=122"></script>
 <script>
-/* ===== 設定 ===== */
-const TABLE      = 'qc_inspections';
-const TARGET     = 0.95;                   // 合格率目標
-const WORKDAYS   = [1,2,3,4,5];            // 應交表的星期（1=週一 … 6=週六）
-const REFRESH_MIN= 5;
-const DEMO       = new URLSearchParams(location.search).has('demo');   // /QC?demo：隨機假資料，不連資料庫
+/* ============================================================
+   設定
+   ============================================================ */
+const TABLE = 'qc_inspections';
+const DEMO  = new URLSearchParams(location.search).has('demo');   // /QC?demo：隨機假資料，不連資料庫
+const REFRESH_MIN = 5;
+const TARGETS = { QUALITY: 95.0, DELIVERY: 80.0, SENS_DELIVERY: 90.0 };
+const ROSTER = [
+  { name: '王氏菊', team: 'A隊' },
+  { name: '余祥瑋', team: 'A隊' },
+  { name: '余祥賓', team: 'A隊' },
+  { name: '張兆凱', team: 'A隊' },
+  { name: '劉義春', team: 'A隊' },
+  { name: '羅佧',   team: 'A隊' },
+  { name: '阮世顯', team: 'B隊' },
+  { name: '洪立祥', team: 'B隊' },
+  { name: '許淮瑋', team: 'B隊' },
+  { name: '許惟然', team: 'B隊' },
+  { name: '鍾政興', team: 'B隊' }
+];
+const PERSON_TEAM = ROSTER.reduce((acc, r) => { acc[r.name] = r.team; return acc; }, { '許准瑋': 'B隊' });
+if (DEMO) { PERSON_TEAM['巡檢員A'] = 'A隊'; PERSON_TEAM['巡檢員B'] = 'B隊'; }
+const TEAM_HEAD = { 'A隊': '劉義春', 'B隊': '鍾政興' };   // 未交表時歸到誰（同原看板）
 
-/* ===== 工具 ===== */
+/* ============================================================
+   小工具
+   ============================================================ */
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const pct = (a,b) => b ? (a/b*100).toFixed(1)+'%' : '–';
 const WD = ['日','一','二','三','四','五','六'];
 const dObj = iso => { const [y,m,d] = iso.split('-').map(Number); return new Date(y,m-1,d); };
 const dLabel = iso => { const d = dObj(iso); return `${d.getMonth()+1}/${d.getDate()}（${WD[d.getDay()]}）`; };
 const isoOf = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const addDays = (iso,n) => { const d=dObj(iso); d.setDate(d.getDate()+n); return isoOf(d); };
 const nowHM = () => { const d=new Date(); return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`; };
 const normDate = s => { const m=String(s).match(/(\d{4})[\/\-.年](\d{1,2})[\/\-.月](\d{1,2})/); return m?`${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`:''; };
 const toOX = v => { v=String(v||'').toUpperCase(); return /[XＸ✕×╳]|NG|異常|不合格/.test(v)?'X':(/[OＯ○◯0]|OK|合格/.test(v)?'O':''); };
 function toast(msg, err){ const t=$('toast'); t.textContent=msg; t.className=err?'err':''; t.style.display='block'; clearTimeout(toast.t); toast.t=setTimeout(()=>t.style.display='none', err?5000:2500); }
 function errText(e){
   const m=(e&&e.message)||String(e||''), c=e&&e.code;
-  if(c==='42P01'||c==='PGRST205'||/qc_(inspections|members)/.test(m)&&/not (exist|find)|schema cache/i.test(m)) return '資料表尚未建立：請先在 Supabase 執行 supabase/_live_v121_qc.sql';
+  if(c==='42P01'||c==='PGRST205') return '資料表尚未建立：請先在 Supabase 執行 supabase/_live_v121_qc.sql';
   if(c==='42501'||/row-level security|permission denied/i.test(m)) return '沒有權限執行這個動作';
   if(/failed to fetch|networkerror|load failed/i.test(m)) return '連不上網路，請稍後再試';
   if(/invalid login/i.test(m)) return '帳號或密碼錯誤';
   return m||'發生錯誤';
 }
+/* 人名統一（同原看板的 normalizePersonName_） */
+function normalizePerson(raw){
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  if (s === '許准瑋' || s === '准瑋' || s === '淮瑋') return '許淮瑋';
+  if (s === '立祥') return '洪立祥';
+  if (s === '惟然') return '許惟然';
+  if (s === '義春') return '劉義春';
+  if (s === '阿興' || s === '政興') return '鍾政興';
+  return s;
+}
+const isRealAnomalyDesc = v => { const s=String(v||'').trim(); return !(!s || ['-','—','無','無異常','正常','N/A'].includes(s)); };
+const weekOf = iso => 'W' + Math.ceil(Number(iso.slice(8,10)) / 7);
 
-/* ===== 資料列：資料庫欄位 ↔ 看板用的短欄位 ===== */
-const fromDb = x => ({ id:x.id, date:x.insp_date, insp:x.inspector||'未標示', no:x.item_no==null?'':String(x.item_no),
-  type:x.order_type==='敏感單'?'敏感':'一般', time:x.insp_time||'', wo:x.work_order||'', st:x.station||'（未填）',
-  ball:x.balloon||'', self:x.self_check||'', qc:x.qc_check||'', res:x.quality_result||'', beh:x.behavior_result||'',
-  desc:x.defect_desc||'', act:x.action||'', ntf:x.notify_status||'', cls:x.close_status||'', resp:x.responsible||'', loss:x.loss_amount, raw:x });
-
-/* 異常分兩類：
-   品質異常＝「品質判定」X（產品本身有問題），計入品質合格率
-   作業異常＝「行為判定」X（巡檢員作業疏失，例如未寫上檢表），不計入品質合格率 */
-const isClosed  = r => /已結|結案|完成/.test(r.cls) && !/未/.test(r.cls);
-const isDoc     = r => r.beh==='X';
-const tracked   = r => r.res==='X' || isDoc(r);
-const ntfPending= r => r.res==='X' && !/已通知|無需|不需/.test(r.ntf);
-
-/* ===== 資料存取（正式：Supabase；?demo：只存在記憶體的假資料） ===== */
+/* ============================================================
+   資料存取（正式：Supabase；?demo：只存在記憶體的假資料）
+   ============================================================ */
 function liveStore(){
   const chk = ({data,error}) => { if(error) throw error; return data; };
   return {
     async all(){ let out=[], from=0;
       for(;;){ const d=chk(await sb.from(TABLE).select('*').order('insp_date').order('id').range(from,from+999)); out=out.concat(d); if(d.length<1000) break; from+=1000; }
       return out; },
+    /* 報工 APP 的工單：交期（行事曆可改）、出貨日（後台出貨登記）、負責組別（排程從 ERP／主管手改同步） */
+    async workOrders(fromIso, toIso){ const nx=addDays(toIso,1);
+      const get = async cols => { let out=[], i=0;
+        for(;;){ const d=chk(await sb.from('work_orders').select(cols)
+            .or(`and(due_date.gte.${fromIso},due_date.lt.${nx}),and(shipped_at.gte.${fromIso},shipped_at.lt.${nx})`).order('work_order_no').range(i,i+999));
+          out=out.concat(d); if(d.length<1000) break; i+=1000; }
+        return out; };
+      try { return await get('work_order_no,qty,due_date,shipped_at,team'); }
+      catch(e){ if(!/team/.test(errText(e))) throw e;           // 還沒跑 _live_v122_wo_team.sql：先不分隊
+        NOTICE.team='work_orders 還沒有組別欄（team），達交率暫時只算全廠'; return await get('work_order_no,qty,due_date,shipped_at'); } },
     async insert(o){ chk(await sb.from(TABLE).insert(o)); },
     async bulk(list){ for(let i=0;i<list.length;i+=200) chk(await sb.from(TABLE).insert(list.slice(i,i+200))); },
     async update(id,o){ chk(await sb.from(TABLE).update(o).eq('id',id)); },
@@ -327,26 +590,31 @@ function demoStore(){
   const pick=a=>a[Math.floor(rnd()*a.length)];
   const sts=['線割','CNC車床','CNC銑床','研磨','平面','拋光','車床'], insps=['巡檢員A','巡檢員B'];
   const descs=['外徑超出公差 +0.02','表面刮傷','孔位偏移 0.05','倒角未做','尺寸不足 -0.03','毛邊未清'];
-  const now=new Date(); let rows=[], seq=0;
-  for(let back=100; back>=0; back--){
-    const dt=new Date(now.getFullYear(),now.getMonth(),now.getDate()-back); if(!WORKDAYS.includes(dt.getDay())) continue;
+  const now=new Date(); let rows=[], wos=[], seq=0;
+  for(let back=40; back>=0; back--){
+    const dt=new Date(now.getFullYear(),now.getMonth(),now.getDate()-back), iso=isoOf(dt); if(dt.getDay()===0||dt.getDay()===6) continue;
     insps.forEach((insp,k)=>{
-      if(back===0&&k===1) return;                       // 示範「未交表」
-      const n=6+Math.floor(rnd()*10);
+      if((back===0&&k===1)||(back===9&&k===0)) return;          // 示範「未交表」
+      const n=4+Math.floor(rnd()*10);
       for(let i=1;i<=n;i++){
-        const st=pick(sts), ng=rnd()<(st==='研磨'?0.16:0.05), old=back>4, doc=!ng&&rnd()<0.03;
-        rows.push({id:++seq,insp_date:isoOf(dt),inspector:insp,item_no:i,order_type:rnd()<0.3?'敏感單':'一般單',
+        const st=pick(sts), ng=rnd()<(st==='研磨'?0.16:0.04), doc=!ng&&rnd()<0.03;
+        rows.push({id:++seq,insp_date:iso,inspector:insp,item_no:i,order_type:rnd()<0.3?'敏感單':'一般單',
           insp_time:`${String(8+Math.floor(i*8/n)).padStart(2,'0')}:${String(Math.floor(rnd()*60)).padStart(2,'0')}`,
-          work_order:String(38000+Math.floor(rnd()*900)),station:st,balloon:rnd()<0.4?String(1+Math.floor(rnd()*4)):'',
-          self_check:(100+rnd()*5).toFixed(3),qc_check:(100+rnd()*5).toFixed(3),quality_result:ng?'X':'O',behavior_result:doc?'X':'O',
-          defect_desc:ng?pick(descs):(doc?'未寫上檢表':'無'),action:ng?pick(['執行返工','執行返工','轉用','報廢']):'無異常',
-          notify_status:ng?(old||rnd()<0.5?'已通知':'待通知'):'無需通知',close_status:ng?(old?'已結案':'處理中'):(doc?'處理中':'無異常'),
+          work_order:String(38000+Math.floor(rnd()*900)),station:st,balloon:'',self_check:(100+rnd()*5).toFixed(3),qc_check:(100+rnd()*5).toFixed(3),
+          quality_result:ng?'X':'O',behavior_result:doc?'X':'O',defect_desc:ng?pick(descs):(doc?'未寫上檢表':'無'),
+          action:ng?pick(['執行返工','轉用','報廢']):'無異常',notify_status:ng?'待通知':'無需通知',close_status:ng?(back>4?'已結案':'處理中'):(doc?'處理中':'無異常'),
           responsible:ng?pick(['作業員甲','作業員乙']):null,loss_amount:ng?Math.round(rnd()*20)*100:null});
       }
     });
+    for(let j=0,m=1+Math.floor(rnd()*4); j<m; j++){
+      const late=rnd()<0.25, ship=late?(back>2?addDays(iso,1+Math.floor(rnd()*3)):null):(rnd()<0.2?addDays(iso,-1):iso);
+      const tr=rnd();
+      wos.push({work_order_no:String(39000+wos.length),qty:5+Math.floor(rnd()*40),due_date:iso,shipped_at:ship&&ship<=isoOf(now)?ship:null,team:tr<0.45?'A組':tr<0.9?'B組':null});
+    }
   }
   return {
     async all(){ return rows.map(r=>({...r})); },
+    async workOrders(){ return wos.map(w=>({...w})); },
     async insert(o){ rows.push({...o,id:++seq}); },
     async bulk(list){ list.forEach(o=>rows.push({...o,id:++seq})); },
     async update(id,o){ Object.assign(rows.find(r=>r.id===id),o); },
@@ -358,33 +626,101 @@ function demoStore(){
 }
 const Store = DEMO ? demoStore() : liveStore();
 
-/* ===== 狀態 ===== */
+/* ============================================================
+   把資料庫的列算成看板要的格式（對應原 Apps Script 的 getDashboardPayload）
+     ① qc_inspections        → 每日 × 隊別的巡檢站數、合格、敏感單，以及異常清單
+     ② 報工 APP work_orders  → 應出＝交期在那天的工單；實出＝出貨日在那天的工單
+        隊別看 work_orders.team（A組→A隊、B組→B隊）；沒有組別的工單只算進全廠合計
+   ============================================================ */
+const woTeam = t => { const m = String(t || '').trim().toUpperCase().match(/^([AB])/); return m ? m[1] + '隊' : '全廠'; };
+function buildPayload(insRows, wos){
+  const weekdays = ['週日','週一','週二','週三','週四','週五','週六'];
+  const dailyMap = {}, anomalies = [], anomDedupSet = {}, activeDatesSet = {};
+  const bucket = (dateStr, team) => {
+    const key = dateStr + '|' + team;
+    if (!dailyMap[key]) dailyMap[key] = { date: dateStr, weekday: weekdays[dObj(dateStr).getDay()], week: weekOf(dateStr), team, inspectorSet: {},
+      expOrders: 0, expPcs: 0, expSensOrders: 0, actOrders: 0, actPcs: 0, actSensOrders: 0,
+      totalStations: 0, sensStations: 0, genStations: 0, passStations: 0, failStations: 0, anomalyCount: 0, reportDays: 0 };
+    return dailyMap[key];
+  };
+
+  insRows.forEach(x => {
+    const dateStr = x.insp_date; if (!dateStr) return;
+    activeDatesSet[dateStr] = true;
+    const orderType = String(x.order_type || '').trim(), workOrder = String(x.work_order || '').trim(), station = String(x.station || '').trim();
+    const anomDesc = String(x.defect_desc || '').trim(), closeStatus = String(x.close_status || '').trim();
+    const inspector = normalizePerson(x.inspector), respPerson = normalizePerson(x.responsible);
+    const lossAmount = Number(x.loss_amount) || 0;
+    const team = PERSON_TEAM[inspector] || PERSON_TEAM[respPerson] || 'B隊';
+    const b = bucket(dateStr, team);
+    if (inspector) b.inspectorSet[inspector] = true;
+
+    const qualAbn = x.quality_result === 'X', actAbn = x.behavior_result === 'X', descAbn = isRealAnomalyDesc(anomDesc);
+    const isNoReportRow = !station && anomDesc.indexOf('未交') !== -1;
+    if (!isNoReportRow) {
+      b.totalStations += 1; b.reportDays = 1;
+      if (orderType.indexOf('敏感') !== -1) b.sensStations += 1; else b.genStations += 1;
+      if (qualAbn) b.failStations += 1; else b.passStations += 1;
+    }
+    if (qualAbn || actAbn || descAbn) {
+      const category = qualAbn ? '品質異常' : '作業異常';
+      const subType = descAbn ? anomDesc : (qualAbn ? '品質判定 X' : '行為判定 X');
+      const pName = respPerson || (category === '作業異常' ? (inspector || '（待補）') : '（待補）');
+      const pTeam = PERSON_TEAM[pName] || team;
+      bucket(dateStr, pTeam).anomalyCount += 1;
+      const dedupKey = [dateStr, pName, workOrder, station, subType].join('|');
+      if (!anomDedupSet[dedupKey]) {
+        anomDedupSet[dedupKey] = true;
+        anomalies.push({ date: dateStr, week: weekOf(dateStr), team: pTeam, person: pName, workOrder: workOrder || '無', station: station || '未標註',
+          category, subType, desc: descAbn ? anomDesc : '', lossAmount, status: (!closeStatus || closeStatus === '無異常') ? '處理中' : closeStatus, insId: x.id });
+      }
+    }
+  });
+
+  const first = Object.keys(activeDatesSet).sort()[0], today = isoOf(new Date());
+  (wos || []).forEach(w => {
+    const due = w.due_date ? String(w.due_date).slice(0,10) : '', ship = w.shipped_at ? String(w.shipped_at).slice(0,10) : '';
+    const qty = Number(w.qty) || 0, team = woTeam(w.team);   // 沒有組別的工單只算進全廠合計
+    if (due && first && due >= first && due <= today) { const b = bucket(due, team); b.expOrders += 1; b.expPcs += qty; }
+    if (ship && first && ship >= first && ship <= today) { const b = bucket(ship, team); b.actOrders += 1; b.actPcs += qty; }
+  });
+
+  Object.keys(activeDatesSet).forEach(d => { bucket(d, 'A隊'); bucket(d, 'B隊'); });
+  const dailyRows = Object.keys(dailyMap).sort().map(k => { const b = dailyMap[k]; b.inspector = Object.keys(b.inspectorSet).join('、'); delete b.inspectorSet; return b; });
+  anomalies.sort((a, b) => b.date.localeCompare(a.date));
+  return { updatedAt: new Date().toLocaleString('sv-SE').slice(0,19), holidays: [], dailyRows, anomalies };
+}
+
+/* ============================================================
+   狀態、登入
+   ============================================================ */
 let ME=null, CAN={read:false,write:false,mgr:false,admin:false};
-let ALL=[], EMPS=[], MEMBERS=[], state={month:'',insp:'all',view:'day'}, lastErr='';
+let ALL=[], EMPS=[], MEMBERS=[], NOTICE={err:'',deliv:'',team:''};
+let RAW = { updatedAt:'', holidays:[], dailyRows:[], anomalies:[] };
 let E={date:isoOf(new Date()), insp:'', editId:null}, page='board';
 
-/* ===== 啟動／登入 ===== */
 function show(id){ ['vLogin','vMsg','vBoard','vNew'].forEach(v=>$(v).classList.toggle('hide',v!==id)); }
-function showMsg(html){ $('msgBox').innerHTML=html; show('vMsg'); $('stamp').textContent=''; }
+function showMsg(html){ $('msgBox').innerHTML=html; show('vMsg'); }
 async function boot(){
+  $('segPage').classList.add('hide');
   if(DEMO){ ME={id:'demo',name:'示範主管',role:'主管'}; CAN={read:true,write:true,mgr:true,admin:true}; return start(); }
   const { data:{ session } } = await sb.auth.getSession();
-  if(!session){ $('topNav').classList.add('hide'); $('stamp').textContent='請先登入'; return show('vLogin'); }
+  if(!session){ $('btnLogout').classList.add('hide'); $('who').textContent=''; return show('vLogin'); }
+  $('btnLogout').classList.remove('hide');
   try{
     const { data:me, error } = await sb.from('employees').select('id,account,name,role,active').eq('id',session.user.id).single();
     if(error||!me) throw error||new Error('找不到員工資料');
-    ME=me;
+    ME=me; $('who').textContent=me.name;
     const { data:mem, error:e2 } = await sb.from('qc_members').select('employee_id,is_inspector').eq('employee_id',me.id).maybeSingle();
     if(e2) throw e2;
     const mgr = me.active && ['主管','組長'].includes(me.role);
     CAN={ mgr, admin: me.active && me.role==='主管', write: mgr || !!(me.active&&mem&&mem.is_inspector), read: mgr || !!(me.active&&mem) };
-  }catch(e){ $('topNav').classList.remove('hide'); $('segPage').classList.add('hide'); $('who').textContent=ME?ME.name:''; return showMsg('✕ '+esc(errText(e))); }
-  $('who').textContent=ME.name;
-  if(!CAN.read){ $('topNav').classList.remove('hide'); $('segPage').classList.add('hide'); return showMsg(`✕ 「${esc(ME.name)}」沒有品檢看板的權限，請主管把您加進巡檢員名單。`); }
+  }catch(e){ return showMsg('✕ '+esc(errText(e))); }
+  if(!CAN.read) return showMsg(`✕ 「${esc(ME.name)}」沒有品檢看板的權限，請主管把您加進巡檢員名單。`);
   start();
 }
 async function start(){
-  $('topNav').classList.remove('hide'); $('segPage').classList.remove('hide');
+  $('segPage').classList.remove('hide');
   $('who').textContent=ME.name+(DEMO?'（示範）':'');
   $('btnLogout').classList.toggle('hide',DEMO);
   $('navNew').classList.toggle('hide',!CAN.write);
@@ -404,300 +740,546 @@ $('btnLogout').onclick = async () => { await sb.auth.signOut(); ME=null; ALL=[];
 
 /* ===== 讀資料 ===== */
 async function load(){
-  lastErr='';
+  NOTICE={err:'',deliv:'',team:''}; let ins=[], wos=[];
   try{
-    ALL=(await Store.all()).map(fromDb);
+    ins=await Store.all(); ALL=ins.map(fromDb);
     if(CAN.mgr){ [EMPS,MEMBERS]=await Promise.all([Store.employees(),Store.members()]); }
-  }catch(e){ lastErr=errText(e); }
-  const months=[...new Set(ALL.map(r=>r.date.slice(0,7)))].sort().reverse();
-  const cur=isoOf(new Date()).slice(0,7); if(!months.includes(cur)) months.unshift(cur);
-  if(!months.includes(state.month)) state.month = ALL.length ? [...new Set(ALL.map(r=>r.date.slice(0,7)))].sort().pop() : cur;
-  $('selMonth').innerHTML=months.map(m=>`<option value="${m}"${m===state.month?' selected':''}>${m.replace('-',' 年 ')} 月</option>`).join('');
-  const insps=[...new Set(ALL.map(r=>r.insp))].sort();
-  if(state.insp!=='all'&&!insps.includes(state.insp)) state.insp='all';
-  $('selInsp').innerHTML=`<option value="all">全部</option>`+insps.map(i=>`<option${i===state.insp?' selected':''}>${esc(i)}</option>`).join('');
-  $('stamp').textContent=`資料更新：${new Date().toLocaleString('zh-TW',{hour12:false})}　｜　合格率目標 ≥ ${(TARGET*100).toFixed(0)}%　｜　每 ${REFRESH_MIN} 分鐘自動更新`;
-  syncSeg(); showPage();
+  }catch(e){ NOTICE.err=errText(e); }
+  const first=ins.reduce((m,x)=>x.insp_date<m?x.insp_date:m,'9999-12-31');
+  if(ins.length){ try{ wos=await Store.workOrders(first, isoOf(new Date())); }catch(e){ NOTICE.deliv='讀不到報工 APP 的工單交期／出貨資料（'+errText(e)+'），達交率暫時無法計算'; } }
+  RAW=buildPayload(ins, wos);
+  showPage();
 }
+function loadData(){ closeDetail(); load(); }
 function showPage(){
-  document.querySelectorAll('#segPage [data-p]').forEach(b=>b.classList.toggle('on',b.dataset.p===page));
-  const bn=(DEMO?`<div class="banner demo">⚠ 目前顯示的是<b>示範資料</b>（隨機產生，非實際數據，填的內容不會儲存）。<a href="/QC">回到實際資料</a></div>`:'')+
-           (lastErr?`<div class="banner err">✕ 無法讀取資料：${esc(lastErr)}</div>`:'');
-  $('banner').innerHTML=bn; $('bannerNew').innerHTML=bn;
-  if(page==='new'){ show('vNew'); renderEntry(); } else { show('vBoard'); render(); }
+  document.querySelectorAll('#segPage [data-p]').forEach(b=>b.classList.toggle('active',b.dataset.p===page));
+  $('notices').innerHTML=
+    (DEMO?`<div class="notice warn">⚠ 目前顯示的是示範資料（隨機產生，非實際數據，填的內容不會儲存）。<a href="/QC">回到實際資料</a></div>`:'')+
+    (NOTICE.err?`<div class="notice err">✕ 無法讀取巡檢資料：${esc(NOTICE.err)}</div>`:'')+
+    (NOTICE.deliv&&page==='board'?`<div class="notice warn">⚠ ${esc(NOTICE.deliv)}</div>`:'')+
+    (NOTICE.team&&page==='board'&&CAN.mgr?`<div class="notice warn">⚠ ${esc(NOTICE.team)}</div>`:'');
+  if(page==='new'){ show('vNew'); renderEntry(); return; }
+  show('vBoard');
+  $('syncTime').textContent=RAW.updatedAt;
+  const prev=$('periodSelect').value;
+  populatePeriods();
+  if(prev && [...$('periodSelect').options].some(o=>o.value===prev)) $('periodSelect').value=prev;
+  render();
 }
-function go(p){ page=p; history.replaceState(null,'',p==='new'?'#new':location.pathname+location.search); showPage(); scrollTo(0,0); }
+function go(p){ page=p; history.replaceState(null,'',p==='new'?'#new':location.pathname+location.search); closeDetail(); showPage(); scrollTo(0,0); }
 
-function scope(){ return ALL.filter(r=>r.date.startsWith(state.month)&&(state.insp==='all'||r.insp===state.insp)); }
+/* ============================================================
+   看板（以下沿用原 Apps Script 看板的程式與算法）
+   ============================================================ */
+let MODE = 'day';
+let TEAM = 'ALL';
+let CHART_MODE = 'daily';
+let ANOM_FILTER = 'ALL';
+let PERSON_FILTER = 'ALL';
+let CURRENT_PERIOD_ANOMS = [];
+let CURRENT_ANOM_LIST = [];
+let CURRENT_GAP_HTML = '';
 
-/* 數字卡／站別／追蹤清單跟著「日／週／月」切換：日＝所選月份最後一個有資料的日子，週＝該日所在的週（週一～週日），月＝所選月份 */
-function viewScope(){
-  const mrows=scope(), v=state.view;
-  const anchor = mrows.length ? mrows.reduce((m,r)=>r.date>m?r.date:m,'') : '';
-  if(v==='month'||!anchor) return {rows:mrows, name:'本月', cap:`${state.month.replace('-',' 年 ')} 月（整月）`};
-  if(v==='day') return {rows:mrows.filter(r=>r.date===anchor), name:dLabel(anchor), cap:`${dLabel(anchor)}（所選月份最後一個巡檢日）`};
-  const mon=monday(anchor), sun=addDays(mon,6);
-  return {rows:ALL.filter(r=>(state.insp==='all'||r.insp===state.insp)&&r.date>=mon&&r.date<=sun), name:'該週', cap:`${pLabel(mon,'week')}（週一～週日，含 ${dLabel(anchor)}）`};
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDetail(); });
+
+function getTodayStr() { return isoOf(new Date()); }
+
+function resolveAnomalyTeam(a) {
+  const p = normalizePerson(a.person) || '（待補）';
+  return PERSON_TEAM[p] || String(a.team || 'B隊').trim();
 }
 
-/* 未交表提醒：所選月份中，週一～週五（到今天為止）某位巡檢員沒有任何資料的日子；放在最上面 */
-function drawMiss(){
-  const insps=[...new Set(ALL.map(r=>r.insp))].filter(i=>i!=='未標示'&&(state.insp==='all'||i===state.insp)).sort();
-  const [y,m]=state.month.split('-').map(Number), today=isoOf(new Date()), have=new Set(ALL.map(r=>r.date+'|'+r.insp)), miss=[], first=ALL.reduce((a,r)=>r.date<a?r.date:a,'9999');   // 第一筆資料之前不算未交
-  for(let d=new Date(y,m,0).getDate(); d>=1; d--){
-    const dt=new Date(y,m-1,d), iso=isoOf(dt); if(iso>today||iso<first||!WORKDAYS.includes(dt.getDay())) continue;
-    insps.forEach(i=>{ if(!have.has(iso+'|'+i)) miss.push({iso,insp:i}); });
+function isWorkingDay(dateStr) {
+  const cutoff = getTodayStr();
+  if (!dateStr || dateStr > cutoff) return false;
+  const d = dObj(dateStr);
+  if (d.getDay() === 0 || d.getDay() === 6) return false;
+  return (RAW.holidays || []).indexOf(dateStr) === -1;
+}
+
+// 把「未交表」也納入異常清單（分類為「作業異常」）
+function getCombinedAnomalies(allRows) {
+  const base = (RAW.anomalies || []).map(a => ({ ...a }));
+  const reportedKeys = new Set((allRows || []).filter(r => r.totalStations > 0).map(r => `${r.date}__${r.team}`));
+  const existingUnsubKeys = new Set(base.filter(a => String(a.subType || a.desc || '').indexOf('未交表') !== -1).map(a => `${a.date}__${resolveAnomalyTeam(a)}`));
+  const todayStr = getTodayStr();
+  const seenDates = [...new Set((allRows || []).map(r => r.date).filter(d => d && d <= todayStr && isWorkingDay(d)))];
+  seenDates.forEach(d => {
+    ['A隊', 'B隊'].forEach(t => {
+      const k = `${d}__${t}`;
+      if (!reportedKeys.has(k) && !existingUnsubKeys.has(k)) {
+        base.push({ date: d, week: weekOf(d), team: t, person: TEAM_HEAD[t], workOrder: '未交表', station: t + '巡檢',
+          category: '作業異常', subType: '未交表', desc: `${d} ${t} 未繳交巡檢日結表（已自動列入作業異常）`, lossAmount: 0, status: '處理中' });
+      }
+    });
+  });
+  return base;
+}
+
+// 計算各隊／各站別執行落差與覆蓋提醒
+function buildExecutionGapSummary(rowsSubset, anomsSubset) {
+  const teamA = sumRows(rowsSubset.filter(r => r.team === 'A隊'));
+  const teamB = sumRows(rowsSubset.filter(r => r.team === 'B隊'));
+  const plant = sumRows(rowsSubset);
+  const stationCounts = {};
+  anomsSubset.forEach(a => { const st = String(a.station || '未標註').trim(); stationCounts[st] = (stationCounts[st] || 0) + 1; });
+  const hotStations = Object.entries(stationCounts).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([st, cnt]) => `${esc(st)}(${cnt}件)`).join('、');
+  const unsubCount = anomsSubset.filter(a => String(a.subType || '').indexOf('未交表') !== -1).length;
+  const openCount = anomsSubset.filter(a => String(a.status || '').trim() !== '已結案').length;
+  return `<div class="drawer-gap-box">
+    <div style="font-weight:800;color:#93c5fd;margin-bottom:4px;">執行覆蓋與落差提醒</div>
+    <div>• <strong>A隊：</strong>巡檢 <strong>${teamA.stations}</strong> 站</div>
+    <div>• <strong>B隊：</strong>巡檢 <strong>${teamB.stations}</strong> 站</div>
+    <div>• <strong>達交（應出／實出）：</strong>A隊 ${teamA.expOrd}/${teamA.actOrd} 張、B隊 ${teamB.expOrd}/${teamB.actOrd} 張${plant.expOrd - teamA.expOrd - teamB.expOrd > 0 || plant.actOrd - teamA.actOrd - teamB.actOrd > 0 ? `、未分組 ${plant.expOrd - teamA.expOrd - teamB.expOrd}/${plant.actOrd - teamA.actOrd - teamB.actOrd} 張` : ''}，全廠 ${plant.expOrd}/${plant.actOrd} 張</div>
+    <div>• <strong>未交表／待結案：</strong>未交表 <strong>${unsubCount}</strong> 件、待結案 <strong>${openCount}</strong> 件</div>
+    ${hotStations ? `<div>• <strong>異常集中站別：</strong><strong>${hotStations}</strong></div>` : ''}
+  </div>`;
+}
+
+function showDetail(title, htmlText) {
+  $('detailTitle').textContent = title;
+  $('detailBody').innerHTML = htmlText;
+  $('drawerBackdrop').classList.add('open');
+  $('detailDrawer').classList.add('open');
+}
+function closeDetail() {
+  $('drawerBackdrop').classList.remove('open');
+  $('detailDrawer').classList.remove('open');
+}
+
+function inspectAnomalyByIndex(idx) {
+  const a = CURRENT_ANOM_LIST[idx];
+  if (!a) return;
+  const target = $('periodSelect').value;
+  const rowsInPeriod = getActiveRows().filter(r => matchPeriodByMode(MODE, r.date, r.week, target));
+  const gapHtml = buildExecutionGapSummary(rowsInPeriod, CURRENT_PERIOD_ANOMS);
+  const editBtn = CAN.write && a.insId ? `<div class="drawer-actions"><button class="action-btn primary" onclick="editRow(${a.insId})">修改這一筆（例如改成已結案）</button></div>` : '';
+  showDetail(
+    `異常詳情｜${a.date}`,
+    `<div><strong>人員／隊別：</strong>${esc(normalizePerson(a.person))}（${resolveAnomalyTeam(a)}）</div>
+     <div><strong>分類／項目：</strong>${a.category} ／ ${esc(a.subType || '—')}</div>
+     <div><strong>工單／站別：</strong>${esc(a.workOrder || '無')} ／ ${esc(a.station || '未標註')}</div>
+     <div><strong>狀態／損失：</strong>${esc(a.status || '處理中')} ／ $${(Number(a.lossAmount)||0).toLocaleString()}</div>
+     <div style="margin-top:6px;"><strong>詳細說明：</strong><br>${esc(a.desc || a.subType || '無文字描述')}</div>
+     ${editBtn}${gapHtml}`
+  );
+}
+
+function inspectDatePoint(dateStr) {
+  if (!dateStr) return;
+  if (MODE === 'day') {
+    const sel = $('periodSelect');
+    if ([...sel.options].some(o => o.value === dateStr)) { sel.value = dateStr; render(); }
   }
-  if(!ALL.length||!insps.length){ $('missAlert').innerHTML=''; return; }
-  $('missAlert').innerHTML = miss.length
-    ? `<div class="banner err" style="display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center"><b>⚠ 未交表 ${miss.length} 筆</b><span class="sub">（週一～週五，尚無該巡檢員當天資料；補交後自動消失）</span>`+
-      miss.map(x=>`<span class="chip bad">${dLabel(x.iso)}　${esc(x.insp)}${x.iso===today?'（今天，尚未收到）':''}</span>`).join('')+`</div>`
-    : `<div class="banner" style="background:var(--goodbg);color:var(--goodtext)">✓ ${state.month.replace('-',' 年 ')} 月沒有未交表</div>`;
+  const allRows = RAW.dailyRows || [];
+  const dayAllTeamRows = allRows.filter(r => r.date === dateStr);
+  const dayRows = dayAllTeamRows.filter(r => TEAM === 'ALL' || r.team === TEAM);
+  const dayAllTeamAnoms = getCombinedAnomalies(allRows).filter(a => a.date === dateStr);
+  const dayAnoms = dayAllTeamAnoms.filter(a => TEAM === 'ALL' || resolveAnomalyTeam(a) === TEAM);
+  const stSum = dayRows.reduce((acc, r) => acc + r.totalStations, 0);
+  const passSum = dayRows.reduce((acc, r) => acc + r.passStations, 0);
+  const expSum = dayRows.reduce((acc, r) => acc + r.expOrders, 0);
+  const actSum = dayRows.reduce((acc, r) => acc + r.actOrders, 0);
+  const rateTxt = stSum > 0 ? (passSum / stSum * 100).toFixed(1) + '%' : '未交表/無站數';
+  const delivTxt = expSum > 0 ? `${Math.min(100, (actSum / expSum * 100)).toFixed(1)}%（${actSum}/${expSum}張）` : '無應出工單';
+  const anomDesc = dayAnoms.length
+    ? dayAnoms.map(x => `<div style="margin-bottom:6px;">• <strong>[${x.category}]</strong> ${esc(normalizePerson(x.person))}（${resolveAnomalyTeam(x)}）：${esc(x.subType)}（工單：${esc(x.workOrder)}／站別：${esc(x.station)}）${x.desc ? '<br><span style="color:#cbd5e1;">說明：' + esc(x.desc) + '</span>' : ''}</div>`).join('')
+    : '<div>• 當日無品質、作業異常或未交表紀錄</div>';
+  const gapHtml = buildExecutionGapSummary(dayAllTeamRows, dayAllTeamAnoms);
+  const sheetBtn = CAN.write ? `<div class="drawer-actions"><button class="action-btn" onclick="openDay('${dateStr}')">看當天巡檢表／修改</button></div>` : '';
+  showDetail(
+    `日期明細｜${dateStr}（${TEAM === 'ALL' ? '全廠' : TEAM}）`,
+    `<div><strong>抽檢站數：</strong>${stSum} 站（合格 ${passSum} 站）</div>
+     <div><strong>品質良率：</strong>${rateTxt}</div>
+     <div><strong>工單達交：</strong>${delivTxt}</div>
+     <div><strong>異常／未交表：</strong>${dayAnoms.length} 件</div>
+     <div style="margin-top:10px;padding-top:8px;border-top:1px solid rgba(148,163,184,0.2);">${anomDesc}</div>
+     ${sheetBtn}${gapHtml}`
+  );
 }
 
-function render(){
-  drawMiss();
-  const mrows=scope(), vs=viewScope(), rows=vs.rows, ok=rows.filter(r=>r.res==='O').length, ng=rows.filter(r=>r.res==='X'), judged=ok+ng.length;
-  $('kpiCap').innerHTML=`統計範圍：<b>${state.view==='day'?'日':state.view==='week'?'週':'月'}</b>　${vs.cap}`;
-  const trk=rows.filter(tracked), docs=rows.filter(isDoc), docOpen=docs.filter(r=>!isClosed(r));
-  const open=trk.filter(r=>!isClosed(r)), pend=ng.filter(ntfPending), sens=rows.filter(r=>r.type==='敏感'), sensNg=sens.filter(r=>r.res==='X');
-  const rate=judged?ok/judged:null;
-  const tile=(lab,val,unit,note,key)=> key
-    ? `<button class="card kpi" data-open="${key}"><div class="lab">${lab} <span class="go">›</span></div><div class="val">${val}<small>${unit}</small></div><div class="note">${note}</div></button>`
-    : `<div class="card kpi"><div class="lab">${lab}</div><div class="val">${val}<small>${unit}</small></div><div class="note">${note}</div></div>`;
-  $('kpis').innerHTML=[
-    tile('總巡檢站數',rows.length,'站',`${new Set(rows.map(r=>r.date)).size} 個巡檢日`,'all'),
-    tile('品質合格率',rate==null?'–':(rate*100).toFixed(1),rate==null?'':'%',rate==null?'尚無資料':(rate>=TARGET?`<span class="chip good">✓ 達標</span>`:`<span class="chip bad">▲ 未達 ${(TARGET*100).toFixed(0)}%</span>`)),
-    tile('品質異常',ng.length,'站',ng.length?`<span class="chip bad">✕ 需追蹤</span>`:`<span class="chip good">✓ 無品質異常</span>`,'ng'),
-    tile('敏感單站數',sens.length,'站',sensNg.length?`<span class="chip bad">✕ 異常 ${sensNg.length} 站</span>`:'敏感單無異常','sens'),
-    tile('作業異常',docs.length,'件',docOpen.length?`<span class="chip warn">! ${docOpen.length} 件處理中</span>`:(docs.length?`<span class="chip good">✓ 已結案</span>`:`<span class="chip good">✓ 無作業異常</span>`),'doc'),
-    tile('未結案追蹤',open.length,'件',open.length?`<span class="chip warn">! 待處理</span>`:`<span class="chip good">✓ 全數結案</span>`,'open'),
-    tile('待通知業務',pend.length,'件',pend.length?`<span class="chip warn">! 尚未通知</span>`:`<span class="chip good">✓ 無待通知</span>`,'pend'),
-  ].join('');
-  document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>{
-    const k=b.dataset.open, nm=vs.name, m={all:[nm+'全部巡檢項目',rows],ng:[nm+'品質異常項目',ng],sens:[nm+'敏感單項目',sens],doc:['作業異常（例如未寫上檢表，產品合格）',docs],open:['未結案追蹤（品質異常＋作業異常）',open],pend:['待通知業務的品質異常',pend]}[k];
-    openDrawer(m[0],m[1]);
-  });
-  drawCurrent(); drawTrend(mrows); drawStations(rows); drawNg(trk); drawSummary(mrows);
+function getActiveRows() { return JSON.parse(JSON.stringify(RAW.dailyRows || [])); }
+
+function setMode(m) {
+  MODE = m; PERSON_FILTER = 'ALL'; closeDetail();
+  ['Day','Week','Month'].forEach(k => $('mode' + k).classList.remove('active'));
+  $('mode' + m.charAt(0).toUpperCase() + m.slice(1)).classList.add('active');
+  populatePeriods(); render();
 }
 
-/* ===== 每日柱狀圖 ===== */
-function drawDaily(rows){
-  const box=$('chartDaily'), [y,m]=state.month.split('-').map(Number), days=new Date(y,m,0).getDate();
-  const W=Math.max(box.clientWidth,320), H=230, L=30, R=6, T=10, B=24, pw=W-L-R, ph=H-T-B, band=pw/days;
-  const agg=Array.from({length:days},()=>({ok:0,ng:0,n:0}));
-  rows.forEach(r=>{ const a=agg[+r.date.slice(8)-1]; a.n++; if(r.res==='X') a.ng++; else a.ok++; });
-  const mx=Math.max(4,...agg.map(a=>a.n)), step=Math.ceil(mx/4/5)*5||1, top=Math.ceil(mx/step)*step;
-  const Y=v=>T+ph-v/top*ph, bw=Math.max(4,Math.min(band-4,26));
-  let s=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="每日巡檢站數">`;
-  for(let v=0;v<=top;v+=step) s+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="${v?'var(--grid)':'var(--axis)'}"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end">${v}</text>`;
-  const topR=(x,yy,w,h)=>{ const r=Math.min(4,w/2,h); return `M${x},${yy+h}V${yy+r}q0,${-r} ${r},${-r}h${w-2*r}q${r},0 ${r},${r}V${yy+h}z`; };
-  agg.forEach((a,i)=>{
-    const d=i+1, x=L+i*band, bx=x+(band-bw)/2, iso=`${state.month}-${String(d).padStart(2,'0')}`, wd=new Date(y,m-1,d).getDay();
-    s+=`<g class="col" data-day="${iso}" data-ok="${a.ok}" data-ng="${a.ng}"><rect class="hit" x="${x}" y="${T}" width="${band}" height="${ph+B}" fill="transparent"/>`;
-    if(a.n){
-      const yOk=Y(a.ok), hOk=T+ph-yOk, gap=a.ok&&a.ng?2:0, hNg=a.ng/top*ph;
-      if(a.ok) s+= a.ng ? `<rect x="${bx}" y="${yOk}" width="${bw}" height="${hOk}" fill="var(--ok)"/>` : `<path d="${topR(bx,yOk,bw,hOk)}" fill="var(--ok)"/>`;
-      if(a.ng) s+=`<path d="${topR(bx,yOk-gap-Math.max(hNg,3),bw,Math.max(hNg,3))}" fill="var(--ng)"/>`;
-    }
-    if(band>=17||d%2===1) s+=`<text x="${x+band/2}" y="${H-7}" text-anchor="middle" ${wd===0||wd===6?'opacity=".5"':''}>${d}</text>`;
-    s+=`</g>`;
-  });
-  box.innerHTML=s+`</svg>`;
-  box.querySelectorAll('.col').forEach(g=>{
-    const iso=g.dataset.day, ok=+g.dataset.ok, ng=+g.dataset.ng;
-    g.onmousemove=e=>tip(e,`<b>${dLabel(iso)}</b><br>`+(ok+ng?`巡檢 ${ok+ng} 站<br>合格 ${ok}　異常 ${ng}<br>合格率 ${pct(ok,ok+ng)}`:'無巡檢資料'));
-    g.onmouseleave=()=>tip();
-    g.onclick=()=>{ if(ok+ng) openDrawer(`${dLabel(iso)} 巡檢明細`, rows.filter(r=>r.date===iso)); };
-  });
+function setTeam(t) {
+  TEAM = t; PERSON_FILTER = 'ALL'; closeDetail();
+  $('teamAll').classList.toggle('active', t === 'ALL');
+  $('teamA').classList.toggle('active', t === 'A隊');
+  $('teamB').classList.toggle('active', t === 'B隊');
+  render();
 }
 
-/* ===== 日／週／月 檢視 ===== */
-const monday = iso => { const d=dObj(iso), wd=(d.getDay()+6)%7; d.setDate(d.getDate()-wd); return isoOf(d); };
-const addDays = (iso,n) => { const d=dObj(iso); d.setDate(d.getDate()+n); return isoOf(d); };
-const pKey = (iso,v) => v==='week' ? monday(iso) : iso.slice(0,7);
-const pLabel = (key,v) => { if(v==='month'){ const [y,m]=key.split('-'); return `${y} 年 ${+m} 月`; }
-  const a=dObj(key), b=dObj(addDays(key,6)); return `${a.getMonth()+1}/${a.getDate()}～${b.getMonth()+1}/${b.getDate()}`; };
-const pShort = (key,v) => v==='month' ? `${+key.split('-')[1]}月` : (d=>`${d.getMonth()+1}/${d.getDate()}`)(dObj(key));
-const viewTitle = {day:['每日巡檢站數','點任一天的柱子，可看當天逐項明細'], week:['每週巡檢站數（週一～週日，近 12 週）','點任一週的柱子，可看該週全部明細'], month:['每月巡檢站數（近 12 個月）','點任一個月的柱子，可看該月全部明細']};
-function syncSeg(){ document.querySelectorAll('#segView [data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===state.view)); }
-function inspRows(){ return ALL.filter(r=>state.insp==='all'||r.insp===state.insp); }
-function periods(v){   // 近 12 期（含目前這一期），由舊到新
-  const out=[];
-  if(v==='week'){ let k=monday(isoOf(new Date())); for(let i=0;i<12;i++){ out.unshift(k); k=addDays(k,-7); } }
-  else { let d=new Date(); d=new Date(d.getFullYear(),d.getMonth(),1); for(let i=0;i<12;i++){ out.unshift(isoOf(d).slice(0,7)); d=new Date(d.getFullYear(),d.getMonth()-1,1); } }
-  return out;
-}
-function drawTrend(rows){
-  const v=state.view;
-  $('ttlTrend').textContent=viewTitle[v][0]; $('hintTrend').textContent=viewTitle[v][1];
-  if(v==='day') return drawDaily(rows);
-  const keys=periods(v), m={};
-  keys.forEach(k=>m[k]={ok:0,ng:0,rows:[]});
-  inspRows().forEach(r=>{ const k=pKey(r.date,v); if(m[k]){ m[k].rows.push(r); if(r.res==='X') m[k].ng++; else m[k].ok++; } });
-  drawBars(keys.map(k=>({label:pShort(k,v),title:pLabel(k,v),ok:m[k].ok,ng:m[k].ng,rows:m[k].rows})));
-}
-function drawBars(items){
-  const box=$('chartDaily'), n=items.length;
-  const W=Math.max(box.clientWidth,320), H=230, L=30, R=6, T=10, B=24, pw=W-L-R, ph=H-T-B, band=pw/n;
-  const mx=Math.max(4,...items.map(a=>a.ok+a.ng)), step=Math.ceil(mx/4/5)*5||1, top=Math.ceil(mx/step)*step;
-  const Y=val=>T+ph-val/top*ph, bw=Math.max(4,Math.min(band-8,34));
-  let s=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="巡檢站數">`;
-  for(let val=0;val<=top;val+=step) s+=`<line x1="${L}" x2="${W-R}" y1="${Y(val)}" y2="${Y(val)}" stroke="${val?'var(--grid)':'var(--axis)'}"/><text x="${L-6}" y="${Y(val)+4}" text-anchor="end">${val}</text>`;
-  const topR=(x,yy,w,h)=>{ const r=Math.min(4,w/2,h); return `M${x},${yy+h}V${yy+r}q0,${-r} ${r},${-r}h${w-2*r}q${r},0 ${r},${r}V${yy+h}z`; };
-  items.forEach((a,i)=>{
-    const x=L+i*band, bx=x+(band-bw)/2;
-    s+=`<g class="col" data-i="${i}"><rect class="hit" x="${x}" y="${T}" width="${band}" height="${ph+B}" fill="transparent"/>`;
-    if(a.ok+a.ng){
-      const yOk=Y(a.ok), hOk=T+ph-yOk, gap=a.ok&&a.ng?2:0, hNg=a.ng/top*ph;
-      if(a.ok) s+= a.ng ? `<rect x="${bx}" y="${yOk}" width="${bw}" height="${hOk}" fill="var(--ok)"/>` : `<path d="${topR(bx,yOk,bw,hOk)}" fill="var(--ok)"/>`;
-      if(a.ng) s+=`<path d="${topR(bx,yOk-gap-Math.max(hNg,3),bw,Math.max(hNg,3))}" fill="var(--ng)"/>`;
-    }
-    s+=`<text x="${x+band/2}" y="${H-7}" text-anchor="middle">${a.label}</text></g>`;
-  });
-  box.innerHTML=s+`</svg>`;
-  box.querySelectorAll('.col').forEach(g=>{
-    const a=items[+g.dataset.i], t=a.ok+a.ng;
-    g.onmousemove=e=>tip(e,`<b>${a.title}</b><br>`+(t?`巡檢 ${t} 站<br>合格 ${a.ok}　異常 ${a.ng}<br>合格率 ${pct(a.ok,t)}`:'無巡檢資料'));
-    g.onmouseleave=()=>tip();
-    g.onclick=()=>{ if(t) openDrawer(`${a.title} 巡檢明細`, a.rows); };
-  });
-}
-function drawSummary(rows){
-  const v=state.view;
-  $('ttlSum').textContent= v==='day'?'每日彙總（日期 × 巡檢員）':v==='week'?'每週彙總（週 × 巡檢員，週一～週日）':'每月彙總（月份 × 巡檢員）';
-  $('hintSum').textContent= v==='day'?'由明細自動統計。點一列看當天該巡檢員的完整巡檢表':'由明細自動統計；每個期間第一列是「全部巡檢員」合計。點一列看該期間的完整巡檢明細';
-  if(v==='day') return drawDailyTable(rows);
-  drawPeriodTable(v);
-}
-function drawPeriodTable(v){
-  const g={};
-  const add=(k,insp,r)=>{ const a=g[k+'|'+insp]=g[k+'|'+insp]||{k,insp,n:0,sens:0,ok:0,ng:0,doc:0,days:new Set(),rows:[]}; a.n++; if(r.type==='敏感') a.sens++; if(r.res==='X') a.ng++; else if(r.res==='O') a.ok++; if(isDoc(r)) a.doc++; a.days.add(r.date); a.rows.push(r); };
-  inspRows().forEach(r=>{ const k=pKey(r.date,v); add(k,r.insp,r); add(k,'全部',r); });
-  const keys=[...new Set(Object.values(g).map(a=>a.k))].sort().reverse();
-  if(!keys.length){ $('tblDaily').innerHTML=`<div class="empty">尚無資料</div>`; return; }
-  const list=[]; keys.forEach(k=>{ list.push(g[k+'|全部']); Object.values(g).filter(a=>a.k===k&&a.insp!=='全部').sort((a,b)=>a.insp.localeCompare(b.insp)).forEach(a=>list.push(a)); });
-  $('tblDaily').innerHTML=`<table><thead><tr><th>${v==='week'?'週別':'月份'}</th><th>巡檢員</th><th class="n">巡檢日數</th><th class="n">總站數</th><th class="n">敏感單</th><th class="n">一般單</th><th class="n">合格</th><th class="n">品質異常</th><th class="n">品質合格率</th><th class="n">作業異常</th><th>狀態</th><th></th></tr></thead><tbody>`+
-    list.map((a,i)=>{ const tot=a.insp==='全部', rate=a.ok+a.ng?a.ok/(a.ok+a.ng):null;
-      const st = rate!=null&&rate<TARGET ? `<span class="chip bad">▲ 未達 ${(TARGET*100).toFixed(0)}%</span>` : (a.ng?`<span class="chip warn">! 有品質異常</span>`:`<span class="chip good">✓ 正常</span>`);
-      return `<tr class="click${tot?' tot':''}" data-i="${i}"><td>${tot?`<b>${pLabel(a.k,v)}</b>`:''}</td><td>${tot?'<b>全部</b>':esc(a.insp)}</td><td class="n">${a.days.size}</td><td class="n">${a.n}</td><td class="n">${a.sens}</td><td class="n">${a.n-a.sens}</td><td class="n">${a.ok}</td><td class="n">${a.ng}</td><td class="n">${pct(a.ok,a.ok+a.ng)}</td><td class="n">${a.doc}</td><td>${st}${a.doc?` <span class="chip warn">! 作業異常</span>`:''}</td><td class="go">›</td></tr>`; }).join('')+`</tbody></table>`;
-  $('tblDaily').querySelectorAll('tr.click').forEach(tr=>tr.onclick=()=>{ const a=list[+tr.dataset.i]; openDrawer(`${pLabel(a.k,v)}　${a.insp==='全部'?'全部巡檢員':a.insp}　巡檢明細`, a.rows); });
-}
-
-/* ===== 當期／對照期總結（每位巡檢員；不受「巡檢員」篩選影響） ===== */
-function drawCurrent(){
-  const v=state.view, mrows=ALL.filter(r=>r.date.startsWith(state.month));
-  const anchor = mrows.length ? mrows.reduce((m,r)=>r.date>m?r.date:m,'') : isoOf(new Date());
-  let P;   // 兩個比較的期間：[本期, 對照期]，依「日／週／月」切換
-  if(v==='day'){
-    const prev=[...new Set(ALL.map(r=>r.date))].filter(d=>d<anchor).sort().pop()||'';
-    P=[{h:'當日',l:dLabel(anchor),f:r=>r.date===anchor},{h:'前一巡檢日',l:prev?dLabel(prev):'無資料',f:r=>!!prev&&r.date===prev}];
-    P.title='當日／前一巡檢日總結'; P.hint=`當日＝所選月份最後一個巡檢日（${dLabel(anchor)}），對照前一個有資料的日子`;
-  } else if(v==='week'){
-    const w0=monday(anchor), w1=addDays(w0,-7);
-    P=[{h:'當週',l:pLabel(w0,'week'),f:r=>r.date>=w0&&r.date<=addDays(w0,6)},{h:'上週',l:pLabel(w1,'week'),f:r=>r.date>=w1&&r.date<=addDays(w1,6)}];
-    P.title='當週／上週總結'; P.hint='當週＝所選月份最後一個巡檢日所在的週（週一～週日），對照上一週';
+function togglePersonFilter(p) {
+  const targetPerson = normalizePerson(p).trim();
+  PERSON_FILTER = (PERSON_FILTER === targetPerson) ? 'ALL' : targetPerson;
+  render();
+  if (PERSON_FILTER !== 'ALL') {
+    const hit = CURRENT_PERIOD_ANOMS.filter(a => normalizePerson(a.person).trim() === PERSON_FILTER);
+    const target = $('periodSelect').value;
+    const rowsInPeriod = getActiveRows().filter(r => matchPeriodByMode(MODE, r.date, r.week, target));
+    const gapHtml = buildExecutionGapSummary(rowsInPeriod, CURRENT_PERIOD_ANOMS);
+    showDetail(
+      `人員歸戶明細｜${PERSON_FILTER}（共 ${hit.length} 件）`,
+      (hit.length
+        ? hit.map(x => `<div style="margin-bottom:6px;">• <strong>${x.date.slice(5)}</strong> [${x.category}] ${esc(x.subType)}（工單：${esc(x.workOrder)}／站別：${esc(x.station)}／狀態：${esc(x.status)}）${x.desc ? '<br><span style="color:#cbd5e1;">說明：' + esc(x.desc) + '</span>' : ''}</div>`).join('')
+        : `<div>${esc(PERSON_FILTER)} 在所選期間無品質、作業異常或未交表紀錄。</div>`) + gapHtml
+    );
   } else {
-    const m0=state.month, [yy,mm]=m0.split('-').map(Number), m1=isoOf(new Date(yy,mm-2,1)).slice(0,7);
-    P=[{h:'當月',l:pLabel(m0,'month'),f:r=>r.date.startsWith(m0)},{h:'上月',l:pLabel(m1,'month'),f:r=>r.date.startsWith(m1)}];
-    P.title='當月／上月總結'; P.hint='當月＝上方所選月份，對照上一個月';
+    closeDetail();
   }
-  const names=[...new Set(ALL.map(r=>r.insp))].sort();
-  const calc=rs=>{ const ok=rs.filter(r=>r.res==='O').length, ng=rs.filter(r=>r.res==='X').length; return {n:rs.length,ok,ng,doc:rs.filter(isDoc).length,rate:ok+ng?ok/(ok+ng):null,rows:rs}; };
-  const store=[];
-  const rateChip=c=>c.rate==null?'<span class="chip mute">–</span>':`<span class="chip ${c.rate>=TARGET?'good':'bad'}">${(c.rate*100).toFixed(1)}%</span>`;
-  const grp=(c,title,first,name)=>{ store.push({t:`${name==='全部'?'全部巡檢員':name}　${title}　巡檢明細`,rows:c.rows}); const s=store.length-1;
-    const td=(html,cls='')=>`<td class="n pc ${cls}" data-s="${s}">${html}</td>`;
-    return td(c.n,first?'gl':'')+td(rateChip(c))+td(c.ng?`<span class="mark x">${c.ng}</span>`:'0')+td(c.doc?`<span class="chip warn">${c.doc}</span>`:'0'); };
-  const body=['全部',...names].map(name=>{
-    const base=name==='全部'?ALL:ALL.filter(r=>r.insp===name);
-    const a=calc(base.filter(P[0].f)), b=calc(base.filter(P[1].f));
-    return `<tr class="cur${name==='全部'?' tot':''}"><td>${name==='全部'?'<b>全部巡檢員</b>':esc(name)}</td>${grp(a,P[0].h+' '+P[0].l,true,name)}${grp(b,P[1].h+' '+P[1].l,true,name)}</tr>`; }).join('');
-  $('curSum').innerHTML=`<h2>${P.title}（每位巡檢員）</h2><div class="hint">${P.hint}；不受「巡檢員」篩選影響。點任一格可看該期間的明細</div>`+
-    `<div class="tblwrap"><table><thead><tr><th rowspan="2">巡檢員</th><th class="grp" colspan="4">${P[0].h}（${P[0].l}）</th><th class="grp" colspan="4">${P[1].h}（${P[1].l}）</th></tr>`+
-    `<tr><th class="n gl">站數</th><th class="n">品質合格率</th><th class="n">品質異常</th><th class="n">作業異常</th><th class="n gl">站數</th><th class="n">品質合格率</th><th class="n">品質異常</th><th class="n">作業異常</th></tr></thead><tbody>${body}</tbody></table></div>`;
-  $('curSum').querySelectorAll('td[data-s]').forEach(td=>td.onclick=()=>{ const o=store[+td.dataset.s]; openDrawer(o.t,o.rows); });
 }
 
-/* ===== 站別 ===== */
-function drawStations(rows){
-  const m={}; rows.forEach(r=>{ const a=m[r.st]=m[r.st]||{n:0,ng:0}; a.n++; if(r.res==='X') a.ng++; });
-  const list=Object.entries(m).sort((a,b)=>b[1].ng-a[1].ng||b[1].n-a[1].n).slice(0,12), mx=Math.max(1,...list.map(x=>x[1].n));
-  if(!list.length){ $('chartStation').innerHTML=`<div class="empty">本月尚無資料</div>`; return; }
-  $('chartStation').innerHTML=`<div class="st">`+list.map(([st,a])=>
-    `<div class="row" data-st="${esc(st)}"><div class="nm">${esc(st)}</div>
-     <div class="bar">${a.n-a.ng?`<span style="width:${(a.n-a.ng)/mx*100}%;background:var(--ok)"></span>`:''}${a.ng?`<span style="width:${a.ng/mx*100}%;background:var(--ng)"></span>`:''}</div>
-     <div class="num">${a.n} 站${a.ng?`・<span class="mark x">✕${a.ng}</span>`:''}</div></div>`).join('')+`</div>`;
-  $('chartStation').querySelectorAll('.row').forEach(el=>{
-    const st=el.dataset.st, a=m[st];
-    el.onmousemove=e=>tip(e,`<b>${esc(st)}</b><br>巡檢 ${a.n} 站<br>合格 ${a.n-a.ng}　異常 ${a.ng}<br>合格率 ${pct(a.n-a.ng,a.n)}`);
-    el.onmouseleave=()=>tip();
-    el.onclick=()=>openDrawer(`站別「${st}」巡檢明細`, rows.filter(r=>r.st===st));
+function setChartMode(cm) {
+  CHART_MODE = cm;
+  $('chartDaily').classList.toggle('active', cm === 'daily');
+  $('chartWeekly').classList.toggle('active', cm === 'weekly');
+  renderSplitCharts(getActiveRows());
+}
+
+function setAnomFilter(af) {
+  ANOM_FILTER = af;
+  $('afAll').classList.toggle('active', af === 'ALL');
+  $('afQual').classList.toggle('active', af === '品質異常');
+  $('afWork').classList.toggle('active', af === '作業異常');
+  render();
+}
+
+function populatePeriods() {
+  const sel = $('periodSelect');
+  sel.innerHTML = '';
+  const valid = getActiveRows().filter(r => r.totalStations > 0 || r.anomalyCount > 0 || r.expOrders > 0);
+  let items = [];
+  if (MODE === 'day') items = [...new Set(valid.map(r => r.date))].sort().reverse();
+  else if (MODE === 'week') items = [...new Set(valid.map(r => r.date.slice(0,7) + ' ' + r.week))].sort().reverse();
+  else items = [...new Set(valid.map(r => r.date.slice(0,7)))].sort().reverse();
+  items.forEach(v => { const opt = document.createElement('option'); opt.value = v; opt.textContent = v; sel.appendChild(opt); });
+}
+
+function matchPeriodByMode(mode, dateStr, weekStr, target) {
+  if (!target) return true;
+  if (mode === 'day') return dateStr === target;
+  if (mode === 'week') return (dateStr.slice(0,7) + ' ' + weekStr) === target;
+  return dateStr.slice(0,7) === target;
+}
+
+function getPeriodKeyByMode(mode, dateStr, weekStr) {
+  if (mode === 'day') return dateStr;
+  if (mode === 'week') return dateStr.slice(0,7) + ' ' + weekStr;
+  return dateStr.slice(0,7);
+}
+
+function ringSvg(pct, color) {
+  const r = 27, c = 2 * Math.PI * r;
+  const hasVal = pct !== null && !isNaN(pct);
+  const val = hasVal ? Math.max(0, Math.min(100, pct)) : 0;
+  const offset = c - (val / 100) * c;
+  return `<div class="ring-wrap">
+    <svg viewBox="0 0 66 66">
+      <circle class="bg" cx="33" cy="33" r="${r}"></circle>
+      <circle class="fg" cx="33" cy="33" r="${r}" stroke="${hasVal ? color : '#1e2f47'}" stroke-dasharray="${c}" stroke-dashoffset="${offset}"></circle>
+    </svg>
+    <div class="ring-center">${hasVal ? Math.round(pct) + '%' : '—'}</div>
+  </div>`;
+}
+
+function sumRows(arr) {
+  const insp = {};
+  const res = arr.reduce((acc, r) => {
+    if (r.totalStations > 0 && r.inspector) r.inspector.split(/[、,\/]/).forEach(n => { if (n.trim()) insp[n.trim()] = true; });
+    return {
+      stations: acc.stations + r.totalStations, pass: acc.pass + r.passStations, sens: acc.sens + r.sensStations, gen: acc.gen + r.genStations,
+      expOrd: acc.expOrd + r.expOrders, actOrd: acc.actOrd + r.actOrders, expSens: acc.expSens + r.expSensOrders, actSens: acc.actSens + r.actSensOrders
+    };
+  }, { stations:0, pass:0, sens:0, gen:0, expOrd:0, actOrd:0, expSens:0, actSens:0 });
+  res.actualInspectors = Object.keys(insp);
+  return res;
+}
+
+function computeMetricsForRows(arr) {
+  const s = sumRows(arr);
+  const passRate = s.stations > 0 ? (s.pass / s.stations * 100) : null;
+  const delivRate = s.expOrd > 0 ? Math.min(100, (s.actOrd / s.expOrd * 100)) : null;
+  const sensDelivRate = s.expSens > 0 ? Math.min(100, (s.actSens / s.expSens * 100)) : null;
+  const sensShare = s.stations > 0 ? (s.sens / s.stations * 100) : null;
+  return { s, passRate, delivRate, sensDelivRate, sensShare };
+}
+
+function deltaBadge(curr, prev, suffix) {
+  if (curr === null || prev === null || isNaN(curr) || isNaN(prev)) return `<span class="target-pill pill-flat">較前期 —</span>`;
+  const diff = curr - prev;
+  if (Math.abs(diff) < 0.01) return `<span class="target-pill pill-flat">較前期 持平</span>`;
+  const up = diff > 0;
+  return `<span class="target-pill ${up ? 'pill-pass' : 'pill-fail'}">較前期 ${up ? '▲ +' : '▼ '}${diff.toFixed(1)}${suffix || '%'}</span>`;
+}
+
+function render() {
+  const target = $('periodSelect').value;
+  const allRows = getActiveRows();
+  const combinedAnoms = getCombinedAnomalies(allRows);
+
+  // 「全廠」列＝沒有組別的工單的達交數字：全廠合計時算進來，分隊時不算
+  const scopedAllRows = allRows.filter(r => TEAM === 'ALL' || r.team === TEAM);
+  const periodKeys = [...new Set(scopedAllRows.map(r => getPeriodKeyByMode(MODE, r.date, r.week)))].sort();
+  const currIdx = periodKeys.indexOf(target);
+  const prevKey = currIdx > 0 ? periodKeys[currIdx - 1] : null;
+  const prevRows = prevKey ? scopedAllRows.filter(r => getPeriodKeyByMode(MODE, r.date, r.week) === prevKey) : [];
+
+  const rows = scopedAllRows.filter(r => matchPeriodByMode(MODE, r.date, r.week, target));
+  const allPeriodRows = allRows.filter(r => matchPeriodByMode(MODE, r.date, r.week, target));
+  const allAnomsInPeriod = combinedAnoms.filter(a => matchPeriodByMode(MODE, a.date, a.week, target) && (TEAM === 'ALL' || resolveAnomalyTeam(a) === TEAM));
+  CURRENT_PERIOD_ANOMS = allAnomsInPeriod;
+
+  const currM = computeMetricsForRows(rows);
+  const prevM = computeMetricsForRows(prevRows);
+  const s = currM.s;
+  const anomCount = allAnomsInPeriod.length;
+  const passRate = currM.passRate;
+  const earlyOrders = s.expOrd > 0 ? Math.max(0, s.actOrd - s.expOrd) : 0;
+  const delivRate = currM.delivRate;
+  const sensDelivRate = currM.sensDelivRate;
+  const sensShare = s.stations > 0 ? (s.sens / s.stations * 100) : 0;
+
+  $('bannerBadge').textContent = target || '';
+  $('topStations').textContent = `${s.stations} 站`;
+  $('topAnomalies').textContent = `${anomCount} 件`;
+
+  const scopeName = TEAM === 'ALL' ? '全廠' : TEAM;
+  const delivBrief = delivRate !== null ? ` ｜ 達交 ${delivRate.toFixed(1)}%（${s.actOrd}/${s.expOrd}張）` : '';
+  $('summaryBanner').textContent = `${scopeName} 抽檢 ${s.stations} 站，良率 ${passRate !== null ? passRate.toFixed(1) + '%' : 'N/A'}${delivBrief}`;
+
+  const focusItems = [];
+  const unsubTeams = [...new Set(allAnomsInPeriod.filter(a => String(a.subType || '').indexOf('未交表') !== -1).map(a => resolveAnomalyTeam(a)))];
+  if (unsubTeams.length) focusItems.push(`${unsubTeams.join('、')}有未交表紀錄`);
+  if (passRate !== null && passRate < TARGETS.QUALITY) focusItems.push(`良率 ${passRate.toFixed(1)}% 低於 95% 目標`);
+  if (delivRate !== null && delivRate < TARGETS.DELIVERY) focusItems.push(`達交率 ${delivRate.toFixed(1)}% 低於 80% 目標`);
+  if (sensDelivRate !== null && sensDelivRate < TARGETS.SENS_DELIVERY) focusItems.push(`敏感單達交 ${sensDelivRate.toFixed(1)}% 低於 90% 目標`);
+  const openAnomCount = allAnomsInPeriod.filter(a => String(a.status || '').trim() !== '已結案').length;
+  if (openAnomCount > 0) focusItems.push(`${openAnomCount} 件異常/作業項待追蹤`);
+  const focusEl = $('focusChip');
+  if (focusItems.length) { focusEl.className = 'focus-chip'; focusEl.textContent = `⚡ 管理焦點：${focusItems.slice(0, 3).join('；')}`; }
+  else { focusEl.className = 'focus-chip ok'; focusEl.textContent = '✓ 管理焦點：各項指標達標，無未交表與待處理異常'; }
+
+  CURRENT_GAP_HTML = buildExecutionGapSummary(allPeriodRows, combinedAnoms.filter(a => matchPeriodByMode(MODE, a.date, a.week, target)));
+
+  const c1Status = passRate !== null
+    ? (passRate >= TARGETS.QUALITY ? `<span class="target-pill pill-pass">達標</span>` : `<span class="target-pill pill-fail">未達標</span>`) : '';
+  const c2Status = delivRate !== null
+    ? `<span class="target-pill ${delivRate >= TARGETS.DELIVERY ? 'pill-pass' : 'pill-fail'}">${s.actOrd}/${s.expOrd}張</span>${earlyOrders > 0 ? `<span class="target-pill pill-pass">提早交 ${earlyOrders} 張</span>` : ''}`
+    : (TEAM !== 'ALL' && NOTICE.team ? `<span class="target-pill pill-flat">工單尚未分組</span>` : '');
+  const c3Status = sensDelivRate !== null
+    ? `<span class="target-pill ${sensDelivRate >= TARGETS.SENS_DELIVERY ? 'pill-pass' : 'pill-fail'}">${s.actSens}/${s.expSens}張</span>`
+    : `<span class="target-pill pill-flat">工單尚無敏感單標記</span>`;
+
+  $('kpiGrid').innerHTML = `
+    <div class="kpi-card" onclick="showDetail('品質巡檢良率說明', '<div>目標良率 <strong>95.0%</strong>。目前抽檢 <strong>${s.stations}</strong> 站、合格 <strong>${s.pass}</strong> 站，良率為 <strong>${passRate !== null ? passRate.toFixed(2) + '%' : 'N/A'}</strong>。</div>' + CURRENT_GAP_HTML)">
+      <div>
+        <div class="kpi-title">品質巡檢良率</div>
+        <div class="kpi-val ${passRate === null ? 'muted' : ''}">${passRate !== null ? passRate.toFixed(2) + '%' : 'N/A'}</div>
+        <div class="kpi-sub-row">${c1Status}${deltaBadge(passRate, prevM.passRate, '%')}</div>
+      </div>
+      ${ringSvg(passRate, passRate !== null && passRate >= TARGETS.QUALITY ? '#10b981' : '#ef4444')}
+    </div>
+    <div class="kpi-card" onclick="showDetail('工單準時達交率說明', '<div>目標達交率 <strong>80.0%</strong>。目前實出 <strong>${s.actOrd}</strong> 張 / 應出 <strong>${s.expOrd}</strong> 張${earlyOrders > 0 ? '（含提早交 ' + earlyOrders + ' 張）' : ''}。</div><div style=&quot;margin-top:6px;color:#cbd5e1;&quot;>資料來源：報工 APP。應出＝工單交期在這段期間（交期可在報工 APP 行事曆調整）；實出＝這段期間登記出貨的工單。隊別看工單的負責組別（主管在試算表改的優先，其次是 ERP 加工製程單的「組別」欄）；沒有組別的工單只算進全廠合計。</div>' + CURRENT_GAP_HTML)">
+      <div>
+        <div class="kpi-title">工單準時達交率</div>
+        <div class="kpi-val ${delivRate === null ? 'muted' : ''}">${delivRate !== null ? delivRate.toFixed(2) + '%' : '—'}</div>
+        <div class="kpi-sub-row">${c2Status}${deltaBadge(delivRate, prevM.delivRate, '%')}</div>
+      </div>
+      ${ringSvg(delivRate, '#22d3ee')}
+    </div>
+    <div class="kpi-card" onclick="showDetail('敏感單準時達交率說明', '<div>目標達交率 <strong>90.0%</strong>。目前敏感單實出 <strong>${s.actSens}</strong> 張 / 應出 <strong>${s.expSens}</strong> 張。</div><div style=&quot;margin-top:6px;color:#cbd5e1;&quot;>報工 APP 的工單目前沒有「敏感單」標記，所以這一項還無法計算。</div>' + CURRENT_GAP_HTML)">
+      <div>
+        <div class="kpi-title">敏感單準時達交率</div>
+        <div class="kpi-val ${sensDelivRate === null ? 'muted' : ''}">${sensDelivRate !== null ? sensDelivRate.toFixed(2) + '%' : '—'}</div>
+        <div class="kpi-sub-row">${c3Status}${deltaBadge(sensDelivRate, prevM.sensDelivRate, '%')}</div>
+      </div>
+      ${ringSvg(sensDelivRate, '#f59e0b')}
+    </div>
+    <div class="kpi-card" onclick="showDetail('敏感單抽檢佔比說明', '<div>敏感單抽檢 <strong>${s.sens}</strong> 站、一般單抽檢 <strong>${s.gen}</strong> 站，合計 <strong>${s.stations}</strong> 站，敏感單佔比 <strong>${sensShare.toFixed(1)}%</strong>。</div>' + CURRENT_GAP_HTML)">
+      <div>
+        <div class="kpi-title">敏感單抽檢佔比</div>
+        <div class="kpi-val">${sensShare.toFixed(1)}%</div>
+        <div class="kpi-sub-row"><span class="target-pill pill-amber">敏感 ${s.sens} / 一般 ${s.gen} 站</span>${deltaBadge(s.stations > 0 ? sensShare : null, prevM.sensShare, '%')}</div>
+      </div>
+      ${ringSvg(sensShare, '#f59e0b')}
+    </div>
+  `;
+
+  renderSplitCharts(allRows);
+
+  const activeMembers = ROSTER.filter(m => TEAM === 'ALL' || m.team === TEAM);
+  const matrixMap = {};
+  activeMembers.forEach((item, idx) => { matrixMap[item.name] = { name: item.name, team: item.team, qual: 0, work: 0, orderIdx: idx }; });
+  allAnomsInPeriod.forEach(a => {
+    const p = normalizePerson(a.person).trim() || '（待補）';
+    const pTeam = resolveAnomalyTeam(a);
+    if (TEAM !== 'ALL' && pTeam !== TEAM) return;
+    if (!matrixMap[p]) matrixMap[p] = { name: p, team: pTeam, qual: 0, work: 0, orderIdx: 99 };
+    if (a.category === '品質異常') matrixMap[p].qual += 1; else matrixMap[p].work += 1;
   });
-}
+  const ranked = Object.values(matrixMap).map(m => ({ ...m, total: m.qual + m.work })).sort((a, b) => (b.total - a.total) || (a.orderIdx - b.orderIdx));
+  $('personMatrixBody').innerHTML = ranked.map((m, i) => {
+    const sel = PERSON_FILTER === m.name;
+    return `<tr class="clickable-row ${sel ? 'selected-row' : ''}" data-person="${esc(m.name)}">
+      <td>#${i + 1}</td><td><strong>${esc(m.name)}</strong></td><td>${esc(m.team)}</td><td>${m.qual}</td><td>${m.work}</td><td><strong>${m.total}</strong></td></tr>`;
+  }).join('');
+  $('personMatrixBody').querySelectorAll('tr[data-person]').forEach(tr => tr.onclick = () => togglePersonFilter(tr.dataset.person));
 
-/* ===== 異常清單 ===== */
-const clsChip = r => !tracked(r) ? '' : (isClosed(r)?`<span class="chip good">✓ 已結案</span>`:`<span class="chip warn">! ${esc(r.cls||'未結案')}</span>`);
-const ntfChip = r => r.res!=='X' ? esc(r.ntf) : (ntfPending(r)?`<span class="chip warn">! ${esc(r.ntf||'未通知')}</span>`:`<span class="chip mute">${esc(r.ntf)}</span>`);
-const catChip = r => r.res==='X' ? `<span class="chip bad">品質異常</span>` : `<span class="chip warn">作業異常</span>`;
-const money   = v => v==null||v==='' ? '' : Number(v).toLocaleString('zh-TW');
-function drawNg(ng){
-  if(!ng.length){ $('tblNg').innerHTML=`<div class="empty">✓ 這個範圍沒有需追蹤的項目</div>`; return; }
-  const list=[...ng].sort((a,b)=>(isClosed(a)-isClosed(b))||b.date.localeCompare(a.date)||(+a.no-+b.no));
-  $('tblNg').innerHTML=`<table><thead><tr><th>類別</th><th>日期</th><th>巡檢員</th><th class="n">項次</th><th>單別</th><th>工單</th><th>站別/工序</th><th>異常描述</th><th>後續處置</th><th>責任人</th><th class="n">損失金額</th><th>業務通知</th><th>結案</th><th></th></tr></thead><tbody>`+
-    list.map((r,i)=>`<tr class="click" data-i="${i}"><td>${catChip(r)}</td><td>${dLabel(r.date)}</td><td>${esc(r.insp)}</td><td class="n">${esc(r.no)}</td><td>${r.type==='敏感'?'<span class="chip bad">敏感</span>':'一般'}</td><td>${esc(r.wo)}</td><td>${esc(r.st)}</td><td>${esc(r.desc)}</td><td>${esc(r.act)}</td><td>${esc(r.resp)}</td><td class="n">${money(r.loss)}</td><td>${ntfChip(r)}</td><td>${clsChip(r)}</td><td class="go">›</td></tr>`).join('')+`</tbody></table>`;
-  $('tblNg').querySelectorAll('tr.click').forEach(tr=>tr.onclick=()=>{ const r=list[+tr.dataset.i]; openSheet(r.date,r.insp,r); });
-}
+  const filteredAnoms = allAnomsInPeriod.filter(a => {
+    const catOk = ANOM_FILTER === 'ALL' || a.category === ANOM_FILTER;
+    const personOk = PERSON_FILTER === 'ALL' || normalizePerson(a.person).trim() === PERSON_FILTER;
+    return catOk && personOk;
+  });
+  CURRENT_ANOM_LIST = filteredAnoms;
 
-/* ===== 每日彙總表 ===== */
-function drawDailyTable(rows){
-  const g={}; rows.forEach(r=>{ const k=r.date+'|'+r.insp, a=g[k]=g[k]||{date:r.date,insp:r.insp,n:0,sens:0,ok:0,ng:0,idx:[],doc:[]}; a.n++; if(r.type==='敏感') a.sens++; if(r.res==='X'){a.ng++;a.idx.push(r.no);} else if(r.res==='O') a.ok++; if(isDoc(r)) a.doc.push(r.no); });
-  const list=Object.values(g);
-  // 應交未交：工作日、今天（含）以前、該巡檢員沒有任何資料
-  const insps=[...new Set(ALL.map(r=>r.insp))].filter(i=>i!=='未標示'&&(state.insp==='all'||i===state.insp));
-  const [y,m]=state.month.split('-').map(Number), today=isoOf(new Date());
-  for(let d=1; d<=new Date(y,m,0).getDate(); d++){
-    const dt=new Date(y,m-1,d), iso=isoOf(dt); if(iso>today||!WORKDAYS.includes(dt.getDay())) continue;
-    insps.forEach(i=>{ if(!g[iso+'|'+i]) list.push({date:iso,insp:i,miss:true}); });
+  const closedCount = filteredAnoms.filter(a => String(a.status || '').trim() === '已結案').length;
+  const totalLoss = filteredAnoms.reduce((acc, a) => acc + (Number(a.lossAmount) || 0), 0);
+  $('anomKpiStrip').innerHTML = `
+    <span class="target-pill pill-pass">結案 ${closedCount} / ${filteredAnoms.length}</span>
+    <span class="target-pill ${totalLoss > 0 ? 'pill-fail' : 'pill-info'}">損失 $${totalLoss.toLocaleString()}</span>
+    ${PERSON_FILTER !== 'ALL' ? `<button class="clear-person-btn" id="btnClearPerson">${esc(PERSON_FILTER)} ✕</button>` : ''}
+  `;
+  if ($('btnClearPerson')) $('btnClearPerson').onclick = () => togglePersonFilter(PERSON_FILTER);
+
+  if (!filteredAnoms.length) {
+    $('anomalyContainer').innerHTML = '<div style="color:var(--muted);text-align:center;padding:24px;font-size:15px;">目前無異常或未交表紀錄</div>';
+  } else {
+    $('anomalyContainer').innerHTML = `
+      <table class="anom-table">
+        <thead><tr><th>日期</th><th>人員</th><th>工單 / 站別</th><th>異常內容</th><th>損失</th><th>狀態</th></tr></thead>
+        <tbody>
+          ${filteredAnoms.map((a, idx) => `
+            <tr class="clickable-row" onclick="inspectAnomalyByIndex(${idx})">
+              <td>${a.date.slice(5)}</td>
+              <td><strong>${esc(normalizePerson(a.person))}</strong></td>
+              <td>${esc(a.workOrder)} / ${esc(a.station)}</td>
+              <td><span class="anom-tag ${a.category==='品質異常'?'tag-red':'tag-amber'}">${esc(a.subType || a.desc || a.category)}</span></td>
+              <td>$${(Number(a.lossAmount)||0).toLocaleString()}</td>
+              <td><span class="anom-tag ${a.status==='已結案'?'tag-green':'tag-amber'}">${esc(a.status)}</span></td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    `;
   }
-  if(!list.length){ $('tblDaily').innerHTML=`<div class="empty">本月尚無資料</div>`; return; }
-  list.sort((a,b)=>b.date.localeCompare(a.date)||a.insp.localeCompare(b.insp));
-  $('tblDaily').innerHTML=`<table><thead><tr><th>日期</th><th>巡檢員</th><th class="n">總站數</th><th class="n">敏感單</th><th class="n">一般單</th><th class="n">合格</th><th class="n">品質異常</th><th class="n">品質合格率</th><th>品質異常項次</th><th>狀態</th><th></th></tr></thead><tbody>`+
-    list.map((a,i)=> a.miss
-      ? `<tr class="miss"><td>${dLabel(a.date)}</td><td>${esc(a.insp)}</td><td colspan="7">—</td><td><span class="chip mute">未交表</span></td><td></td></tr>`
-      : `<tr class="click" data-i="${i}"><td>${dLabel(a.date)}</td><td>${esc(a.insp)}</td><td class="n">${a.n}</td><td class="n">${a.sens}</td><td class="n">${a.n-a.sens}</td><td class="n">${a.ok}</td><td class="n">${a.ng}</td><td class="n">${pct(a.ok,a.ok+a.ng)}</td><td>${a.idx.length?'第 '+esc(a.idx.join('、'))+' 項':'無'}</td><td>${a.ng?`<span class="chip bad">✕ 有品質異常</span> `:''}${a.doc.length?`<span class="chip warn">! 作業異常 第 ${esc(a.doc.join('、'))} 項</span>`:''}${!a.ng&&!a.doc.length?`<span class="chip good">✓ 正常</span>`:''}</td><td class="go">›</td></tr>`).join('')+`</tbody></table>`;
-  $('tblDaily').querySelectorAll('tr.click').forEach(tr=>tr.onclick=()=>{ const a=list[+tr.dataset.i]; openSheet(a.date,a.insp); });
 }
 
-/* ===== 明細抽屜 ===== */
-const resMark = r => `<span class="mark ${r.res==='X'?'x':'o'}">${r.res==='X'?'✕ 品質異常':r.res==='O'?'○ 合格':'—'}</span>`;
-const behMark = r => isDoc(r)?'<span class="chip warn">✕ 作業異常</span>':(r.beh==='O'?'○':'—');
-function openSheet(date,insp,hl){ openDrawer(`${dLabel(date)}　${insp}　巡檢表`, ALL.filter(r=>r.date===date&&r.insp===insp), hl); }
-function openDrawer(title, rows, hl){
-  const ok=rows.filter(r=>r.res==='O').length, ng=rows.filter(r=>r.res==='X').length, sens=rows.filter(r=>r.type==='敏感').length;
-  const list=[...rows].sort((a,b)=>a.date.localeCompare(b.date)||a.insp.localeCompare(b.insp)||(+a.no-+b.no));
-  $('dTitle').textContent=title;
-  $('dSub').innerHTML=`總巡檢 ${rows.length} 站（敏感單 ${sens}／一般單 ${rows.length-sens}）　合格 ${ok}　品質異常 ${ng}　品質合格率 ${pct(ok,ok+ng)}`;
-  $('dBody').innerHTML=`<div class="card"><div class="tblwrap"><table><thead><tr>${CAN.write?'<th></th>':''}<th>日期</th><th>巡檢員</th><th class="n">項次</th><th>單別</th><th>時間</th><th>工單號碼</th><th>站別/工序</th><th>球標</th><th>製作員自檢</th><th>品檢員他檢</th><th>品質判定</th><th>行為判定</th><th>異常描述</th><th>後續處置</th><th>責任人</th><th class="n">損失金額</th><th>業務通知</th><th>結案</th></tr></thead><tbody>`+
-    (list.length?list.map(r=>`<tr class="${r===hl?'hl':''}">${CAN.write?`<td><button class="mini" data-edit="${r.id}">修改</button></td>`:''}<td>${dLabel(r.date)}</td><td>${esc(r.insp)}</td><td class="n">${esc(r.no)}</td><td>${r.type==='敏感'?'<span class="chip bad">敏感</span>':'一般'}</td><td>${esc(r.time)}</td><td>${esc(r.wo)}</td><td>${esc(r.st)}</td><td>${esc(r.ball)}</td><td>${esc(r.self)}</td><td>${esc(r.qc)}</td><td>${resMark(r)}</td><td>${behMark(r)}</td><td>${esc(r.desc)}</td><td>${esc(r.act)}</td><td>${esc(r.resp)}</td><td class="n">${money(r.loss)}</td><td>${ntfChip(r)}</td><td>${clsChip(r)||esc(r.cls)}</td></tr>`).join(''):`<tr><td colspan="19" class="empty">沒有資料</td></tr>`)+
-    `</tbody></table></div></div>`;
-  $('dBody').querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>editRow(+b.dataset.edit));
-  $('drawer').classList.add('open'); $('mask').classList.add('open'); $('drawer').setAttribute('aria-hidden','false');
-  const h=$('dBody').querySelector('tr.hl'); if(h) h.scrollIntoView({block:'center'}); else $('dBody').scrollTop=0;
-}
-function closeDrawer(){ $('drawer').classList.remove('open'); $('mask').classList.remove('open'); $('drawer').setAttribute('aria-hidden','true'); }
+function renderSplitCharts(allRows) {
+  const todayStr = getTodayStr();
+  const filtered = allRows.filter(r => (TEAM === 'ALL' || r.team === TEAM) && r.date <= todayStr);
+  const grouped = {};
+  filtered.forEach(r => {
+    const key = CHART_MODE === 'daily' ? r.date : (r.date.slice(0,7) + ' ' + r.week);
+    if (!grouped[key]) grouped[key] = { fullKey: r.date, label: CHART_MODE === 'daily' ? r.date.slice(5) : r.week, stations: 0, pass: 0, hasWorkday: false };
+    grouped[key].stations += r.totalStations;
+    grouped[key].pass += r.passStations;
+    if (isWorkingDay(r.date)) grouped[key].hasWorkday = true;
+  });
 
-function tip(e,html){ const t=$('tip'); if(!e){ t.style.display='none'; return; } t.innerHTML=html; t.style.display='block';
-  const w=t.offsetWidth, x=e.clientX+14+w>innerWidth?e.clientX-w-14:e.clientX+14; t.style.left=x+'px'; t.style.top=(e.clientY+14)+'px'; }
+  const keys = Object.keys(grouped).sort().slice(CHART_MODE === 'daily' ? -12 : -6);
+  if (!keys.length) {
+    $('qualityChartBox').innerHTML = '<div style="color:var(--muted);padding:16px;">尚無良率資料</div>';
+    $('stationsChartBox').innerHTML = '<div style="color:var(--muted);padding:16px;">尚無站數資料</div>';
+    $('latestChartTag').textContent = '';
+    return;
+  }
+  $('latestChartTag').textContent = `最新至 ${grouped[keys[keys.length - 1]].label}`;
+
+  const W = 680, H = 175, padL = 38, padR = 42, padT = 16, padB = 24;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
+  const stepX = plotW / keys.length;
+
+  // 1) 左側：品質良率折線圖
+  let qGrid = '', qPath = '', qDots = '', qLabels = '', qHitZones = '', seg = [];
+  [0, 50, 95, 100].forEach(pct => {
+    const y = padT + plotH - (pct / 100) * plotH;
+    const dash = pct === 95 ? ' stroke-dasharray="4,3"' : '';
+    const col = pct === 95 ? '#f59e0b' : '#172942';
+    qGrid += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="${col}" stroke-width="${pct===95?1.5:1}"${dash}/>`;
+    qGrid += `<text x="${W - padR + 6}" y="${y + 4}" fill="${pct===95?'#fbbf24':'#64748b'}" font-size="11">${pct}%</text>`;
+  });
+  const flushQ = (sArr) => {
+    if (!sArr.length) return;
+    if (sArr.length > 1) {
+      const dLine = sArr.map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ');
+      const dArea = `${dLine} L ${sArr[sArr.length - 1].x} ${padT + plotH} L ${sArr[0].x} ${padT + plotH} Z`;
+      qPath += `<path d="${dArea}" fill="url(#qGrad)"/>`;
+      qPath += `<path d="${dLine}" fill="none" stroke="#10b981" stroke-width="2.6"/>`;
+    }
+    sArr.forEach(p => {
+      qDots += `<circle class="svg-click" onclick="inspectDatePoint('${p.fullKey}')" cx="${p.x}" cy="${p.y}" r="4.8" fill="#10b981" stroke="#08101e" stroke-width="1.8"><title>${p.label}：良率 ${p.rate.toFixed(1)}%</title></circle>`;
+    });
+  };
+  keys.forEach((k, i) => {
+    const d = grouped[k];
+    const cx = padL + stepX * i + stepX / 2, colX = padL + stepX * i, isLatest = i === keys.length - 1;
+    qHitZones += `<rect class="svg-click" onclick="inspectDatePoint('${d.fullKey}')" x="${colX}" y="${padT}" width="${stepX}" height="${plotH + padB}" fill="transparent"><title>點擊查看 ${d.label} 詳情</title></rect>`;
+    if (d.stations > 0) {
+      const rate = (d.pass / d.stations) * 100;
+      const ry = padT + plotH - (Math.max(0, Math.min(100, rate)) / 100) * plotH;
+      seg.push({ x: cx, y: ry, rate, label: d.label, fullKey: d.fullKey });
+      qLabels += `<text class="svg-click" onclick="inspectDatePoint('${d.fullKey}')" x="${cx}" y="${H - 5}" fill="${isLatest?'#22d3ee':'#94a3b8'}" font-size="11" font-weight="${isLatest?'800':'600'}" text-anchor="middle">${d.label}</text>`;
+    } else {
+      flushQ(seg); seg = [];
+      qLabels += `<text class="svg-click" onclick="inspectDatePoint('${d.fullKey}')" x="${cx}" y="${H - 5}" fill="${d.hasWorkday?'#f87171':'#64748b'}" font-size="11" font-weight="700" text-anchor="middle">${d.label}</text>`;
+    }
+  });
+  flushQ(seg);
+  $('qualityChartBox').innerHTML = `
+    <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;">
+      <defs><linearGradient id="qGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#10b981" stop-opacity="0.28"/><stop offset="100%" stop-color="#10b981" stop-opacity="0.0"/></linearGradient></defs>
+      ${qGrid}${qPath}${qLabels}${qHitZones}${qDots}
+    </svg>`;
+
+  // 2) 右側：巡檢站數與未交表直條圖
+  const maxSt = Math.max(10, ...keys.map(k => grouped[k].stations));
+  let sGrid = `<text x="${padL - 6}" y="${padT + 8}" fill="#64748b" font-size="11" text-anchor="end">${maxSt}站</text>
+               <text x="${padL - 6}" y="${padT + plotH}" fill="#64748b" font-size="11" text-anchor="end">0</text>
+               <line x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" stroke="#172942" stroke-width="1"/>`;
+  let sBars = '', sLabels = '', sHitZones = '';
+  keys.forEach((k, i) => {
+    const d = grouped[k];
+    const cx = padL + stepX * i + stepX / 2, colX = padL + stepX * i, barW = Math.min(28, stepX * 0.5), isLatest = i === keys.length - 1;
+    sHitZones += `<rect class="svg-click" onclick="inspectDatePoint('${d.fullKey}')" x="${colX}" y="${padT}" width="${stepX}" height="${plotH + padB}" fill="transparent"><title>點擊查看 ${d.label} 巡檢與異常詳情</title></rect>`;
+    if (d.stations > 0) {
+      const bh = Math.max(6, (d.stations / maxSt) * plotH), by = padT + plotH - bh;
+      sBars += `<rect class="svg-click" onclick="inspectDatePoint('${d.fullKey}')" x="${cx - barW/2}" y="${by}" width="${barW}" height="${bh}" rx="4" fill="rgba(14,165,233,0.44)" stroke="${isLatest?'#38bdf8':'#0ea5e9'}"><title>${d.label}：巡檢 ${d.stations} 站</title></rect>`;
+      sBars += `<text class="svg-click" onclick="inspectDatePoint('${d.fullKey}')" x="${cx}" y="${by - 4}" fill="#bae6fd" font-size="11" font-weight="700" text-anchor="middle">${d.stations}</text>`;
+      sLabels += `<text class="svg-click" onclick="inspectDatePoint('${d.fullKey}')" x="${cx}" y="${H - 5}" fill="${isLatest?'#22d3ee':'#94a3b8'}" font-size="11" font-weight="${isLatest?'800':'600'}" text-anchor="middle">${d.label}</text>`;
+    } else if (d.hasWorkday) {
+      sBars += `<rect class="svg-click" onclick="inspectDatePoint('${d.fullKey}')" x="${cx - barW/2}" y="${padT + plotH - 16}" width="${barW}" height="16" rx="4" fill="rgba(239,68,68,0.38)" stroke="#ef4444"><title>${d.label}：未交表（作業異常）</title></rect>`;
+      sLabels += `<text class="svg-click" onclick="inspectDatePoint('${d.fullKey}')" x="${cx}" y="${H - 5}" fill="#f87171" font-size="11" font-weight="700" text-anchor="middle">${d.label}</text>`;
+    } else {
+      sLabels += `<text class="svg-click" onclick="inspectDatePoint('${d.fullKey}')" x="${cx}" y="${H - 5}" fill="#64748b" font-size="11" text-anchor="middle">${d.label}</text>`;
+    }
+  });
+  $('stationsChartBox').innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;">${sGrid}${sBars}${sLabels}${sHitZones}</svg>`;
+}
 
 /* ============================================================
    填報
    ============================================================ */
-const segVal = id => { const b=$(id).querySelector('button.on'); return b?b.dataset.v:''; };
-const setSeg = (id,v) => $(id).querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+const fromDb = x => ({ id:x.id, date:x.insp_date, insp:x.inspector||'未標示', no:x.item_no==null?'':String(x.item_no),
+  type:x.order_type==='敏感單'?'敏感':'一般', time:x.insp_time||'', wo:x.work_order||'', st:x.station||'（未填）',
+  ball:x.balloon||'', self:x.self_check||'', qc:x.qc_check||'', res:x.quality_result||'', beh:x.behavior_result||'',
+  desc:x.defect_desc||'', act:x.action||'', ntf:x.notify_status||'', cls:x.close_status||'', raw:x });
+const isClosed = r => /已結|結案|完成/.test(r.cls) && !/未/.test(r.cls);
+const isDoc    = r => r.beh==='X';
+const tracked  = r => r.res==='X' || isDoc(r);
+const clsChip  = r => !tracked(r) ? esc(r.cls) : (isClosed(r)?`<span class="chip good">✓ 已結案</span>`:`<span class="chip warn">! ${esc(r.cls||'未結案')}</span>`);
+const resMark  = r => `<span class="mark ${r.res==='X'?'x':'o'}">${r.res==='X'?'✕ 異常':r.res==='O'?'○ 合格':'—'}</span>`;
+const behMark  = r => isDoc(r)?'<span class="chip warn">✕ 作業異常</span>':(r.beh==='O'?'○':'—');
+
+const segVal = id => { const b=$(id).querySelector('button.active'); return b?b.dataset.v:''; };
+const setSeg = (id,v) => $(id).querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.dataset.v===v));
 ['fType','fRes','fBeh'].forEach(id=>$(id).onclick=e=>{ const b=e.target.closest('button[data-v]'); if(!b) return; setSeg(id,b.dataset.v); if(id!=='fType') syncAb(true); });
 
-/* 巡檢員下拉：名單內的巡檢員 ＋ 資料裡出現過的名字 ＋ 自己 */
 function inspNames(){
   const s=new Set(ALL.map(r=>r.insp).filter(n=>n!=='未標示'));
   MEMBERS.filter(m=>m.is_inspector).forEach(m=>{ const e=EMPS.find(x=>x.id===m.employee_id); if(e) s.add(e.name); });
@@ -708,7 +1290,7 @@ const dayRows = () => ALL.filter(r=>r.date===E.date&&r.insp===E.insp).sort((a,b)
 /* 判定有 X 才需要填異常欄位；全 O 時收起來，存檔自動帶「無／無異常／無需通知／無異常」 */
 function syncAb(userChange){
   const res=segVal('fRes'), beh=segVal('fBeh'), ab=res==='X'||beh==='X';
-  const keep = !ab && E.editId!=null && !userChange && !/^(無|)$/.test($('fDesc').value.trim());   // 舊資料：判定 O 但有寫描述，照樣顯示
+  const keep = !ab && E.editId!=null && !userChange && !/^(無|)$/.test($('fDesc').value.trim());
   $('fAb').classList.toggle('hide',!(ab||keep));
   if(userChange&&ab){
     if($('fCls').value==='無異常') $('fCls').value='處理中';
@@ -718,7 +1300,7 @@ function syncAb(userChange){
 }
 function resetForm(){
   E.editId=null;
-  const list=dayRows(), next=list.reduce((m,r)=>Math.max(m,+r.no||0),0)+1;
+  const next=dayRows().reduce((m,r)=>Math.max(m,+r.no||0),0)+1;
   $('fNo').value=next; $('fTime').value=nowHM();
   if(!segVal('fType')) setSeg('fType','一般單');
   ['fWo','fSt','fBall','fSelf','fQc','fDesc','fResp','fLoss'].forEach(id=>$(id).value='');
@@ -731,10 +1313,9 @@ function resetForm(){
 function setOpt(id,v){ const s=$(id); if(v&&![...s.options].some(o=>o.value===v)) s.add(new Option(v,v)); s.value=v||s.options[0].value; }
 function editRow(id){
   const r=ALL.find(x=>x.id===id); if(!r) return;
-  closeDrawer(); E.date=r.date; E.insp=r.insp; E.editId=id;
-  if(page!=='new'){ page='new'; history.replaceState(null,'','#new'); showPage(); } else renderEntry();
-  scrollTo(0,0);
+  E.date=r.date; E.insp=r.insp; E.editId=id; go('new');
 }
+function openDay(dateStr){ E.date=dateStr; E.editId=null; go('new'); }
 function fillForm(r){
   const x=r.raw;
   $('fNo').value=x.item_no??''; $('fTime').value=/^\d{1,2}:\d{2}/.test(x.insp_time||'')?x.insp_time.padStart(5,'0').slice(0,5):'';
@@ -749,21 +1330,22 @@ function fillForm(r){
 }
 function renderEntry(){
   const names=inspNames();
-  if(!CAN.mgr) E.insp=ME.name;                                   // 巡檢員只能填自己的
+  if(!CAN.mgr) E.insp=ME.name;
   else if(!E.insp) E.insp = names.includes(ME.name) ? ME.name : (names[0]||ME.name);
   if(!names.includes(E.insp)) names.unshift(E.insp);
   $('eDate').value=E.date;
   $('eInsp').innerHTML=names.map(n=>`<option${n===E.insp?' selected':''}>${esc(n)}</option>`).join('');
   $('eInsp').disabled=!CAN.mgr;
   $('dlSt').innerHTML=[...new Set(ALL.map(r=>r.st).filter(s=>s!=='（未填）'))].sort().map(s=>`<option value="${esc(s)}">`).join('');
+  $('dlPeople').innerHTML=ROSTER.map(r=>`<option value="${esc(r.name)}">`).join('');
   const list=dayRows(), ng=list.filter(r=>r.res==='X').length;
   $('eCount').textContent=`${dLabel(E.date)}　已填 ${list.length} 站`+(ng?`（品質異常 ${ng}）`:'');
   $('eListTitle').textContent=`${dLabel(E.date)}　${E.insp}　巡檢表`;
   $('eList').innerHTML = list.length
     ? `<table><thead><tr><th class="n">項次</th><th>時間</th><th>單別</th><th>工單號碼</th><th>站別/工序</th><th>球標</th><th>自檢</th><th>他檢</th><th>品質</th><th>行為</th><th>異常描述</th><th>處置</th><th>結案</th></tr></thead><tbody>`+
-      list.map(r=>`<tr class="click${r.id===E.editId?' hl':''}" data-id="${r.id}"><td class="n">${esc(r.no)}</td><td>${esc(r.time)}</td><td>${r.type==='敏感'?'<span class="chip bad">敏感</span>':'一般'}</td><td>${esc(r.wo)}</td><td>${esc(r.st)}</td><td>${esc(r.ball)}</td><td>${esc(r.self)}</td><td>${esc(r.qc)}</td><td>${resMark(r)}</td><td>${behMark(r)}</td><td>${esc(r.desc)}</td><td>${esc(r.act)}</td><td>${clsChip(r)||esc(r.cls)}</td></tr>`).join('')+`</tbody></table>`
+      list.map(r=>`<tr class="clickable-row${r.id===E.editId?' hl':''}" data-id="${r.id}"><td class="n">${esc(r.no)}</td><td>${esc(r.time)}</td><td>${r.type==='敏感'?'<span class="chip bad">敏感</span>':'一般'}</td><td>${esc(r.wo)}</td><td>${esc(r.st)}</td><td>${esc(r.ball)}</td><td>${esc(r.self)}</td><td>${esc(r.qc)}</td><td>${resMark(r)}</td><td>${behMark(r)}</td><td>${esc(r.desc)}</td><td>${esc(r.act)}</td><td>${clsChip(r)}</td></tr>`).join('')+`</tbody></table>`
     : `<div class="empty">這一天還沒有資料</div>`;
-  $('eList').querySelectorAll('tr.click').forEach(tr=>tr.onclick=()=>editRow(+tr.dataset.id));
+  $('eList').querySelectorAll('tr[data-id]').forEach(tr=>tr.onclick=()=>{ E.editId=+tr.dataset.id; renderEntry(); scrollTo(0,0); });
   const cur = E.editId!=null && ALL.find(r=>r.id===E.editId);
   if(cur) fillForm(cur); else resetForm();
   if(CAN.admin) renderMembers();
@@ -782,7 +1364,7 @@ $('btnSave').onclick=()=>busy($('btnSave'), async()=>{
     insp_time:v('fTime')||null, work_order:v('fWo')||null, station:v('fSt'), balloon:v('fBall')||null, self_check:v('fSelf')||null, qc_check:v('fQc')||null,
     quality_result:res, behavior_result:beh,
     defect_desc: ab?(v('fDesc')||'無'):'無', action: ab?$('fAct').value:'無異常', notify_status: ab?$('fNtf').value:'無需通知', close_status: ab?$('fCls').value:'無異常',
-    responsible: ab?(v('fResp')||null):null, loss_amount: ab&&v('fLoss')!==''?Number(v('fLoss')):null };
+    responsible: ab?(normalizePerson(v('fResp'))||null):null, loss_amount: ab&&v('fLoss')!==''?Number(v('fLoss')):null };
   if(E.editId==null){
     if(dayRows().some(r=>String(r.no)===String(o.item_no)) && !confirm(`這一天已經有第 ${o.item_no} 項了，還是要再新增一筆嗎？`)) return;
     await Store.insert(o); toast(`已儲存第 ${o.item_no??''} 項`);
@@ -800,7 +1382,7 @@ function renderMembers(){
   const by=Object.fromEntries(EMPS.map(e=>[e.id,e]));
   $('memList').innerHTML = MEMBERS.length
     ? `<table><thead><tr><th>帳號</th><th>姓名</th><th>權限</th><th></th></tr></thead><tbody>`+MEMBERS.map(m=>{ const e=by[m.employee_id]||{};
-        return `<tr><td>${esc(e.account||'?')}</td><td>${esc(e.name||'（已刪除的帳號）')}${e.active===false?' <span class="chip mute">已停用</span>':''}</td><td>${m.is_inspector?'巡檢員（可填報）':'只能看'}</td><td><button class="mini danger" data-rm="${esc(m.employee_id)}">移除</button></td></tr>`; }).join('')+`</tbody></table>`
+        return `<tr><td>${esc(e.account||'?')}</td><td>${esc(e.name||'（已刪除的帳號）')}${e.active===false?' <span class="chip warn">已停用</span>':''}</td><td>${m.is_inspector?'巡檢員（可填報）':'只能看'}</td><td><button class="action-btn mini danger" data-rm="${esc(m.employee_id)}">移除</button></td></tr>`; }).join('')+`</tbody></table>`
     : `<div class="empty">名單是空的（目前只有主管、組長可以使用）</div>`;
   const inList=new Set(MEMBERS.map(m=>m.employee_id));
   $('memEmp').innerHTML=EMPS.filter(e=>e.active&&!inList.has(e.id)).map(e=>`<option value="${esc(e.id)}">${esc(e.account)}　${esc(e.name)}（${esc(e.role)}）</option>`).join('');
@@ -836,17 +1418,17 @@ $('btnImpCheck').onclick=()=>{
   const g=(r,i)=>i>=0?(r[i]||'').trim():'', have=new Set(ALL.map(r=>`${r.date}|${r.insp}|${r.no}`));
   let dup=0, bad=0;
   rows.slice(1).forEach(r=>{
-    const date=normDate(g(r,ix.date)), insp=g(r,ix.insp); if(!date||!insp){ bad++; return; }
+    const date=normDate(g(r,ix.date)), insp=normalizePerson(g(r,ix.insp)); if(!date||!insp){ bad++; return; }
     const no=parseInt(g(r,ix.no),10), key=`${date}|${insp}|${isNaN(no)?'':no}`;
     if(have.has(key)){ dup++; return; } have.add(key);
     const loss=g(r,ix.loss).replace(/[,$\s]/g,'');
     IMP.push({ insp_date:date, inspector:insp, item_no:isNaN(no)?null:no, order_type:/敏感/.test(g(r,ix.type))?'敏感單':'一般單', insp_time:g(r,ix.time)||null,
       work_order:g(r,ix.wo)||null, station:g(r,ix.st)||null, balloon:g(r,ix.ball)||null, self_check:g(r,ix.self)||null, qc_check:g(r,ix.qc)||null,
       quality_result:toOX(g(r,ix.res))||null, behavior_result:toOX(g(r,ix.beh))||null, defect_desc:g(r,ix.desc)||null, action:g(r,ix.act)||null,
-      notify_status:g(r,ix.ntf)||null, close_status:g(r,ix.cls)||null, responsible:g(r,ix.resp)||null, loss_amount:loss!==''&&!isNaN(+loss)?+loss:null });
+      notify_status:g(r,ix.ntf)||null, close_status:g(r,ix.cls)||null, responsible:normalizePerson(g(r,ix.resp))||null, loss_amount:loss!==''&&!isNaN(+loss)?+loss:null });
   });
-  const days=new Set(IMP.map(o=>o.insp_date));
-  $('impInfo').textContent=`可匯入 ${IMP.length} 筆`+(IMP.length?`（${[...days].sort()[0]} ～ ${[...days].sort().pop()}）`:'')+(dup?`；已存在跳過 ${dup} 筆`:'')+(bad?`；缺日期或巡檢員略過 ${bad} 筆`:'');
+  const days=[...new Set(IMP.map(o=>o.insp_date))].sort();
+  $('impInfo').textContent=`可匯入 ${IMP.length} 筆`+(IMP.length?`（${days[0]} ～ ${days[days.length-1]}）`:'')+(dup?`；已存在跳過 ${dup} 筆`:'')+(bad?`；缺日期或巡檢員略過 ${bad} 筆`:'');
   $('btnImpGo').classList.toggle('hide',!IMP.length);
 };
 $('btnImpGo').onclick=()=>busy($('btnImpGo'), async()=>{
@@ -857,14 +1439,7 @@ $('btnImpGo').onclick=()=>busy($('btnImpGo'), async()=>{
 
 /* ===== 事件 ===== */
 $('segPage').onclick=e=>{ const b=e.target.closest('[data-p]'); if(b){ E.editId=null; go(b.dataset.p); } };
-$('selMonth').onchange=e=>{ state.month=e.target.value; render(); };
-$('selInsp').onchange=e=>{ state.insp=e.target.value; render(); };
-$('segView').onclick=e=>{ const b=e.target.closest('[data-v]'); if(!b) return; state.view=b.dataset.v; syncSeg(); render(); };
-$('btnReload').onclick=load;
-$('dClose').onclick=$('mask').onclick=closeDrawer;
-addEventListener('keydown',e=>{ if(e.key==='Escape') closeDrawer(); });
-let rz; addEventListener('resize',()=>{ clearTimeout(rz); rz=setTimeout(()=>{ if(page==='board'&&ME&&CAN.read) drawTrend(scope()); },150); });
-setInterval(()=>{ if(ME&&CAN.read&&!DEMO&&page==='board'&&!$('drawer').classList.contains('open')) load(); }, REFRESH_MIN*60000);
+setInterval(()=>{ if(ME&&CAN.read&&!DEMO&&page==='board'&&!$('detailDrawer').classList.contains('open')) load(); }, REFRESH_MIN*60000);
 boot();
 </script>
 </body>
