@@ -510,3 +510,12 @@ tr.ld-detail td{background:var(--card2);padding:10px 12px}
 .fav-btn { flex: 0 0 48px; border: 1px solid var(--line, #2a3550); background: transparent; color: #8b98b5; border-radius: 10px; font-size: 22px; line-height: 1; cursor: pointer; }
 .fav-btn.on { color: #f5c542; border-color: #f5c542; }
 .fav-btn:disabled { opacity: .35; cursor: default; }
+
+/* 開工前自主檢確認 */
+.sc-list { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 14px; max-height: 46vh; overflow: auto; }
+.sc-line { display: flex; gap: 10px; align-items: baseline; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.sc-line b { flex: 0 0 auto; font-size: 17px; }
+.sc-line span { color: var(--muted); font-size: 14px; }
+.sc-pick { cursor: pointer; align-items: center; }
+.sc-pick input { width: 22px; height: 22px; flex: 0 0 auto; }
+.sc-btns .btn { min-height: 56px; font-size: 18px; }

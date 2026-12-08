@@ -478,6 +478,11 @@ Report.start = async function () {
   if (!machine) { $("#selMachine").focus(); return toast(t("machine_required"), "err"); }   // 機台必填
   // 這一站已經做滿工單數量了還要開工：不硬擋（補做、退貨重工現場都會發生），
   // 但要他選是「稍微處理」還是「重工製作」——重工會影響整張單的獎金，得記下來。
+  // 開始前先問：前一站有沒有自主檢？沒有就退回、不給開始
+  if (window.SelfCheck && window.Batch) {
+    const okWos = await SelfCheck.gate([{ wo: Report.current.work_order_no, seq: Report.pickedSeq() }], station, Report._routes && Report._routes.length ? Report._routes : null);
+    if (!okWos) return;
+  }
   const p = Report._stProgress;
   if (p && p.full && p.station === station) return Report.askRework(station, machine, p);
   return Report.startNow(station, machine, null);
@@ -492,7 +497,15 @@ Report.askOsTrip = async function (station, route) {
   const bBack = $("#btnOsTripBack");
   bBack.disabled = !sent;
   $("#osTripBackNote").textContent = sent ? "" : t("os_trip_need_send");
-  const go = async (kind) => { $("#osTripModal").classList.add("hide"); await Report.startNow(station, null, kind); };
+  const go = async (kind) => {
+    $("#osTripModal").classList.add("hide");
+    // 委外也要先問自主檢：送出問送出前那一站，取回問這家廠商做的
+    if (window.SelfCheck && window.Batch) {
+      const okWos = await SelfCheck.gate([{ wo: Report.current.work_order_no, seq: route.seq }], station, Report._routes && Report._routes.length ? Report._routes : null, kind);
+      if (!okWos) return;
+    }
+    await Report.startNow(station, null, kind);
+  };
   $("#btnOsTripSend").onclick = () => go("os_send");
   bBack.onclick = () => go("os_back");
   $("#btnOsTripCancel").onclick = () => $("#osTripModal").classList.add("hide");

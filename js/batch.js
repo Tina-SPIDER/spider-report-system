@@ -483,6 +483,12 @@ Object.assign(window.I18N.vi, {
     if (!st) return toast(t("bt_need_station"), "err");
     if (B.needMachine(st) && !F.machine) return toast(t("bt_need_machine"), "err");
     if (B.mode(st) === "other" && !F.content.trim()) return toast(t("bt_need_content"), "err");
+    // 開始前先問：前一站有沒有自主檢？沒有的工單退回、不開始
+    if (F.wos.length && !B.mode(st)) {
+      const okWos = await SelfCheck.gate(F.wos.map((w) => ({ wo: w.wo, seq: w.seq })), st, null, B.isOS(st) ? F.trip : null);
+      if (!okWos) { B.drawPicked(); return; }
+      if (okWos.length < F.wos.length) { F.wos.filter((w) => !okWos.includes(w.wo)).forEach((w) => delete F.kinds[w.wo]); F.wos = F.wos.filter((w) => okWos.includes(w.wo)); B.drawPicked(); }
+    }
     let wos = F.wos.map((w) => w.wo);
     if (!wos.length) { if (B.noWoOk(st)) wos = [NOWO]; else return toast(t("bt_need_wo"), "err"); }
     const seqs = {}; F.wos.forEach((w) => { if (w.seq) seqs[w.wo] = w.seq; });
@@ -727,7 +733,7 @@ window.Fav = {
   },
   // 把下拉裡「我的常用」的選項搬到最上面一組
   arrange(sel) {
-    const v = sel.value;
+    const v = sel.value, so = sel.selectedOptions && sel.selectedOptions[0], sq = so ? so.getAttribute("data-seq") : null;
     sel.innerHTML = sel._favHtml;
     const favs = Fav.list(), hit = [...sel.options].filter((o) => Fav.ok(o.value) && favs.includes(o.value));
     if (hit.length) {
@@ -739,6 +745,7 @@ window.Fav = {
     }
     sel.value = v;
     if (sel.value !== v) sel.value = "";
+    else if (sq != null) { const o = [...sel.options].find((x) => x.value === v && x.getAttribute("data-seq") === sq); if (o) o.selected = true; }
   },
   star(sel) {
     const b = sel._favBtn; if (!b) return;
@@ -767,5 +774,108 @@ window.Fav = {
     }
     sel._favBtn = sel.parentNode.querySelector(".fav-btn");
     Fav.arrange(sel); Fav.star(sel);
+  },
+};
+
+// ============================================================
+//  開工前自主檢確認：每一站開始前先問「前一站是否有自主檢？」
+//    有 → 照常開始。沒有 → 退回上一站、擋住不給開始，並自動記一筆到「異常回報」（主管在異常處理看得到）。
+//    沒有前一站（途程第一站）、文書類（畫圖／開單／其他／開會）→ 不問。
+//    委外也要問：送出＝問送出前那一站；取回＝問這家廠商做的；下一站開工時前一站是廠商也照問。
+//    不動資料庫結構：退回紀錄用原本的 incidents 表。查詢失敗時不擋（寧可放行也不要卡住現場）。
+// ============================================================
+Object.assign(window.I18N.zh, {
+  sc_title: "前一站是否有自主檢？", sc_prev: "前一站：{p}", sc_who: "最後報工：{n}", sc_yes: "✔ 有", sc_no: "✘ 沒有", sc_cancel: "取消",
+  sc_multi_title: "這 {n} 張工單，前一站都有自主檢嗎？", sc_all_yes: "✔ 全部都有", sc_some_no: "✘ 有的沒有",
+  sc_pick_title: "哪幾張沒有自主檢？", sc_pick_sub: "勾選的工單會退回上一站，這次不開始。", sc_pick_ok: "確定退回勾選的工單", sc_pick_none: "請至少勾 1 張",
+  sc_blocked_title: "已退回上一站，不能開始", sc_blocked_sub: "請前一站完成自主檢後再開始。已記錄到「異常回報」，主管看得到。", sc_blocked_rest: "其餘 {n} 張繼續開始。", sc_ok: "知道了",
+});
+Object.assign(window.I18N.vi, {
+  sc_title: "Công đoạn trước đã tự kiểm chưa?", sc_prev: "Công đoạn trước: {p}", sc_who: "Người báo công cuối: {n}", sc_yes: "✔ Có", sc_no: "✘ Chưa", sc_cancel: "Hủy",
+  sc_multi_title: "{n} lệnh này, công đoạn trước đều đã tự kiểm chưa?", sc_all_yes: "✔ Tất cả đều có", sc_some_no: "✘ Có lệnh chưa",
+  sc_pick_title: "Lệnh nào chưa tự kiểm?", sc_pick_sub: "Lệnh được chọn sẽ trả về công đoạn trước, lần này không bắt đầu.", sc_pick_ok: "Xác nhận trả về", sc_pick_none: "Hãy chọn ít nhất 1 lệnh",
+  sc_blocked_title: "Đã trả về công đoạn trước, không thể bắt đầu", sc_blocked_sub: "Hãy để công đoạn trước tự kiểm xong rồi mới bắt đầu. Đã ghi vào «Báo bất thường», quản lý sẽ thấy.", sc_blocked_rest: "{n} lệnh còn lại tiếp tục bắt đầu.", sc_ok: "Đã hiểu",
+});
+window.SelfCheck = {
+  CATEGORY: "前站未自主檢",
+  esc: (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"),
+  isDesk: (st) => /^畫圖/.test(st || "") || ["開工作單", "開製程單＋品管單", "其他", "開會"].includes(st),
+  names(st) { const c = Batch.canon(st); return [...new Set([st, c].concat(Batch.alts(c)))]; },
+  _emp: {},
+  async empName(id) {
+    if (!id) return "";
+    if (SelfCheck._emp[id]) return SelfCheck._emp[id];
+    const e = ((Batch.boot && Batch.boot.employees) || []).find((x) => x.id === id);
+    let n = e ? e.name : "";
+    if (!n) { try { const { data } = await sb.from("employees").select("id,name").eq("id", id); n = (data && data[0] && data[0].name) || ""; } catch (_) {} }
+    return (SelfCheck._emp[id] = n);
+  },
+  // 找這張工單在這一站的「前一站」。沒有前一站／前一站是文書 → null。trip＝os_back（委外取回）時，要檢查的就是這家廠商
+  async prev(wo, station, seq, routes, trip) {
+    if (trip === "os_back") return { station, seq: seq || "", type: "加工戶", who: "" };
+    if (!routes) { const { data, error } = await sb.from("work_order_routes").select("seq,station,station_type").eq("work_order_no", wo); if (error) throw error; routes = data || []; }
+    const { data: js, error: e2 } = await sb.from("jobs").select("station,employee_id,end_at,status").eq("work_order_no", wo).eq("status", "done");
+    if (e2) throw e2;
+    const done = (js || []).slice().sort((a, b) => String(b.end_at || "").localeCompare(String(a.end_at || "")));
+    const mine = SelfCheck.names(station), rs = routes.slice().sort((a, b) => String(a.seq).localeCompare(String(b.seq)));
+    let p = null;
+    const i = seq ? rs.findIndex((r) => String(r.seq) === String(seq)) : rs.findIndex((r) => mine.includes(r.station));
+    if (i >= 0) { if (i === 0) return null; p = { station: rs[i - 1].station, seq: rs[i - 1].seq, type: rs[i - 1].station_type }; }
+    else { const j = done.find((x) => !mine.includes(x.station)); if (!j) return null; p = { station: j.station, seq: "", type: "" }; }   // 不在途程裡：看這張單最後做完的是哪一站
+    if (SelfCheck.isDesk(p.station)) return null;
+    if (p.type === "加工戶") { p.who = ""; return p; }
+    const pn = SelfCheck.names(p.station), last = done.find((x) => pn.includes(x.station));
+    p.who = last ? await SelfCheck.empName(last.employee_id) : "";
+    return p;
+  },
+  label: (p) => (p.seq ? p.seq + " " : "") + p.station,
+  async reject(it, station) {
+    const p = it.prev, content = "【退回上一站】工單 " + it.wo + "：要開始「" + (it.seq ? it.seq + " " : "") + station + "」時，前一站「" + SelfCheck.label(p) + "」" + (p.who ? "（最後報工：" + p.who + "）" : "") + "沒有自主檢，已退回，未開工。";
+    try { await sb.from("incidents").insert({ employee_id: App.ME.id, category: SelfCheck.CATEGORY, content }); } catch (_) {}
+  },
+  dlg(html, wide) { return Batch.modal(html, wide); },
+  // items: [{wo, seq}]。回傳可以開始的工單號碼陣列；全部退回或取消 → null
+  async gate(items, station, routes, trip) {
+    const E = SelfCheck.esc, all = items.map((x) => x.wo);
+    if (!items.length || !window.sb || !sb.from || SelfCheck.isDesk(station)) return all;
+    let need;
+    try {
+      const ps = await Promise.all(items.map((it) => SelfCheck.prev(it.wo, station, it.seq, items.length === 1 ? routes : null, trip)));
+      need = items.map((it, i) => Object.assign({}, it, { prev: ps[i] })).filter((x) => x.prev);
+    } catch (_) { return all; }
+    if (!need.length) return all;
+    const line = (x) => `<div class="sc-line"><b>${E(x.wo)}</b><span>${E(t("sc_prev", { p: SelfCheck.label(x.prev) }))}${x.prev.who ? "・" + E(t("sc_who", { n: x.prev.who })) : ""}</span></div>`;
+    const bad = await new Promise((res) => {
+      const one = need.length === 1;
+      const c = SelfCheck.dlg(`<h3>${one ? t("sc_title") : t("sc_multi_title", { n: need.length })}</h3>
+        <div class="sc-list">${need.map(line).join("")}</div>
+        <div class="row sc-btns"><button class="btn danger grow" id="scNo">${one ? t("sc_no") : t("sc_some_no")}</button><button class="btn primary grow" id="scYes">${one ? t("sc_yes") : t("sc_all_yes")}</button></div>
+        <button class="btn ghost" style="width:100%;margin-top:10px" id="scCancel">${t("sc_cancel")}</button>`, !one);
+      c.querySelector("#scYes").onclick = () => { Batch.close(); res([]); };
+      c.querySelector("#scCancel").onclick = () => { Batch.close(); res(null); };
+      c.querySelector("#scNo").onclick = () => {
+        if (one) { Batch.close(); return res(need); }
+        const c2 = SelfCheck.dlg(`<h3>${t("sc_pick_title")}</h3><p class="muted" style="font-size:14px;margin:0 0 10px">${t("sc_pick_sub")}</p>
+          <div class="sc-list">${need.map((x, i) => `<label class="sc-line sc-pick"><input type="checkbox" data-i="${i}"><b>${E(x.wo)}</b><span>${E(t("sc_prev", { p: SelfCheck.label(x.prev) }))}</span></label>`).join("")}</div>
+          <div class="row sc-btns"><button class="btn ghost grow" id="scBack">${t("sc_cancel")}</button><button class="btn danger grow" id="scPickOk">${t("sc_pick_ok")}</button></div>`, true);
+        c2.querySelector("#scBack").onclick = () => { Batch.close(); res(null); };
+        c2.querySelector("#scPickOk").onclick = () => {
+          const pick = [...c2.querySelectorAll("input:checked")].map((x) => need[Number(x.dataset.i)]);
+          if (!pick.length) return window.toast && toast(t("sc_pick_none"), "err");
+          Batch.close(); res(pick);
+        };
+      };
+    });
+    if (bad === null) return null;
+    if (!bad.length) return all;
+    for (const x of bad) await SelfCheck.reject(x, station);
+    const rest = all.filter((w) => !bad.some((x) => x.wo === w));
+    await new Promise((res) => {
+      const c = SelfCheck.dlg(`<h3>⛔ ${t("sc_blocked_title")}</h3><div class="sc-list">${bad.map(line).join("")}</div>
+        <p style="margin:10px 0 14px">${t("sc_blocked_sub")}${rest.length ? "<br>" + t("sc_blocked_rest", { n: rest.length }) : ""}</p>
+        <button class="btn primary" style="width:100%" id="scOk">${t("sc_ok")}</button>`, bad.length > 1);
+      c.querySelector("#scOk").onclick = () => { Batch.close(); res(); };
+    });
+    return rest.length ? rest : null;
   },
 };
