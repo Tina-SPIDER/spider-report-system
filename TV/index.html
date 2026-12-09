@@ -185,7 +185,7 @@
    現場產能看板（電視輪播，同一頁）
    - 上排：全廠／報工完整榜／每個人，自動一個換一個
    - 每一個畫面裡「今天 → 昨天 → 上週 → 上上週」輪流反白，每段 6 秒（一個人 24 秒）
-   - 資料：floor_people()，每 5 分鐘重抓
+   - 資料：floor_people()＋work_orders（全廠訂單達交），每 5 分鐘重抓
    - 鍵盤：← → 換人、空白鍵暫停；網址加 ?demo 看示範資料
    ============================================================ */
 const PERIOD_SEC = 6, REFRESH_SEC = 300;
@@ -291,7 +291,7 @@ function viewPerson(v) {
     card(1, '出勤與報工紀律', plant ? '目標：每人每天完整' : '目標：每天完整', S, (s, p) => m1(s, p, plant), m1foot),
     card(2, '被抽查品檢不確實', '目標：0 單（紅單）', S, m2, () => ''),
     card(3, '良率', `標準 ${PP.TARGET.yield.toFixed(1)}%`, S, m3, m3foot),
-    card(4, '準時達交率（交期）', d4 != null ? `前四週平均 ${Math.round(d4)}%` : `目標 ${PP.TARGET.deliv}%`, S, m4, m4foot),
+    card(4, '訂單準時達交率（全廠）', d4 != null ? `前四週平均 ${Math.round(d4)}%` : `目標 ${PP.TARGET.deliv}%`, S, m4, m4foot),
     card(5, '加班工時', usual != null ? `平常一週 ${f1(usual)} h` : '17:00 後', S, m5, m5foot),
   ].join('');
   const head = plant
@@ -361,7 +361,7 @@ function improvePanel(plant, person, s, p) {
     if (reds.length) rows.push(['紅單', `${L} <em>${reds.length}</em> 張：「${esc(reds[reds.length - 1][2])}」`, 'r']);
   }
   if (s.batchPct != null) rows.push(['合併報工', `${L} <em>${Math.round(s.batchPct)}%</em> 的時間用合併報工`, 'c']);
-  if (s.late) rows.push(['逾期', `${L} 交期到了還沒準時交 <em>${s.late}</em> 張`, '']);
+  if (s.late) rows.push(['逾期', `${L} 全廠訂單交期到了沒準時交 <em>${s.late}</em> 張`, '']);
   return `<div class="panel"><div class="ptitle">持續改善<small>${L}</small></div>
     <div class="imp">${rows.slice(0, 5).map(([a, b, c]) => `<div class="${c}"><b>${a}</b><span>${b}</span></div>`).join('')}</div></div>`;
 }
@@ -396,9 +396,24 @@ function build() {
   const k = views.findIndex((v) => v.id === cur);
   if (k >= 0) { vi = k; render(); } else setView(0, 0);
 }
+// 全廠訂單（交期落在看板區間內的工單）：[工單, 交期, 出貨日]
+async function loadOrders(P) {
+  const out = [];
+  for (let i = 0; ; i += 1000) {
+    const { data, error } = await sb.from('work_orders').select('work_order_no,due_date,shipped_at')
+      .gte('due_date', P.from).lte('due_date', P.today).order('work_order_no').range(i, i + 999);
+    if (error) throw error;
+    (data || []).forEach((w) => out.push([w.work_order_no, w.due_date,
+      w.shipped_at ? new Date(w.shipped_at).toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' }) : null]));
+    if (!data || data.length < 1000) break;
+  }
+  return out;
+}
+function demoOrders(P) { const m = {}; (P.people || []).forEach((p) => (p.wos || []).forEach((w) => (m[w[0]] = w))); return Object.values(m); }
 async function load() {
   try {
     PD = DEMO ? demoPeople() : await (async () => { const { data, error } = await sb.rpc('floor_people', {}); if (error) throw error; return data; })();
+    PD.orders = DEMO ? demoOrders(PD) : await loadOrders(PD).catch(() => undefined);
     skew = new Date(PD.now).getTime() - Date.now(); lastOk = Date.now();
     $('foot').textContent = '資料更新 ' + nowHM();
     build();

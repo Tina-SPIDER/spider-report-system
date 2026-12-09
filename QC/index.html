@@ -257,6 +257,8 @@
     .form label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); font-weight: 600; min-width: 0; }
     .form label.w2 { grid-column: span 2; }
     .form label.wall { grid-column: 1 / -1; }
+    .form .req { color: #f87171; margin-left: 2px; }
+    .form select#fSt optgroup { color: var(--muted); }
     .form input, .form select, .form textarea { width: 100%; }
     .form .btn-group { align-self: flex-start; }
     .form .btn-group button { padding: 8px 18px; font-size: 15px; }
@@ -433,25 +435,25 @@
       <h2 id="fTitle">新增一站</h2>
       <div class="hint" id="fHint">填完按「儲存」，會自動跳到下一項</div>
       <div class="form">
-        <label>項次 <input id="fNo" type="number" inputmode="numeric" min="1"></label>
-        <label>巡檢時間 <input id="fTime" type="time"></label>
-        <label class="w2">單別 <div class="btn-group" id="fType"><button type="button" data-v="一般單">一般單</button><button type="button" data-v="敏感單">敏感單</button></div></label>
-        <label>工單號碼 <input id="fWo" inputmode="numeric" autocomplete="off"></label>
-        <label>抽檢站別/工序 <input id="fSt" list="dlSt" autocomplete="off"><datalist id="dlSt"></datalist></label>
-        <label>球標 <input id="fBall" inputmode="numeric" autocomplete="off" placeholder="沒有就留空"></label>
+        <label><span>項次<span class="req">*</span></span> <input id="fNo" type="number" inputmode="numeric" min="1"></label>
+        <label><span>巡檢時間<span class="req">*</span></span> <input id="fTime" type="time"></label>
+        <label class="w2"><span>單別<span class="req">*</span></span> <div class="btn-group" id="fType"><button type="button" data-v="一般單">一般單</button><button type="button" data-v="敏感單">敏感單</button></div></label>
+        <label><span>工單號碼<span class="req">*</span></span> <input id="fWo" inputmode="numeric" autocomplete="off"></label>
+        <label><span>抽檢站別/工序<span class="req">*</span></span> <select id="fSt"></select></label>
+        <label><span>球標<span class="req">*</span></span> <input id="fBall" autocomplete="off" placeholder="沒有球標請填「無」"></label>
         <label></label>
-        <label>製作員自檢 <input id="fSelf" autocomplete="off" placeholder="照原寫法，例 56.0"></label>
-        <label>品檢員他檢 <input id="fQc" autocomplete="off"></label>
-        <label>品質判定（產品） <div class="btn-group ox" id="fRes"><button type="button" data-v="O">O 合格</button><button type="button" data-v="X">X 異常</button></div></label>
-        <label>行為判定（作業） <div class="btn-group ox" id="fBeh"><button type="button" data-v="O">O 正常</button><button type="button" data-v="X">X 異常</button></div></label>
+        <label><span>製作員自檢<span class="req">*</span></span> <input id="fSelf" autocomplete="off" placeholder="照原寫法，例 56.0"></label>
+        <label><span>品檢員他檢<span class="req">*</span></span> <input id="fQc" autocomplete="off"></label>
+        <label><span>品質判定（產品）<span class="req">*</span></span> <div class="btn-group ox" id="fRes"><button type="button" data-v="O">O 合格</button><button type="button" data-v="X">X 異常</button></div></label>
+        <label><span>行為判定（作業）<span class="req">*</span></span> <div class="btn-group ox" id="fBeh"><button type="button" data-v="O">O 正常</button><button type="button" data-v="X">X 異常</button></div></label>
       </div>
       <div class="form" id="fAb" style="margin-top:10px">
         <label class="wall">異常描述 <input id="fDesc" autocomplete="off"></label>
         <label>後續處置方式 <select id="fAct"><option>無異常</option><option>執行返工</option><option>轉用</option><option>報廢</option><option>其他</option></select></label>
         <label>業務通知狀態 <select id="fNtf"><option>無需通知</option><option>待通知</option><option>已通知</option></select></label>
         <label>結案狀態 <select id="fCls"><option>無異常</option><option>處理中</option><option>已結案</option></select></label>
-        <label>責任人姓名 <input id="fResp" list="dlPeople" autocomplete="off"><datalist id="dlPeople"></datalist></label>
-        <label>損失金額 <input id="fLoss" type="number" inputmode="decimal" min="0" step="any"></label>
+        <label><span>責任人姓名<span class="req">*</span></span> <input id="fResp" list="dlPeople" autocomplete="off"><datalist id="dlPeople"></datalist></label>
+        <label>損失金額 <input id="fLoss" type="number" inputmode="decimal" min="0" step="any" placeholder="算好再補也可以"></label>
       </div>
       <div class="actions">
         <button class="action-btn primary" id="btnSave">儲存</button>
@@ -587,6 +589,9 @@ function liveStore(){
       try { return await get('work_order_no,qty,due_date,shipped_at,customer,team'); }
       catch(e){ if(!/team/.test(errText(e))) throw e;           // 還沒跑 _live_v122_wo_team.sql：先不分隊
         NOTICE.team='work_orders 還沒有組別欄（team），達交率暫時只算全廠'; return await get('work_order_no,qty,due_date,shipped_at,customer'); } },
+    /* 這張工單的製程（自己廠內的工作站，照製程順序；委外加工戶不列） */
+    async routeStations(wo){ const d=chk(await sb.from('work_order_routes').select('seq,station,station_type').eq('work_order_no',wo).order('seq'));
+      return [...new Set(d.filter(r=>r.station_type!=='加工戶').map(r=>r.station))]; },
     /* 敏感單客戶名單；資料表還沒建（沒跑 _live_v123_qc_sensitive.sql）時回傳 null */
     async sensCustomers(){ const {data,error}=await sb.from('qc_sensitive_customers').select('customer').order('customer');
       if(error){ if(error.code==='42P01'||error.code==='PGRST205') return null; throw error; } return data.map(r=>r.customer); },
@@ -639,6 +644,7 @@ function demoStore(){
   return {
     async all(){ return rows.map(r=>({...r})); },
     async workOrders(){ return wos.map(w=>({...w})); },
+    async routeStations(wo){ return /^38/.test(wo) ? ['傳統車床','CNC車床加工','線切割','拋光','品包'] : []; },
     async sensCustomers(){ return [...sens]; },
     async setSensCustomers(add, del){ add.forEach(c=>sens.add(c)); del.forEach(c=>sens.delete(c)); },
     async customers(){ const c={}; wos.forEach(w=>{ c[w.customer]=(c[w.customer]||0)+1; }); return Object.entries(c).map(([customer,n])=>({customer,n})); },
@@ -1334,12 +1340,35 @@ function syncAb(userChange){
     if($('fDesc').value.trim()==='無') $('fDesc').value='';
   }
 }
+// 抽檢站別：下拉選單＝這張工單的製程站（先列）＋全廠製程工站
+const QC_STATIONS = ['傳統車床','傳統車床-免對前斜專用機','傳統車床-5度專用機','乙炔加工','傳統銑床','CNC車床加工','CNC銑床加工','CNC研磨加工',
+  '細孔放電加工','線切割','成型放電','無心研磨','同心研磨','噴砂','拋光','鑽床加工','平面研磨','圓筒磨床','組裝','品包','大型立式車','押出機'];
+let ROUTE_ST = [], routeReq = 0;
+function fillSt(keep){
+  const sel=$('fSt'), cur = keep!==undefined ? keep : sel.value;
+  const opt = s=>`<option value="${esc(s)}">${esc(s)}</option>`;
+  const rest = QC_STATIONS.filter(s=>!ROUTE_ST.includes(s));
+  sel.innerHTML = '<option value="">請選擇</option>'
+    + (ROUTE_ST.length ? `<optgroup label="這張工單的製程">${ROUTE_ST.map(opt).join('')}</optgroup><optgroup label="其他工站">${rest.map(opt).join('')}</optgroup>` : rest.map(opt).join(''));
+  sel.value = cur || '';
+  if (sel.value !== (cur || '')) sel.value = '';      // 以前手打、不在清單裡的站名：修改時要重新選
+}
+async function loadRoute(wo, keep){
+  const my=++routeReq;
+  let list=[]; if(wo){ try{ list=await Store.routeStations(wo); }catch(e){ list=[]; } }
+  if(my!==routeReq) return;
+  ROUTE_ST=list;
+  fillSt(keep!==undefined ? keep : (list.includes($('fSt').value) || !list.length ? $('fSt').value : ''));
+}
+let woTimer=null;
+$('fWo').addEventListener('input', ()=>{ clearTimeout(woTimer); woTimer=setTimeout(()=>loadRoute($('fWo').value.trim()), 400); });
 function resetForm(){
   E.editId=null;
   const next=dayRows().reduce((m,r)=>Math.max(m,+r.no||0),0)+1;
   $('fNo').value=next; $('fTime').value=nowHM();
   if(!segVal('fType')) setSeg('fType','一般單');
-  ['fWo','fSt','fBall','fSelf','fQc','fDesc','fResp','fLoss'].forEach(id=>$(id).value='');
+  ['fWo','fBall','fSelf','fQc','fDesc','fResp','fLoss'].forEach(id=>$(id).value='');
+  ROUTE_ST=[]; routeReq++; fillSt('');
   setSeg('fRes','O'); setSeg('fBeh','O');
   $('fAct').value='無異常'; $('fNtf').value='無需通知'; $('fCls').value='無異常';
   $('fTitle').textContent=`新增一站（第 ${next} 項）`; $('fHint').textContent='填完按「儲存」，會自動跳到下一項';
@@ -1356,7 +1385,7 @@ function fillForm(r){
   const x=r.raw;
   $('fNo').value=x.item_no??''; $('fTime').value=/^\d{1,2}:\d{2}/.test(x.insp_time||'')?x.insp_time.padStart(5,'0').slice(0,5):'';
   setSeg('fType',x.order_type||'一般單');
-  $('fWo').value=x.work_order||''; $('fSt').value=x.station||''; $('fBall').value=x.balloon||''; $('fSelf').value=x.self_check||''; $('fQc').value=x.qc_check||'';
+  $('fWo').value=x.work_order||''; ROUTE_ST=[]; fillSt(x.station||''); loadRoute(x.work_order||'', x.station||''); $('fBall').value=x.balloon||''; $('fSelf').value=x.self_check||''; $('fQc').value=x.qc_check||'';
   setSeg('fRes',x.quality_result||'O'); setSeg('fBeh',x.behavior_result||'O');
   $('fDesc').value=x.defect_desc||''; setOpt('fAct',x.action); setOpt('fNtf',x.notify_status); setOpt('fCls',x.close_status);
   $('fResp').value=x.responsible||''; $('fLoss').value=x.loss_amount??'';
@@ -1372,7 +1401,6 @@ function renderEntry(){
   $('eDate').value=E.date;
   $('eInsp').innerHTML=names.map(n=>`<option${n===E.insp?' selected':''}>${esc(n)}</option>`).join('');
   $('eInsp').disabled=!CAN.mgr;
-  $('dlSt').innerHTML=[...new Set(ALL.map(r=>r.st).filter(s=>s!=='（未填）'))].sort().map(s=>`<option value="${esc(s)}">`).join('');
   $('dlPeople').innerHTML=ROSTER.map(r=>`<option value="${esc(r.name)}">`).join('');
   const list=dayRows(), ng=list.filter(r=>r.res==='X').length;
   $('eCount').textContent=`${dLabel(E.date)}　已填 ${list.length} 站`+(ng?`（品質異常 ${ng}）`:'');
@@ -1393,9 +1421,15 @@ $('btnCancel').onclick=()=>{ E.editId=null; renderEntry(); };
 async function busy(btn, fn){ btn.disabled=true; try{ await fn(); }catch(e){ toast(errText(e),true); } finally{ btn.disabled=false; } }
 $('btnSave').onclick=()=>busy($('btnSave'), async()=>{
   const v=id=>$(id).value.trim(), res=segVal('fRes'), beh=segVal('fBeh'), ab=!$('fAb').classList.contains('hide');
-  if(!v('fSt')) return toast('請填「抽檢站別/工序」',true);
+  // 每一格都要填才能儲存
+  const miss=[['fNo','項次'],['fTime','巡檢時間'],['fWo','工單號碼'],['fSt','抽檢站別/工序'],['fBall','球標（沒有請填「無」）'],['fSelf','製作員自檢'],['fQc','品檢員他檢']]
+    .filter(([id])=>!v(id)).map(([,n])=>n);
+  if(!segVal('fType')) miss.push('單別'); if(!res) miss.push('品質判定'); if(!beh) miss.push('行為判定');
+  if(miss.length){ const first=[['fNo','項次'],['fTime','巡檢時間'],['fWo','工單號碼'],['fSt','抽檢站別/工序'],['fBall','球標（沒有請填「無」）'],['fSelf','製作員自檢'],['fQc','品檢員他檢']].find(([,n])=>n===miss[0]); if(first) $(first[0]).focus();
+    return toast('還沒填：'+miss.join('、'),true); }
   if(res==='X'&&!v('fDesc')) return toast('品質判定是 X，請填「異常描述」',true);
   if(beh==='X'&&!v('fDesc')) return toast('行為判定是 X，請填「異常描述」（例如：未寫上檢表）',true);
+  if((res==='X'||beh==='X')&&!v('fResp')){ $('fResp').focus(); return toast('有異常，請填「責任人姓名」（損失金額可以之後再補）',true); }
   const o={ insp_date:E.date, inspector:E.insp, item_no:v('fNo')?parseInt(v('fNo'),10):null, order_type:segVal('fType')||'一般單',
     insp_time:v('fTime')||null, work_order:v('fWo')||null, station:v('fSt'), balloon:v('fBall')||null, self_check:v('fSelf')||null, qc_check:v('fQc')||null,
     quality_result:res, behavior_result:beh,
