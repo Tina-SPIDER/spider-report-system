@@ -94,7 +94,7 @@ Object.assign(window.I18N.vi, {
   B.st = (code) => (B.boot.stations || []).find((s) => s.code === code) || { code, zh: code, vi: code, mode: null };
   B.stName = (code) => { const s = B.st(code); return window.LANG === "vi" ? (s.vi || s.zh || code) : (s.zh || code); };
   B.isOS = (code) => (B.boot.os_stations || []).includes(code);
-  B.mode = (code) => B.st(code).mode || null;                          // desk / other / meeting
+  B.mode = (code) => B.st(code).mode || (code === "報價" ? "desk" : null);   // 報價比照開單類（資料庫沒有這一站的分類）                          // desk / other / meeting
   B.NO_MACHINE = ["巡檢"];                                             // 不用選機台的站
   B.needMachine = (code) => !!code && !B.isOS(code) && !B.mode(code) && !B.NO_MACHINE.includes(code) && !(window.Report && Report.noMachine(code));
   B.noWoOk = (code) => code === "巡檢" || ["other", "meeting"].includes(B.mode(code));   // 巡檢不用打工單，自動記成「巡檢」
@@ -853,7 +853,7 @@ Object.assign(window.I18N.vi, {
 window.SelfCheck = {
   CATEGORY: "前站未自主檢",
   esc: (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"),
-  isDesk: (st) => /^畫圖/.test(st || "") || ["開工作單", "開製程單＋品管單", "其他", "開會"].includes(st),
+  isDesk: (st) => /^畫圖/.test(st || "") || ["開工作單", "開製程單＋品管單", "報價", "其他", "開會"].includes(st),
   names(st) { const c = Batch.canon(st); return [...new Set([st, c].concat(Batch.alts(c)))]; },
   _emp: {},
   async empName(id) {

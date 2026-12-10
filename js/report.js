@@ -144,7 +144,7 @@ Report.machineList = function () {
 };
 
 // 不用機台的手工／文書站（Tina 2026-12-10）：不選機台，合併報工也不分「架模校正／實機加工／品檢」
-Report.NO_MACHINE = ["開工作單", "開製程單＋品管單", "品包", "巡檢", "噴砂", "乙炔加工", "組裝"];
+Report.NO_MACHINE = ["開工作單", "報價", "開製程單＋品管單", "品包", "巡檢", "噴砂", "乙炔加工", "組裝"];
 Report.noMachine = function (station) {
   if (!station) return false;
   const st = window.Batch && Batch.canon ? Batch.canon(station) : station;
@@ -159,7 +159,7 @@ Report.toggleMachine = function () {
 
 // 臨時工單的站別清單（使用者指定的固定順序，含畫圖／開單等前段作業）
 Report.TEMP_STATIONS = [
-  "畫圖-客戶給圖畫圖", "畫圖-客戶給樣品", "畫圖-從頭到尾設計", "開工作單",
+  "畫圖-客戶給圖畫圖", "畫圖-客戶給樣品", "畫圖-從頭到尾設計", "開工作單", "報價",
   "傳統車床", "傳統車床-免對前斜專用機", "傳統車床-5度專用機", "乙炔加工",
   "傳統銑床", "CNC車床加工", "CNC銑床加工", "CNC研磨加工",
   "細孔放電加工", "線切割", "成型放電", "無心研磨", "同心研磨",
