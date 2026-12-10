@@ -61,8 +61,9 @@ Home.loadWos = async function () {
   const today = Home.today;
 
   // 未來才要做的，只顯示數量提示
-  Home.data.future = all.filter((a) => a.due_date && a.due_date > today).length;
-  const list = all.filter((a) => !a.due_date || a.due_date <= today);
+  const gone = await App.shippedSet(all.map((a) => a.work_order_no));   // 出貨的不再列
+  Home.data.future = all.filter((a) => a.due_date && a.due_date > today && !gone.has(a.work_order_no)).length;
+  const list = all.filter((a) => (!a.due_date || a.due_date <= today) && !gone.has(a.work_order_no));
   if (!list.length) { Home.data.wos = []; return; }
 
   const nos = [...new Set(list.map((a) => a.work_order_no))];
@@ -226,7 +227,8 @@ Home.calcLoad = async function (empIds) {
 
   const { data: asg } = await sb.from("assignments")
     .select("employee_id,work_order_no,station,due_date").in("employee_id", empIds);
-  const list = (asg || []).filter((a) => !a.due_date || (a.due_date >= sKey && a.due_date <= eKey));
+  const gone = await App.shippedSet((asg || []).map((a) => a.work_order_no));
+  const list = (asg || []).filter((a) => (!a.due_date || (a.due_date >= sKey && a.due_date <= eKey)) && !gone.has(a.work_order_no));
   const nos = [...new Set(list.map((a) => a.work_order_no))].slice(0, 500);
   if (!nos.length) return { avail, per };
 

@@ -32,7 +32,7 @@
     fl_red_ack: "我知道了", fl_red_acked: "已確認，請改善", fl_red_more: "還有 {n} 張",
     fl_abn_title: "異常計時", fl_abn_hint: "遇到品質異常、插單、設備故障…按「異常開始」，你進行中的報工會自動暫停（不算製作工時），異常時間另外累計。",
     fl_abn_start: "⚠ 異常開始", fl_abn_end: "異常結束", fl_abn_now: "異常中", fl_abn_pick: "選異常類別",
-    fl_abn_wo: "相關工單（選填）", fl_abn_note: "說明（選填）", fl_abn_note_req: "請說明是什麼異常", fl_abn_go: "開始計時",
+    fl_abn_wo: "相關工單（必填）", fl_abn_note: "說明（必填）", fl_abn_wo_req: "請填相關工單", fl_abn_note_req: "請說明是什麼異常", fl_abn_go: "開始計時",
     fl_abn_started: "異常計時開始，進行中的報工已暫停", fl_abn_ended: "異常 {m}，報工已自動繼續",
     fl_abn_paused: "已暫停 {n} 筆報工", fl_abn_end_q: "異常處理好了嗎？按確定後，剛才暫停的報工會自動繼續。",
     fl_c_quality: "品質異常", fl_c_insert: "插單", fl_c_break: "設備故障", fl_c_material: "待料", fl_c_drawing: "等圖面／等確認", fl_c_other: "其他",
@@ -59,7 +59,7 @@
     fl_red_ack: "Tôi đã biết", fl_red_acked: "Đã xác nhận, hãy cải thiện", fl_red_more: "Còn {n} phiếu",
     fl_abn_title: "Tính giờ bất thường", fl_abn_hint: "Gặp lỗi chất lượng, chen đơn, hỏng máy… bấm «Bắt đầu bất thường»: công việc đang làm sẽ tự tạm dừng (không tính giờ sản xuất), giờ bất thường tính riêng.",
     fl_abn_start: "⚠ Bắt đầu bất thường", fl_abn_end: "Kết thúc bất thường", fl_abn_now: "Đang bất thường", fl_abn_pick: "Chọn loại bất thường",
-    fl_abn_wo: "Lệnh SX liên quan (không bắt buộc)", fl_abn_note: "Ghi chú (không bắt buộc)", fl_abn_note_req: "Hãy ghi rõ bất thường gì", fl_abn_go: "Bắt đầu tính giờ",
+    fl_abn_wo: "Lệnh SX liên quan (bắt buộc)", fl_abn_note: "Ghi chú (bắt buộc)", fl_abn_wo_req: "Hãy nhập lệnh SX liên quan", fl_abn_note_req: "Hãy ghi rõ bất thường gì", fl_abn_go: "Bắt đầu tính giờ",
     fl_abn_started: "Bắt đầu tính giờ bất thường, công việc đang làm đã tạm dừng", fl_abn_ended: "Bất thường {m}, công việc đã tự tiếp tục",
     fl_abn_paused: "Đã tạm dừng {n} công việc", fl_abn_end_q: "Đã xử lý xong chưa? Bấm xác nhận, công việc vừa tạm dừng sẽ tự tiếp tục.",
     fl_c_quality: "Lỗi chất lượng", fl_c_insert: "Chen đơn", fl_c_break: "Hỏng máy", fl_c_material: "Chờ vật liệu", fl_c_drawing: "Chờ bản vẽ / xác nhận", fl_c_other: "Khác",
@@ -362,14 +362,16 @@
     c.querySelector("#flAbnCancel").onclick = F.close;
     c.querySelector("#flAbnGo").onclick = async (e) => {
       if (!cat) return toast(t("fl_abn_pick"), "err");
+      const wo = c.querySelector("#flAbnWo").value.trim();
+      if (!wo) { c.querySelector("#flAbnWo").focus(); return toast(t("fl_abn_wo_req"), "err"); }
       let note = c.querySelector("#flAbnNote").value.trim();
+      if (!note) { c.querySelector("#flAbnNote").focus(); return toast(t("fl_abn_note_req"), "err"); }
       let category = cat;
       if (cat === "其他") {
-        if (!note) { c.querySelector("#flAbnNote").focus(); return toast(t("fl_abn_note_req"), "err"); }
         category = "其他：" + note.slice(0, 30); note = note.length > 30 ? note : "";
       }
       e.target.disabled = true;
-      const { data, error } = await sb.rpc("abn_start", { p_category: category, p_note: note || null, p_wo: c.querySelector("#flAbnWo").value.trim() || null });
+      const { data, error } = await sb.rpc("abn_start", { p_category: category, p_note: note || null, p_wo: wo });
       e.target.disabled = false;
       if (error) return toast(errMsg(error), "err");
       F.close();

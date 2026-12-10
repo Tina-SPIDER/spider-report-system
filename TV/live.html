@@ -495,10 +495,24 @@ function build() {
 /* ============================================================
    資料
    ============================================================ */
+// 全廠訂單（交期落在看板區間內的工單）：[工單, 交期, 出貨日]
+async function loadOrders(P) {
+  const out = [];
+  for (let i = 0; ; i += 1000) {
+    const { data, error } = await sb.from('work_orders').select('work_order_no,due_date:due_date_original,shipped_at')
+      .gte('due_date_original', P.from).lte('due_date_original', P.today).order('work_order_no').range(i, i + 999);
+    if (error) throw error;
+    (data || []).forEach((w) => out.push([w.work_order_no, w.due_date,
+      w.shipped_at ? new Date(w.shipped_at).toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' }) : null]));
+    if (!data || data.length < 1000) break;
+  }
+  return out;
+}
 async function loadPeople() {
   if (PEOPLE === '0') return;
   try {
     PD = DEMO ? demoPeople() : await (async () => { const { data, error } = await sb.rpc('floor_people', {}); if (error) throw error; return data; })();
+    if (!DEMO) PD.orders = await loadOrders(PD).catch(() => undefined);   // 達交：全廠訂單、看原始交期
     if (PEOPLE === 'only') { skew = new Date(PD.now).getTime() - Date.now(); lastOk = Date.now(); $('foot').textContent = '資料更新 ' + tHM(PD.now); }
     build();
   } catch (e) {

@@ -229,3 +229,22 @@ window.renderActiveView = function () {
 };
 
 document.addEventListener("DOMContentLoaded", App.init);
+
+// 已出貨或已收起的工單要從報工清單移除（資料庫不刪）。傳工單號清單，回傳其中不用列的。
+App.shippedSet = async function (nos) {
+  const out = new Set(), list = [...new Set(nos)];
+  for (let i = 0; i < list.length; i += 200) {
+    const { data } = await sb.from("work_orders").select("*").in("work_order_no", list.slice(i, i + 200));
+    (data || []).forEach((w) => { if (w.shipped_at || w.list_hidden_at) out.add(w.work_order_no); });
+  }
+  return out;
+};
+
+// 數量防呆：報廢比整張工單還多＝擋下來；超過工單數量、或報廢比完成多＝問一次。回傳 true 才可以送出。
+App.qtyGuard = function (wo, qty, scrap, total, warn) {
+  qty = Number(qty) || 0; scrap = Number(scrap) || 0; total = Number(total) || 0;
+  const p = { wo, q: qty, s: scrap, t: total || "—" };
+  if (total && scrap > total) { warn(t("qg_block", p)); return false; }
+  if ((total && qty + scrap > total) || scrap > qty) return confirm(t("qg_ask", p));
+  return true;
+};

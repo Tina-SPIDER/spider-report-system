@@ -109,7 +109,8 @@ Admin.loadLoad = async function () {
   ]);
   const staff = emps || [];
   // 期間內或沒排日期的指派都算進來（沒排日期＝隨時可能要做）
-  const asg = (assigns || []).filter((a) => !a.due_date || (a.due_date >= sKey && a.due_date <= eKey));
+  const gone = await App.shippedSet((assigns || []).map((a) => a.work_order_no));
+  const asg = (assigns || []).filter((a) => (!a.due_date || (a.due_date >= sKey && a.due_date <= eKey)) && !gone.has(a.work_order_no));
   const nos = [...new Set(asg.map((a) => a.work_order_no))];
 
   // 進行中的報工要全抓，不能只看「有被指派的工單」——
@@ -427,11 +428,15 @@ Admin.loadShip = async function () {
     return;
   }
 
-  const { data: wos, error } = await sb.from("work_orders")
-    .select("work_order_no,customer,product_name,qty,shipped_at")
-    .order("work_order_no", { ascending: false }).limit(2000);
-  if (error) return toast(t("err") + ": " + error.message, "err");
-  const all = wos || [];
+  const all = [];
+  let cols = "*";
+  for (let i = 0; ; i += 1000) {
+    const { data, error } = await sb.from("work_orders").select(cols)
+      .order("work_order_no", { ascending: false }).range(i, i + 999);
+    if (error) return toast(t("err") + ": " + error.message, "err");
+    all.push(...(data || []));
+    if ((data || []).length < 1000) break;
+  }
 
   if (mode === "shipped") {
     const rows = all.filter((w) => w.shipped_at)
@@ -440,7 +445,7 @@ Admin.loadShip = async function () {
   }
 
   // 未出貨的工單，判斷「最後一站是否做滿」
-  const pend = all.filter((w) => !w.shipped_at);
+  const pend = all.filter((w) => !w.shipped_at && !w.list_hidden_at);   // 收起的舊單不列在待出貨
   const nos = pend.map((w) => w.work_order_no);
   const ready = {};
   for (const part of [nos.slice(0, 1000)]) {
@@ -481,13 +486,18 @@ Admin.paintShip = function (rows, ready, isShipped) {
   if (!rows.length) { box.innerHTML = `<p class="muted">${t("no_data")}</p>`; return; }
   const today = fmtDate(new Date());
   const head = `<tr><th>${t("wo_no")}</th><th>${t("customer")}</th><th>${t("product")}</th>
-    <th class="r">${t("wo_qty")}</th><th>${t("ship_last")}</th><th>${t("ship_done_at")}</th>
+    <th class="r">${t("wo_qty")}</th><th>${t("ship_due_orig")}</th><th>${t("ship_due_new")}</th><th>${t("ship_last")}</th><th>${t("ship_done_at")}</th>
     <th>${t("status")}</th><th>${t("actions")}</th></tr>`;
   const body = rows.map((w) => {
     const rd = (ready || {})[w.work_order_no];
     const doneAt = rd && rd.at ? fmtDate(rd.at) : "";
+    const orig = w.due_date_original || w.due_date || "";
+    const hit = w.shipped_at && orig
+      ? (w.shipped_at <= orig ? ` <span class="badge go">${t("pg_ontime")}</span>` : ` <span class="badge err">${t("pg_late")}</span>`) : "";
+    const changed = w.due_changed_at
+      ? `<span title="${String(w.due_change_reason || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;")}">${w.due_date}</span>` : "";
     const badge = w.shipped_at
-      ? `<span class="badge go">${t("ship_done")} ${w.shipped_at}</span>`
+      ? `<span class="badge go">${t("ship_done")} ${w.shipped_at}</span>${hit}`
       : rd ? `<span class="badge warn">${t("ship_ready")}</span>`
       : `<span class="badge mute">${t("ship_making")}</span>`;
     const act = w.shipped_at
@@ -496,7 +506,7 @@ Admin.paintShip = function (rows, ready, isShipped) {
            <input type="date" class="cell" value="${doneAt || today}" data-shd="${w.work_order_no}" style="width:150px">
            <button class="btn small go" data-ship="${w.work_order_no}">${t("ship_confirm")}</button></span>`;
     return `<tr><td>${w.work_order_no}</td><td>${w.customer || ""}</td><td>${w.product_name || ""}</td>
-      <td class="r">${w.qty != null ? w.qty : ""}</td><td>${rd ? rd.station : ""}</td><td>${doneAt}</td>
+      <td class="r">${w.qty != null ? w.qty : ""}</td><td>${orig}</td><td>${changed}</td><td>${rd ? rd.station : ""}</td><td>${doneAt}</td>
       <td>${badge}</td><td>${act}</td></tr>`;
   }).join("");
   box.innerHTML = `<table>${head}${body}</table>`;
@@ -1412,9 +1422,19 @@ Admin.initOs = function () {
 
 Admin.loadOs = async function () {
   // 只看目前還在系統裡的工單（舊單清掉後不會殘留）
+  // 超過 1000 筆要分批抓完，不然新工單會漏掉
+  const every = async (make) => {
+    const out = [];
+    for (let i = 0; ; i += 1000) {
+      const { data, error } = await make().range(i, i + 999);
+      if (error) return { data: null, error };
+      out.push(...(data || []));
+      if ((data || []).length < 1000) return { data: out, error: null };
+    }
+  };
   const [{ data: routes, error: e1 }, { data: wos }] = await Promise.all([
-    sb.from("work_order_routes").select("*").eq("station_type", "加工戶").order("work_order_no").limit(1000),
-    sb.from("work_orders").select("work_order_no,product_name,customer,qty,due_date").limit(1000),
+    every(() => sb.from("work_order_routes").select("*").eq("station_type", "加工戶").order("work_order_no").order("seq")),
+    every(() => sb.from("work_orders").select("work_order_no,product_name,customer,qty,due_date").order("work_order_no")),
   ]);
   if (e1) return toast(t("err") + ": " + e1.message, "err");
   const woMap = {};
@@ -2396,7 +2416,7 @@ Admin.showProgressDetail = async function (wo) {
 
   // 交期狀態：已出貨看出貨日 vs 交期，沒出貨看今天 vs 交期
   const w = woRes.data;
-  const due = w.due_date || null;
+  const due = w.due_date_original || w.due_date || null;
   const today = fmtDate(new Date());
   let stCls = "mute", stTxt = t("pg_nodue");
   if (due) {
@@ -2411,7 +2431,7 @@ Admin.showProgressDetail = async function (wo) {
       <span class="k">${t("customer")}</span><span>${w.customer || ""}</span>
       <span class="k">${t("product")}</span><span>${w.product_name || ""}</span>
       ${hasTotal ? `<span class="k">${t("wo_qty")}</span><span><strong>${total}</strong></span>` : ""}
-      <span class="k">${t("ld_due")}</span><span><strong>${due || "—"}</strong>${w.shipped_at ? `　<small class="muted">${t("ship_done")} ${w.shipped_at}</small>` : ""}</span>
+      <span class="k">${t("ld_due")}</span><span><strong>${due || "—"}</strong>${w.due_changed_at ? `　<small class="muted">${t("ship_due_new")} ${w.due_date}</small>` : ""}${w.shipped_at ? `　<small class="muted">${t("ship_done")} ${w.shipped_at}</small>` : ""}</span>
       <span class="k">${t("progress_pct")}</span><span><strong>${doneCount}/${inhouse.length}（${pct}%）</strong></span>
     </div>
     <div class="pg-status ${stCls}">${stTxt}</div>

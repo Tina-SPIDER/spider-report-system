@@ -40,9 +40,11 @@ window.I18N = {
     cal_no_date: "未排日期", cal_no_date_n: "另有 {n} 張工單沒有指定日期",
     cal_pick_day: "點日期看那天要做的工單",
     cal_day_empty: "這天沒有排工單", cal_n_wo: "共 {n} 張",
-    cal_manual: "人工調整", cal_manual_tip: "這張交期已由主管人工調整，ERP 匯入不會覆蓋",
+    cal_manual: "交期改過", cal_manual_tip: "這張交期已經改過一次，不能再改",
+    cal_due_reason: "工單 {wo}\n原始交期 {o} → 改成 {d}\n\n每張工單只能改一次，改了不能還原；達交率仍看原始交期。\n請填變更原因：",
+    cal_locked: "交期已改過一次（原始 {o}）", cal_not_moved: "沒填原因，交期沒有改", qg_block: "工單 {wo}：報廢 {s} 顆比整張工單數量 {t} 顆還多，請重新確認", qg_ask: "工單 {wo} 數量請再確認\n\n工單數量：{t}\n完成：{q}　報廢：{s}\n\n按「確定」＝數量正確，送出\n按「取消」＝回去修改", zero_end_ask: "這筆工時 0 分、完成數量 0，是不是按錯了？\n\n按「確定」＝照樣結束\n按「取消」＝不結束，繼續計時", zero_end_kept: "沒有結束，仍在計時中", ship_due_orig: "原始交期", ship_due_new: "改後交期",
     cal_move_to: "改期至", cal_moved: "{wo} 已改到 {d}", cal_move_fail: "改期失敗",
-    cal_reset_erp: "交回 ERP", cal_reset_ask: "把這張工單的交期交回 ERP 管理？之後匯入會覆蓋成 ERP 的日期。",    cal_mode_day: "日", cal_mode_week: "週", cal_mode_month: "月",
+    cal_mode_day: "日", cal_mode_week: "週", cal_mode_month: "月",
     cal_src_mine: "我的指派", cal_src_due: "工單交期", cal_in_view: "目前檢視",
 
     // 我的看板
@@ -319,9 +321,11 @@ window.I18N = {
     cal_no_date: "Chưa xếp ngày", cal_no_date_n: "Còn {n} đơn chưa chỉ định ngày",
     cal_pick_day: "Bấm vào ngày để xem đơn hôm đó",
     cal_day_empty: "Ngày này không có đơn", cal_n_wo: "Tổng {n} đơn",
-    cal_manual: "Chỉnh tay", cal_manual_tip: "Hạn giao này do quản lý chỉnh tay, ERP sẽ không ghi đè",
+    cal_manual: "Đã đổi hạn", cal_manual_tip: "Hạn giao đã đổi một lần, không đổi được nữa",
+    cal_due_reason: "Đơn {wo}\nHạn gốc {o} → đổi thành {d}\n\nMỗi đơn chỉ được đổi một lần, không hoàn tác; tỷ lệ đúng hạn vẫn tính theo hạn gốc.\nNhập lý do:",
+    cal_locked: "Hạn giao đã đổi một lần (hạn gốc {o})", cal_not_moved: "Chưa nhập lý do, hạn giao không đổi", qg_block: "Đơn {wo}: phế phẩm {s} nhiều hơn tổng số lượng đơn {t}, hãy kiểm tra lại", qg_ask: "Kiểm tra lại số lượng đơn {wo}\n\nSố lượng đơn: {t}\nHoàn thành: {q}  Phế: {s}\n\nOK = đúng, gửi\nCancel = quay lại sửa", zero_end_ask: "Lượt này 0 phút và số lượng 0, có phải bấm nhầm không?\n\nOK = vẫn kết thúc\nCancel = không kết thúc, tiếp tục tính giờ", zero_end_kept: "Chưa kết thúc, vẫn đang tính giờ", ship_due_orig: "Hạn gốc", ship_due_new: "Hạn sau khi đổi",
     cal_move_to: "Đổi sang", cal_moved: "{wo} đã đổi sang {d}", cal_move_fail: "Đổi ngày thất bại",
-    cal_reset_erp: "Trả về ERP", cal_reset_ask: "Trả hạn giao đơn này về cho ERP quản lý? Lần nhập sau sẽ ghi đè theo ngày của ERP.",    cal_mode_day: "Ngày", cal_mode_week: "Tuần", cal_mode_month: "Tháng",
+    cal_mode_day: "Ngày", cal_mode_week: "Tuần", cal_mode_month: "Tháng",
     cal_src_mine: "Được giao", cal_src_due: "Hạn giao", cal_in_view: "Đang xem",
 
     home_running: "Đang làm", home_wo: "Đơn cần làm hôm nay", home_todo: "Việc cần xong hôm nay",

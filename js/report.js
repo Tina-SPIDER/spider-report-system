@@ -618,6 +618,8 @@ Report.loadAssignments = async function () {
   const { data, error } = await sb.from("assignments").select("work_order_no,station,due_date,assigned_by").eq("employee_id", App.ME.id).order("due_date", { ascending: true, nullsFirst: false });
   if (error) { box.innerHTML = ""; return; }
   let list = data || [];
+  const gone = await App.shippedSet(list.map((a) => a.work_order_no));   // 出貨的不再列
+  list = list.filter((a) => !gone.has(a.work_order_no));
   if (list.length === 0) { box.innerHTML = `<p class="muted">${t("no_assignments")}</p>`; return; }
   const nos = [...new Set(list.map((a) => a.work_order_no))];
   const { data: wos } = await sb.from("work_orders").select("work_order_no,customer,product_name,qty").in("work_order_no", nos);
@@ -1030,6 +1032,17 @@ Report.confirmFinish = async function () {
     return toast(t("pg_required"), "err");
   }
   const scrap =$("#finScrap").value === "" ? null : Number($("#finScrap").value);
+  // 工時 0 分、完成與報廢都是 0：多半是按錯，先問一次
+  const zj = (Report.jobs || []).find((x) => String(x.id) === String(id));
+  if (zj && !qty && !scrap) {
+    const openPause = zj.paused_at ? Date.now() - new Date(zj.paused_at).getTime() : 0;
+    const worked = (Date.now() - new Date(zj.start_at).getTime() - openPause) / 60000 - Number(zj.paused_minutes || 0);
+    if (worked < 1 && !confirm(t("zero_end_ask"))) return;
+  }
+  if (zj) {
+    const { data: wq } = await sb.from("work_orders").select("qty").eq("work_order_no", zj.work_order_no).maybeSingle();
+    if (!App.qtyGuard(zj.work_order_no, qty, scrap, wq && wq.qty, (m) => { $("#finScrap").focus(); toast(m, "err"); })) return;
+  }
   const note = $("#finNote").value.trim() || null;
   const workContent = $("#finWork").value.trim() || null;
   const { data, error } = await sb.rpc("end_job", {

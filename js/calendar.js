@@ -63,21 +63,17 @@ Cal.load = async function () {
     const all = data || [];
     Cal.noDate = all.filter((a) => !a.due_date);
     mineWos = all.filter((a) => a.due_date && a.due_date >= sKey && a.due_date <= eKey);
+    const gone = await App.shippedSet(mineWos.map((a) => a.work_order_no));   // 出貨的不再列
+    mineWos = mineWos.filter((a) => !gone.has(a.work_order_no));
   } else { Cal.noDate = []; }
 
   // 2) 交期落在範圍內的工單
   let dueWos = [];
   if (Cal.srcDue) {
-    // due_date_manual 欄位可能還沒建，沒有就退回不帶它的查詢
-    let res = await sb.from("work_orders")
-      .select("work_order_no,customer,product_name,qty,due_date,due_date_manual")
+    // 出貨或收起的工單不列在行事曆
+    const res = await sb.from("work_orders").select("*").is("shipped_at", null)
       .gte("due_date", sKey).lte("due_date", eKey).order("due_date").limit(2000);
-    if (res.error) {
-      res = await sb.from("work_orders")
-        .select("work_order_no,customer,product_name,qty,due_date")
-        .gte("due_date", sKey).lte("due_date", eKey).order("due_date").limit(2000);
-    }
-    dueWos = res.data || [];
+    dueWos = (res.data || []).filter((w) => !w.list_hidden_at);
   }
 
   // 補齊指派工單的客戶/品名/數量
@@ -124,7 +120,7 @@ Cal.load = async function () {
     push(w.due_date, {
       type: "due", work_order_no: w.work_order_no, customer: w.customer,
       product_name: w.product_name, total: Number(w.qty) || null,
-      manual: !!w.due_date_manual,
+      manual: !!w.due_changed_at, due: w.due_date, orig: w.due_date_original || w.due_date, why: w.due_change_reason || "",
     });
   });
 
@@ -180,10 +176,11 @@ Cal.chip = function (it, day) {
   const who = it.customer || "";
   const name = calShortName(it.product_name);
   const qty = it.total && it.total > 1 ? ` ×${it.total}` : "";
-  const drag = Cal.canMove()
+  const locked = it.type === "due" && it.manual;      // 交期改過一次就鎖住
+  const drag = Cal.canMove() && !locked
     ? ` draggable="true" data-wo="${calAttr(it.work_order_no)}" data-type="${it.type}" data-from="${day}"` : "";
   const tip = [who, it.work_order_no, it.product_name, it.manual ? t("cal_manual_tip") : ""].filter(Boolean).join(" · ");
-  return `<span class="cal-chip ${cls}${it.finished ? " done" : ""}${Cal.canMove() ? " movable" : ""}${it.manual ? " manual" : ""}"${drag} title="${calAttr(tip)}">
+  return `<span class="cal-chip ${cls}${it.finished ? " done" : ""}${Cal.canMove() && !locked ? " movable" : ""}${it.manual ? " manual" : ""}"${drag} title="${calAttr(tip)}">
     <span class="chip-l1">${it.type === "mine" ? "📌" : "📅"} ${calEsc(who)} ${calEsc(it.work_order_no)}${qty}${it.manual ? " ✎" : ""}</span>
     ${name ? `<span class="chip-l2">${calEsc(name)}</span>` : ""}</span>`;
 };
@@ -196,7 +193,11 @@ Cal.move = async function (wo, type, toDay) {
       .update({ due_date: toDay }).eq("work_order_no", wo).eq("employee_id", App.ME.id);
     if (error) return toast(friendlyErr(error), "err");
   } else {
-    const { error } = await sb.rpc("set_wo_due_date", { p_wo: wo, p_date: toDay });
+    const it = Object.values(Cal.byDay).flat().find((x) => x.type === "due" && x.work_order_no === wo) || {};
+    if (it.manual) return toast(t("cal_locked", { o: it.orig }), "err");
+    const why = (prompt(t("cal_due_reason", { wo, o: it.orig || "—", d: toDay })) || "").trim();
+    if (!why) { toast(t("cal_not_moved"), "err"); return Cal.render(); }
+    const { error } = await sb.rpc("set_wo_due_date", { p_wo: wo, p_date: toDay, p_reason: why });
     if (error) return toast(t("cal_move_fail") + "：" + friendlyErr(error), "err");
   }
   toast(t("cal_moved", { wo, d: toDay }), "ok");
@@ -271,10 +272,11 @@ Cal.paintDay = function () {
       : `<span class="badge mute">📅 ${t("cal_src_due")}</span>`;
     const manualTag = a.manual ? `<span class="badge warn">✎ ${t("cal_manual")}</span>` : "";
     // 手機拖不動，主管在這裡直接改日期
-    const mover = Cal.canMove()
+    const mover = a.type === "due" && a.manual
+      ? `<div class="job-sub">🔒 ${t("cal_locked", { o: a.orig })}${a.why ? "：" + calEsc(a.why) : ""}</div>`
+      : Cal.canMove()
       ? `<div class="job-sub cal-mover">${t("cal_move_to")}
            <input type="date" value="${key}" data-mv="${calEsc(a.work_order_no)}" data-mvtype="${a.type}" style="width:160px">
-           ${a.manual && a.type === "due" ? `<button class="btn small ghost" data-reset="${calEsc(a.work_order_no)}">${t("cal_reset_erp")}</button>` : ""}
          </div>` : "";
     return `<div class="job-card${a.finished ? " home-done" : ""}" style="border-left-color:${a.type === "mine" ? "var(--go)" : "var(--c1)"}">
       <div class="job-head"><strong>${calEsc(a.customer || "")} ${calEsc(a.work_order_no)}</strong>
@@ -288,15 +290,6 @@ Cal.paintDay = function () {
   });
   $$("#calDay input[data-mv]").forEach((inp) => {
     inp.onchange = () => { if (inp.value && inp.value !== key) Cal.move(inp.dataset.mv, inp.dataset.mvtype, inp.value); };
-  });
-  $$("#calDay button[data-reset]").forEach((b) => {
-    b.onclick = async () => {
-      if (!confirm(t("cal_reset_ask"))) return;
-      const { error } = await sb.rpc("set_wo_due_date", { p_wo: b.dataset.reset, p_date: null });
-      if (error) return toast(friendlyErr(error), "err");
-      toast(t("saved"), "ok");
-      await Cal.render();
-    };
   });
 };
 

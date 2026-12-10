@@ -127,7 +127,7 @@ Object.assign(window.I18N.vi, {
   B.loadRouteStations = async function () {
     if (B.routeSt || !sb.from) return;
     try {
-      const { data: ws, error } = await sb.from("work_orders").select("work_order_no").is("shipped_at", null).limit(3000);
+      const { data: ws, error } = await sb.from("work_orders").select("work_order_no").is("shipped_at", null).is("list_hidden_at", null).limit(3000);
       if (error) throw error;
       const nos = (ws || []).map((w) => w.work_order_no), set = new Set();
       for (let i = 0; i < nos.length; i += 100) {
@@ -604,6 +604,10 @@ Object.assign(window.I18N.vi, {
         }
       });
       if (err) { errBox.textContent = err; errBox.classList.remove("hide"); return; }
+      if (!os) for (const it of items) {          // 數量防呆（逐張工單）
+        const wq = (b.items || []).find((x) => x.wo === it.wo);
+        if (!App.qtyGuard(it.wo, it.qty, it.scrap, wq && wq.wo_qty, (m) => { errBox.textContent = m; errBox.classList.remove("hide"); })) return;
+      }
       const ok = q1("#btQOk", c); ok.disabled = true;
       try { await onOk(items, (q1("#btDue", c) || {}).value || null, q1("#btNote", c).value.trim() || null); B.close(); }
       catch (e) { errBox.textContent = B.msg(e).text; errBox.classList.remove("hide"); ok.disabled = false; }
@@ -645,6 +649,8 @@ Object.assign(window.I18N.vi, {
   B.openEnd = function (b) {
     B.qtyForm(b, t("bt_end_title", { no: b.batch_no }), t("bt_confirm_end"), async (items, due, note) => {
       const round = items.some((i) => i.back != null);
+      // 工時 0 分、完成與報廢都是 0：多半是按錯，先問一次（委外送收不算）
+      if (!b.trip && B.liveMin(b) < 1 && items.every((i) => !i.qty && !i.scrap) && !confirm(t("zero_end_ask"))) throw new Error("BATCH_KEPT|" + t("zero_end_kept"));
       const r = round
         ? await B.rpc("batch_end_round", { p_batch: b.id, p_items: items, p_note: note })
         : await B.rpc("batch_end", { p_batch: b.id, p_items: items, p_due_back: due, p_note: note });

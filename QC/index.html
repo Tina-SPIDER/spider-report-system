@@ -583,12 +583,12 @@ function liveStore(){
     async workOrders(fromIso, toIso){ const nx=addDays(toIso,1);
       const get = async cols => { let out=[], i=0;
         for(;;){ const d=chk(await sb.from('work_orders').select(cols)
-            .or(`and(due_date.gte.${fromIso},due_date.lt.${nx}),and(shipped_at.gte.${fromIso},shipped_at.lt.${nx})`).order('work_order_no').range(i,i+999));
+            .gte('due_date_original',fromIso).lt('due_date_original',nx).order('work_order_no').range(i,i+999));
           out=out.concat(d); if(d.length<1000) break; i+=1000; }
         return out; };
-      try { return await get('work_order_no,qty,due_date,shipped_at,customer,team'); }
+      try { return await get('work_order_no,qty,due_date:due_date_original,shipped_at,customer,team'); }
       catch(e){ if(!/team/.test(errText(e))) throw e;           // 還沒跑 _live_v122_wo_team.sql：先不分隊
-        NOTICE.team='work_orders 還沒有組別欄（team），達交率暫時只算全廠'; return await get('work_order_no,qty,due_date,shipped_at,customer'); } },
+        NOTICE.team='work_orders 還沒有組別欄（team），達交率暫時只算全廠'; return await get('work_order_no,qty,due_date:due_date_original,shipped_at,customer'); } },
     /* 這張工單的製程（自己廠內的工作站，照製程順序；委外加工戶不列） */
     async routeStations(wo){ const d=chk(await sb.from('work_order_routes').select('seq,station,station_type').eq('work_order_no',wo).order('seq'));
       return [...new Set(d.filter(r=>r.station_type!=='加工戶').map(r=>r.station))]; },
@@ -662,7 +662,7 @@ const Store = DEMO ? demoStore() : liveStore();
 /* ============================================================
    把資料庫的列算成看板要的格式（對應原 Apps Script 的 getDashboardPayload）
      ① qc_inspections        → 每日 × 隊別的巡檢站數、合格、敏感單，以及異常清單
-     ② 報工 APP work_orders  → 應出＝交期在那天的工單；實出＝出貨日在那天的工單
+     ② 報工 APP work_orders  → 到期＝原始交期在那天的工單；準時＝其中出貨日不晚於原始交期的
         隊別看 work_orders.team（A組→A隊、B組→B隊）；沒有組別的工單只算進全廠合計
         敏感單＝工單客戶在 qc_sensitive_customers 名單裡
    ============================================================ */
@@ -720,8 +720,12 @@ function buildPayload(insRows, wos, sensList){
     const due = w.due_date ? String(w.due_date).slice(0,10) : '', ship = w.shipped_at ? String(w.shipped_at).slice(0,10) : '';
     const qty = Number(w.qty) || 0, team = woTeam(w.team);   // 沒有組別的工單只算進全廠合計
     const sens = sensSet.has(custKey(w.customer)) ? 1 : 0;   // 客戶在敏感單客戶名單 → 敏感單
-    if (due && first && due >= first && due <= today) { const b = bucket(due, team); b.expOrders += 1; b.expPcs += qty; b.expSensOrders += sens; }
-    if (ship && first && ship >= first && ship <= today) { const b = bucket(ship, team); b.actOrders += 1; b.actPcs += qty; b.actSensOrders += sens; }
+    // 逐張比對：到期的單裡，出貨日 ≤ 原始交期＝準時；今天到期還沒出貨的先不算
+    if (!due || !first || due < first || due > today) return;
+    const onTime = !!ship && ship <= due;
+    if (!ship && due >= today) return;
+    const b = bucket(due, team); b.expOrders += 1; b.expPcs += qty; b.expSensOrders += sens;
+    if (onTime) { b.actOrders += 1; b.actPcs += qty; b.actSensOrders += sens; }
   });
 
   Object.keys(activeDatesSet).forEach(d => { bucket(d, 'A隊'); bucket(d, 'B隊'); });
@@ -872,7 +876,7 @@ function buildExecutionGapSummary(rowsSubset, anomsSubset) {
     <div style="font-weight:800;color:#93c5fd;margin-bottom:4px;">執行覆蓋與落差提醒</div>
     <div>• <strong>A隊：</strong>巡檢 <strong>${teamA.stations}</strong> 站</div>
     <div>• <strong>B隊：</strong>巡檢 <strong>${teamB.stations}</strong> 站</div>
-    <div>• <strong>達交（應出／實出）：</strong>A隊 ${teamA.expOrd}/${teamA.actOrd} 張、B隊 ${teamB.expOrd}/${teamB.actOrd} 張${plant.expOrd - teamA.expOrd - teamB.expOrd > 0 || plant.actOrd - teamA.actOrd - teamB.actOrd > 0 ? `、未分組 ${plant.expOrd - teamA.expOrd - teamB.expOrd}/${plant.actOrd - teamA.actOrd - teamB.actOrd} 張` : ''}，全廠 ${plant.expOrd}/${plant.actOrd} 張</div>
+    <div>• <strong>達交（到期／準時）：</strong>A隊 ${teamA.expOrd}/${teamA.actOrd} 張、B隊 ${teamB.expOrd}/${teamB.actOrd} 張${plant.expOrd - teamA.expOrd - teamB.expOrd > 0 || plant.actOrd - teamA.actOrd - teamB.actOrd > 0 ? `、未分組 ${plant.expOrd - teamA.expOrd - teamB.expOrd}/${plant.actOrd - teamA.actOrd - teamB.actOrd} 張` : ''}，全廠 ${plant.expOrd}/${plant.actOrd} 張</div>
     <div>• <strong>未交表／待結案：</strong>未交表 <strong>${unsubCount}</strong> 件、待結案 <strong>${openCount}</strong> 件</div>
     ${hotStations ? `<div>• <strong>異常集中站別：</strong><strong>${hotStations}</strong></div>` : ''}
   </div>`;
@@ -923,7 +927,7 @@ function inspectDatePoint(dateStr) {
   const expSum = dayRows.reduce((acc, r) => acc + r.expOrders, 0);
   const actSum = dayRows.reduce((acc, r) => acc + r.actOrders, 0);
   const rateTxt = stSum > 0 ? (passSum / stSum * 100).toFixed(1) + '%' : '未交表/無站數';
-  const delivTxt = expSum > 0 ? `${Math.min(100, (actSum / expSum * 100)).toFixed(1)}%（${actSum}/${expSum}張）` : '無應出工單';
+  const delivTxt = expSum > 0 ? `${Math.min(100, (actSum / expSum * 100)).toFixed(1)}%（${actSum}/${expSum}張）` : '無到期工單';
   const anomDesc = dayAnoms.length
     ? dayAnoms.map(x => `<div style="margin-bottom:6px;">• <strong>[${x.category}]</strong> ${esc(normalizePerson(x.person))}（${resolveAnomalyTeam(x)}）：${esc(x.subType)}（工單：${esc(x.workOrder)}／站別：${esc(x.station)}）${x.desc ? '<br><span style="color:#cbd5e1;">說明：' + esc(x.desc) + '</span>' : ''}</div>`).join('')
     : '<div>• 當日無品質、作業異常或未交表紀錄</div>';
@@ -1082,7 +1086,6 @@ function render() {
   const s = currM.s;
   const anomCount = allAnomsInPeriod.length;
   const passRate = currM.passRate;
-  const earlyOrders = s.expOrd > 0 ? Math.max(0, s.actOrd - s.expOrd) : 0;
   const delivRate = currM.delivRate;
   const sensDelivRate = currM.sensDelivRate;
   const sensShare = s.stations > 0 ? (s.sens / s.stations * 100) : 0;
@@ -1112,11 +1115,11 @@ function render() {
   const c1Status = passRate !== null
     ? (passRate >= TARGETS.QUALITY ? `<span class="target-pill pill-pass">達標</span>` : `<span class="target-pill pill-fail">未達標</span>`) : '';
   const c2Status = delivRate !== null
-    ? `<span class="target-pill ${delivRate >= TARGETS.DELIVERY ? 'pill-pass' : 'pill-fail'}">${s.actOrd}/${s.expOrd}張</span>${earlyOrders > 0 ? `<span class="target-pill pill-pass">提早交 ${earlyOrders} 張</span>` : ''}`
+    ? `<span class="target-pill ${delivRate >= TARGETS.DELIVERY ? 'pill-pass' : 'pill-fail'}">${s.actOrd}/${s.expOrd}張</span>`
     : (TEAM !== 'ALL' && NOTICE.team ? `<span class="target-pill pill-flat">工單尚未分組</span>` : '');
   const c3Status = sensDelivRate !== null
     ? `<span class="target-pill ${sensDelivRate >= TARGETS.SENS_DELIVERY ? 'pill-pass' : 'pill-fail'}">${s.actSens}/${s.expSens}張</span>`
-    : `<span class="target-pill pill-flat">${SENS === null ? '敏感客戶名單尚未建立' : !SENS.length ? '尚未設定敏感客戶' : '本期無敏感單應出'}</span>`;
+    : `<span class="target-pill pill-flat">${SENS === null ? '敏感客戶名單尚未建立' : !SENS.length ? '尚未設定敏感客戶' : '本期無敏感單到期'}</span>`;
 
   $('kpiGrid').innerHTML = `
     <div class="kpi-card" onclick="showDetail('品質巡檢良率說明', '<div>目標良率 <strong>95.0%</strong>。目前抽檢 <strong>${s.stations}</strong> 站、合格 <strong>${s.pass}</strong> 站，良率為 <strong>${passRate !== null ? passRate.toFixed(2) + '%' : 'N/A'}</strong>。</div>' + CURRENT_GAP_HTML)">
@@ -1127,7 +1130,7 @@ function render() {
       </div>
       ${ringSvg(passRate, passRate !== null && passRate >= TARGETS.QUALITY ? '#10b981' : '#ef4444')}
     </div>
-    <div class="kpi-card" onclick="showDetail('工單準時達交率說明', '<div>目標達交率 <strong>80.0%</strong>。目前實出 <strong>${s.actOrd}</strong> 張 / 應出 <strong>${s.expOrd}</strong> 張${earlyOrders > 0 ? '（含提早交 ' + earlyOrders + ' 張）' : ''}。</div><div style=&quot;margin-top:6px;color:#cbd5e1;&quot;>資料來源：報工 APP。應出＝工單交期在這段期間（交期可在報工 APP 行事曆調整）；實出＝這段期間登記出貨的工單。隊別看工單的負責組別（主管在試算表改的優先，其次是 ERP 加工製程單的「組別」欄）；沒有組別的工單只算進全廠合計。</div>' + CURRENT_GAP_HTML)">
+    <div class="kpi-card" onclick="showDetail('工單準時達交率說明', '<div>目標達交率 <strong>80.0%</strong>。目前準時 <strong>${s.actOrd}</strong> 張 / 到期 <strong>${s.expOrd}</strong> 張。</div><div style=&quot;margin-top:6px;color:#cbd5e1;&quot;>資料來源：報工 APP。逐張比對：到期＝工單「原始交期」在這段期間；準時＝出貨日不晚於原始交期（改過交期仍看原始交期）。今天到期還沒出貨的先不算。隊別看工單的負責組別（主管在試算表改的優先，其次是 ERP 加工製程單的「組別」欄）；沒有組別的工單只算進全廠合計。</div>' + CURRENT_GAP_HTML)">
       <div>
         <div class="kpi-title">工單準時達交率</div>
         <div class="kpi-val ${delivRate === null ? 'muted' : ''}">${delivRate !== null ? delivRate.toFixed(2) + '%' : '—'}</div>
@@ -1135,7 +1138,7 @@ function render() {
       </div>
       ${ringSvg(delivRate, '#22d3ee')}
     </div>
-    <div class="kpi-card" onclick="showDetail('敏感單準時達交率說明', '<div>目標達交率 <strong>90.0%</strong>。目前敏感單實出 <strong>${s.actSens}</strong> 張 / 應出 <strong>${s.expSens}</strong> 張。</div><div style=&quot;margin-top:6px;color:#cbd5e1;&quot;>敏感單＝工單客戶在「敏感單客戶名單」裡（主管在填報頁最下方設定${SENS && SENS.length ? '，目前 ' + SENS.length + ' 家' : '，目前還沒設定'}）。應出／實出的算法跟工單準時達交率一樣。</div>' + CURRENT_GAP_HTML)">
+    <div class="kpi-card" onclick="showDetail('敏感單準時達交率說明', '<div>目標達交率 <strong>90.0%</strong>。目前敏感單準時 <strong>${s.actSens}</strong> 張 / 到期 <strong>${s.expSens}</strong> 張。</div><div style=&quot;margin-top:6px;color:#cbd5e1;&quot;>敏感單＝工單客戶在「敏感單客戶名單」裡（主管在填報頁最下方設定${SENS && SENS.length ? '，目前 ' + SENS.length + ' 家' : '，目前還沒設定'}）。到期／準時的算法跟工單準時達交率一樣。</div>' + CURRENT_GAP_HTML)">
       <div>
         <div class="kpi-title">敏感單準時達交率</div>
         <div class="kpi-val ${sensDelivRate === null ? 'muted' : ''}">${sensDelivRate !== null ? sensDelivRate.toFixed(2) + '%' : '—'}</div>

@@ -400,8 +400,8 @@ function build() {
 async function loadOrders(P) {
   const out = [];
   for (let i = 0; ; i += 1000) {
-    const { data, error } = await sb.from('work_orders').select('work_order_no,due_date,shipped_at')
-      .gte('due_date', P.from).lte('due_date', P.today).order('work_order_no').range(i, i + 999);
+    const { data, error } = await sb.from('work_orders').select('work_order_no,due_date:due_date_original,shipped_at')
+      .gte('due_date_original', P.from).lte('due_date_original', P.today).order('work_order_no').range(i, i + 999);
     if (error) throw error;
     (data || []).forEach((w) => out.push([w.work_order_no, w.due_date,
       w.shipped_at ? new Date(w.shipped_at).toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' }) : null]));
