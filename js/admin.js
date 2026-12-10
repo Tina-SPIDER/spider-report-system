@@ -2377,7 +2377,7 @@ Admin.showProgressDetail = async function (wo) {
   const [woRes, routeRes, jobRes] = await Promise.all([
     sb.from("work_orders").select("*").eq("work_order_no", wo).maybeSingle(),
     sb.from("work_order_routes").select("*").eq("work_order_no", wo).order("seq"),
-    sb.from("jobs").select("station,route_seq,qty,status,end_at,work_minutes,employees(name)").eq("work_order_no", wo).eq("status", "done"),
+    App.doneJobs([wo]).then((data) => ({ data })),
   ]);
   if (!woRes.data) { $("#pgInfo").innerHTML = ""; $("#pgTable").innerHTML = `<p class="muted">${t("wo_not_found")}</p>`; return; }
   const routes = routeRes.data || [];

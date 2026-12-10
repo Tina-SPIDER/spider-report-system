@@ -68,9 +68,9 @@ Home.loadWos = async function () {
 
   const nos = [...new Set(list.map((a) => a.work_order_no))];
   // 這裡要抓「所有人」的完成顆數，因為一批貨可能是兩個人接力做完的
-  const [{ data: wos }, { data: done }, { data: rts }] = await Promise.all([
+  const [{ data: wos }, done, { data: rts }] = await Promise.all([
     sb.from("work_orders").select("*").in("work_order_no", nos),
-    sb.from("jobs").select("work_order_no,station,qty,status").eq("status", "done").in("work_order_no", nos),
+    App.doneJobs(nos),
     sb.from("work_order_routes").select("*").in("work_order_no", nos),
   ]);
   // 主管／組長（或做完的人）已經「關閉」的站：當作做完了（v123；欄位還沒建時 closed_at 不存在 → 不影響）

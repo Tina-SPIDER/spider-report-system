@@ -4,14 +4,14 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
   <title>通產工業 生產報工系統</title>
-  <link rel="stylesheet" href="css/style.css?v=125">
+  <link rel="stylesheet" href="css/style.css?v=126">
 </head>
 <body>
 
   <!-- 頂列 -->
   <header>
     <button id="btnMenu" class="hdr-btn menu-btn hide" aria-label="選單">☰</button>
-    <img src="logo.png?v=125" class="header-logo" alt="logo">
+    <img src="logo.png?v=126" class="header-logo" alt="logo">
     <h1 data-i18n="app_title">通產工業 生產報工系統</h1>
     <span id="whoami"></span>
     <button id="btnTools" class="hdr-btn hide" data-i18n="hdr_tools">📥 工具/下載</button>
@@ -37,7 +37,7 @@
   <section id="loginView">
     <div class="login-wrap">
       <div class="login-card">
-        <img src="logo.png?v=125" class="login-logo" alt="logo">
+        <img src="logo.png?v=126" class="login-logo" alt="logo">
         <h2 data-i18n="login">登入</h2>
         <form id="loginForm">
           <label data-i18n="account">帳號</label>
@@ -97,6 +97,7 @@
           <h3 data-i18n="home_todo">今天要完成的待辦</h3>
           <div id="homeTodo"></div>
         </div>
+        <div id="homeInsp"></div>
       </div>
 
       <!-- 報工 -->
@@ -118,7 +119,6 @@
             <input id="inWoNo" class="grow" data-i18n-ph="wo_no" placeholder="工單號碼" autocomplete="off">
             <button id="btnQueryWo" class="btn primary" data-i18n="query">查詢</button>
           </div>
-          <div style="margin-top:8px"><button id="btnInspQuick" class="btn small ghost" data-i18n="fl_insp_quick">🔍 巡檢（不用打工單）</button></div>
           <div id="woNotFound" class="hide" style="margin-top:10px"></div>
 
           <div id="woInfo" class="hide">
@@ -155,30 +155,42 @@
           <h3 data-i18n="running_jobs">進行中工單</h3>
           <div id="runningList"></div>
         </div>
+        <!-- 巡檢（只有巡檢員、主管）：沒在巡檢時放最下面 -->
+        <div id="reportInsp"></div>
       </div>
 
       <!-- 行事曆 -->
       <div id="view-cal" class="view hide">
-        <div class="stat-row" id="calSummary" style="margin-bottom:16px"></div>
         <div class="card">
+          <div class="cx-row cx-top">
+            <span id="calViews" class="cal-modes"></span>
+            <span class="grow"></span>
+            <button type="button" id="btnCalGear" class="btn small ghost" data-i18n="cx_settings">⚙ 顯示設定</button>
+          </div>
           <div class="cal-bar">
             <button id="btnCalPrev" class="btn small ghost">‹</button>
             <strong id="calTitle"></strong>
             <button id="btnCalNext" class="btn small ghost">›</button>
             <button id="btnCalToday" class="btn small" data-i18n="cal_today">今天</button>
           </div>
-          <div class="cal-tools">
-            <span id="calModes" class="cal-modes">
-              <button data-mode="day" data-i18n="cal_mode_day">日</button>
-              <button data-mode="week" data-i18n="cal_mode_week">週</button>
-              <button data-mode="month" data-i18n="cal_mode_month">月</button>
-            </span>
-            <label class="cal-src"><input type="checkbox" id="calSrcMine" checked><span data-i18n="cal_src_mine">我的指派</span></label>
-            <label class="cal-src"><input type="checkbox" id="calSrcDue" checked><span data-i18n="cal_src_due">工單交期</span></label>
+          <div class="cx-row">
+            <label class="cal-src"><input type="checkbox" id="calMine"><span data-i18n="cx_mine">只看指派給我的</span></label>
+            <span class="grow"></span>
+            <span class="muted" id="calCount"></span>
           </div>
-          <div id="calGrid"></div>
+          <div id="calPanel" class="cx-panel hide">
+            <b data-i18n="cx_fields">要顯示哪些資訊</b>
+            <div id="calFields" class="cx-checks"></div>
+            <div class="cx-row">
+              <b data-i18n="cx_density">資訊密度</b><span id="calDensity" class="cal-modes"></span>
+              <span class="muted" id="calDensityHint"></span><span class="grow"></span>
+              <button type="button" id="btnCalReset" class="btn small ghost" data-i18n="cx_reset">恢復預設</button>
+            </div>
+          </div>
         </div>
-        <div class="card"><div id="calDay"></div></div>
+        <div class="card"><div id="calGrid"></div></div>
+        <div id="calShade" class="cx-shade hide"></div>
+        <aside id="calDrawer" class="cx-drawer"></aside>
       </div>
 
       <!-- 異常回報 -->
@@ -901,23 +913,23 @@
   <!-- SheetJS：讀取 Excel 檔 -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <!-- 設定與程式（?v= 版本號：更新後改數字即可避免快取） -->
-  <script src="js/config.js?v=125"></script>
-  <script src="js/i18n.js?v=125"></script>
-  <script src="js/auth.js?v=125"></script>
-  <script src="js/report.js?v=125"></script>
-  <script src="js/batch.js?v=125"></script>
-  <script src="js/floor.js?v=125"></script>
-  <script src="js/incident.js?v=125"></script>
-  <script src="js/todo.js?v=125"></script>
-  <script src="js/home.js?v=125"></script>
-  <script src="js/score.js?v=125"></script>
-  <script src="js/mystats.js?v=125"></script>
-  <script src="js/board.js?v=125"></script>
-  <script src="js/appeals.js?v=125"></script>
-  <script src="js/admin.js?v=125"></script>
-  <script src="js/scoreplan.js?v=125"></script>
-  <script src="js/calendar.js?v=125"></script>
-  <script src="js/nav.js?v=125"></script>
-  <script src="js/notify.js?v=125"></script>
+  <script src="js/config.js?v=126"></script>
+  <script src="js/i18n.js?v=126"></script>
+  <script src="js/auth.js?v=126"></script>
+  <script src="js/report.js?v=126"></script>
+  <script src="js/batch.js?v=126"></script>
+  <script src="js/floor.js?v=126"></script>
+  <script src="js/incident.js?v=126"></script>
+  <script src="js/todo.js?v=126"></script>
+  <script src="js/home.js?v=126"></script>
+  <script src="js/score.js?v=126"></script>
+  <script src="js/mystats.js?v=126"></script>
+  <script src="js/board.js?v=126"></script>
+  <script src="js/appeals.js?v=126"></script>
+  <script src="js/admin.js?v=126"></script>
+  <script src="js/scoreplan.js?v=126"></script>
+  <script src="js/calendar.js?v=126"></script>
+  <script src="js/nav.js?v=126"></script>
+  <script src="js/notify.js?v=126"></script>
 </body>
 </html>

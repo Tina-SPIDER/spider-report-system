@@ -248,3 +248,17 @@ App.qtyGuard = function (wo, qty, scrap, total, warn) {
   if ((total && qty + scrap > total) || scrap > qty) return confirm(t("qg_ask", p));
   return true;
 };
+
+// 這些工單「所有人」做完的報工（jobs 只讀得到自己的，進度要走資料庫函式 v130；還沒裝就退回直接讀）。
+App.doneJobs = async function (nos) {
+  const list = [...new Set(nos)], out = [];
+  for (let i = 0; i < list.length; i += 40) {
+    const part = list.slice(i, i + 40);
+    const r = await sb.rpc("wo_done_jobs", { p_wos: part });
+    if (!r.error && Array.isArray(r.data)) { r.data.forEach((j) => out.push(Object.assign(j, { employees: { name: j.employee_name } }))); continue; }
+    const q = await sb.from("jobs").select("work_order_no,station,route_seq,qty,status,end_at,work_minutes,employee_id,employees(name)")
+      .eq("status", "done").in("work_order_no", part);
+    out.push(...(q.data || []));
+  }
+  return out;
+};

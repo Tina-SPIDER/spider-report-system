@@ -167,12 +167,15 @@ Report.TEMP_STATIONS = [
   "組裝", "品包", "巡檢", "大型立式車", "押出機",
 ];
 
+// 選單用的站別：「巡檢」只給巡檢員和主管
+Report.stationList = () => Report.TEMP_STATIONS.filter((n) => n !== "巡檢" || !!(window.Floor && Floor.canInsp));
+
 // 「新增站名」的第二層下拉：跟臨時工單共用同一份固定站別清單
 Report.fillNewStationSel = function () {
   const sel = $("#selNewStation");
   if (!sel) return;
   const opts = ['<option value="">' + t("select_station") + "</option>"];
-  Report.TEMP_STATIONS.forEach((name) => {
+  Report.stationList().forEach((name) => {
     const v = String(name).replace(/"/g, "&quot;");
     opts.push(`<option value="${v}">${name}</option>`);
   });
@@ -192,7 +195,7 @@ Report.setupTemp = function (no) {
 
   // 臨時工單的主下拉本來就是固定站別清單，不再提供手打站名
   const opts = ['<option value="">' + t("select_station") + "</option>"];
-  Report.TEMP_STATIONS.forEach((name) => {
+  Report.stationList().forEach((name) => {
     const v = String(name).replace(/"/g, "&quot;");
     opts.push(`<option value="${v}">${name}</option>`);
   });
@@ -326,13 +329,8 @@ Report.updateStationProgress = async function () {
   if (!station || station === "__new__") { box.innerHTML = ""; return; }
 
   const reqId = (Report._spReq = (Report._spReq || 0) + 1);
-  const { data, error } = await sb.from("jobs")
-    .select("qty,status,station,route_seq")
-    .eq("work_order_no", Report.current.work_order_no)
-    .eq("station", station)
-    .eq("status", "done");
+  const data = (await App.doneJobs([Report.current.work_order_no])).filter((j) => j.station === station);
   if (reqId !== Report._spReq) return;      // 期間又換了站，丟棄舊結果
-  if (error) { box.innerHTML = ""; return; }
 
   // 同站名有好幾道時，只算選到的那一道（舊資料沒代碼 → 算在第一道）
   const seq = Report.pickedSeq();
@@ -628,9 +626,9 @@ Report.loadAssignments = async function () {
   // 做完的指派就別再擋在清單上。判定跟後台一致：
   //   有指定站別 → 自己在那一站做滿工單數量
   //   沒指定站別 → 整張單的廠內站都做滿（各站顆數不能相加，那是同一批貨走不同站）
-  const [{ data: rts }, { data: js }] = await Promise.all([
+  const [{ data: rts }, js] = await Promise.all([
     sb.from("work_order_routes").select("*").in("work_order_no", nos),
-    sb.from("jobs").select("work_order_no,station,qty,status,employee_id").eq("status", "done").in("work_order_no", nos),
+    App.doneJobs(nos),
   ]);
   const closedSt = new Set((rts || []).filter((r) => r.closed_at).map((r) => r.work_order_no + "|" + r.station));
   const mineQty = {}, anyQty = {};

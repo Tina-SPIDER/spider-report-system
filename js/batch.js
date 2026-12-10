@@ -340,7 +340,7 @@ Object.assign(window.I18N.vi, {
       list.splice(i < 0 ? 0 : i + 1, 0, "開製程單＋品管單");
       (B.routeSt || []).filter((c) => !list.includes(c) && !B.isOS(c)).sort((a, b) => a.localeCompare(b, "zh-Hant")).forEach((c) => list.push(c));
       list.push("其他", "開會");
-      main = list.map((c) => B.st(c));
+      main = list.filter((c) => c !== "巡檢" || !!(window.Floor && Floor.canInsp)).map((c) => B.st(c));
     } else main = sts.filter((s) => !B.isOS(s.code));
     const rank = B.osRank || {};
     const osl = (B.boot.os_stations || []).slice().sort((a, b) => (rank[b] || 0) - (rank[a] || 0) || a.localeCompare(b, "zh-Hant")).map((c) => B.st(c));
