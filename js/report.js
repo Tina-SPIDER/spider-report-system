@@ -143,6 +143,20 @@ Report.machineList = function () {
   return list.length ? list : Report.machines;      // 萬一對不到任何一台，退回原本全部清單
 };
 
+// 不用機台的手工／文書站（Tina 2026-12-10）：不選機台，合併報工也不分「架模校正／實機加工／品檢」
+Report.NO_MACHINE = ["開工作單", "開製程單＋品管單", "品包", "巡檢", "噴砂", "乙炔加工", "組裝"];
+Report.noMachine = function (station) {
+  if (!station) return false;
+  const st = window.Batch && Batch.canon ? Batch.canon(station) : station;
+  return /^畫圖/.test(st) || Report.NO_MACHINE.includes(st);
+};
+Report.toggleMachine = function () {
+  const box = $("#machineBox"), sel = $("#selStation");
+  if (!box || !sel) return;
+  const st = sel.value === "__new__" ? $("#selNewStation").value : sel.value;
+  box.classList.toggle("hide", Report.noMachine(st));
+};
+
 // 臨時工單的站別清單（使用者指定的固定順序，含畫圖／開單等前段作業）
 Report.TEMP_STATIONS = [
   "畫圖-客戶給圖畫圖", "畫圖-客戶給樣品", "畫圖-從頭到尾設計", "開工作單",
@@ -163,6 +177,7 @@ Report.fillNewStationSel = function () {
     opts.push(`<option value="${v}">${name}</option>`);
   });
   sel.innerHTML = opts.join("");
+  sel.onchange = () => Report.toggleMachine();
 };
 
 // 臨時開工：ERP 還沒開單，用打的文字（中文也行）當工單識別先做。
@@ -205,6 +220,7 @@ Report.setupTemp = function (no) {
     if (isNew) $("#inNewMachine").focus();
   };
   $("#inNewMachine").classList.add("hide");
+  Report.toggleMachine();
   $("#woInfo").classList.remove("hide");
 };
 
@@ -280,6 +296,7 @@ Report.queryWo = async function () {
     if (isNew) $("#inNewMachine").focus();
   };
   $("#inNewMachine").classList.add("hide");
+  Report.toggleMachine();
 
   $("#woInfo").classList.remove("hide");
 };
@@ -301,6 +318,7 @@ Report.isFirstPass = function (station, seq) {
 
 // 工單總數量(work_orders.qty)還沒建欄位時，就只顯示已完成顆數。
 Report.updateStationProgress = async function () {
+  Report.toggleMachine();
   const box = $("#stationProgress");
   if (!box || !Report.current) return;
   const station = $("#selStation").value;
@@ -398,6 +416,7 @@ Report.updateStationScore = async function (station, reqId) {
 
 // 選到某站 → 自動在下方帶出「該站圖面」獨立預覽欄（可放大縮小）
 Report.updateDrawing = async function () {
+  Report.toggleMachine();
   const box = $("#drawingBox");
   if (!box) return;
   const station = $("#selStation").value;
@@ -513,9 +532,10 @@ Report.start = async function () {
   const _route = (Report._routes || []).find((r) => String(r.seq) === String(Report.pickedSeq()) && r.station === station)
     || (Report._routes || []).find((r) => r.station === station);
   if (_route && _route.station_type === "加工戶") return Report.askOsTrip(station, _route);
-  let machine = $("#selMachine").value;
+  const noMc = Report.noMachine(station);
+  let machine = noMc ? null : $("#selMachine").value;
   if (machine === "__new__") machine = $("#inNewMachine").value.trim();
-  if (!machine) { $("#selMachine").focus(); return toast(t("machine_required"), "err"); }   // 機台必填
+  if (!noMc && !machine) { $("#selMachine").focus(); return toast(t("machine_required"), "err"); }   // 機台必填（手工／文書站除外）
   // 這一站已經被關閉（已報工完畢）：不硬擋，問一次
   if (_route && _route.closed_at && window.Floor &&
       !(await Floor.confirm(t("fl_start_closed_q", { s: (_route.seq ? _route.seq + " " : "") + station })))) return;
@@ -922,6 +942,14 @@ Report.openOsEnd = function (j) {
   $("#osEndBack").classList.toggle("hide", send);
   $("#osEndSendQty").value = ""; $("#osEndBackQty").value = ""; $("#osEndBackNg").value = "0";
   const d = new Date(); d.setDate(d.getDate() + 3); $("#osEndDue").value = fmtDate(d);
+  const rd = $("#osEndRound");
+  rd.checked = false; $("#osEndRoundQty").value = ""; $("#osEndRoundNg").value = "0";
+  rd.onchange = () => {
+    $("#osEndRoundBox").classList.toggle("hide", !rd.checked);
+    $("#osEndDueBox").classList.toggle("hide", rd.checked);
+    if (rd.checked && !$("#osEndRoundQty").value) $("#osEndRoundQty").value = $("#osEndSendQty").value;
+  };
+  rd.onchange();
   $("#btnOsEndCancel").onclick = () => $("#osEndModal").classList.add("hide");
   $("#btnOsEndConfirm").onclick = () => Report.confirmOsEnd(j);
   $("#osEndModal").classList.remove("hide");
@@ -937,13 +965,22 @@ Report.confirmOsEnd = async function (j) {
     : (((Report.routeSeq || {})[j.work_order_no + "|" + j.station] || [])[0] || null);
   if (!seq) return toast(t("err") + ": route", "err");
   const today = fmtDate(new Date());
+  // 當趟去回（氮化、焊接這種馬上拿回來的）：一筆報工同時記送出和取回
+  const round = send && $("#osEndRound").checked;
+  const rQty = round ? $("#osEndRoundQty").value.trim() : "";
+  const rNg = round ? Number($("#osEndRoundNg").value || 0) : 0;
+  if (round && (rQty === "" || !isFinite(Number(rQty)) || Number(rQty) < 0)) { $("#osEndRoundQty").focus(); return toast(t("qty_required"), "err"); }
   // 先登記委外追蹤（失敗就不結束，免得時間算了、數量沒記）
   const r = send
-    ? await sb.rpc("os_send", { p_wo: j.work_order_no, p_seq: seq, p_sent_at: today, p_qty: Number(qty), p_due_back: $("#osEndDue").value || null })
+    ? await sb.rpc("os_send", { p_wo: j.work_order_no, p_seq: seq, p_sent_at: today, p_qty: Number(qty), p_due_back: round ? null : $("#osEndDue").value || null })
     : await sb.rpc("os_back", { p_wo: j.work_order_no, p_seq: seq, p_back_at: today, p_qty: Number(qty), p_ng: ng });
   if (r.error) return toast(friendlyErr(r.error), "err");
+  if (round) {
+    const r2 = await sb.rpc("os_back", { p_wo: j.work_order_no, p_seq: seq, p_back_at: today, p_qty: Number(rQty), p_ng: rNg });
+    if (r2.error) return toast(friendlyErr(r2.error), "err");
+  }
   // 這一趟是跑腿，不是生產：生產數量記 0，不影響「這站做了幾顆」
-  const { error } = await sb.rpc("end_job", { p_job_id: j.id, p_qty: 0, p_scrap: null, p_note: null, p_work_content: t(send ? "os_end_send" : "os_end_back") });
+  const { error } = await sb.rpc("end_job", { p_job_id: j.id, p_qty: 0, p_scrap: null, p_note: null, p_work_content: round ? "委外送出＋取回" : t(send ? "os_end_send" : "os_end_back") });
   if (error) return toast(friendlyErr(error), "err");
   $("#osEndModal").classList.add("hide");
   toast(t("ok"), "ok");

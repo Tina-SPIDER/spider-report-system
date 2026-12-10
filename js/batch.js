@@ -96,7 +96,7 @@ Object.assign(window.I18N.vi, {
   B.isOS = (code) => (B.boot.os_stations || []).includes(code);
   B.mode = (code) => B.st(code).mode || null;                          // desk / other / meeting
   B.NO_MACHINE = ["巡檢"];                                             // 不用選機台的站
-  B.needMachine = (code) => !!code && !B.isOS(code) && !B.mode(code) && !B.NO_MACHINE.includes(code);
+  B.needMachine = (code) => !!code && !B.isOS(code) && !B.mode(code) && !B.NO_MACHINE.includes(code) && !(window.Report && Report.noMachine(code));
   B.noWoOk = (code) => code === "巡檢" || ["other", "meeting"].includes(B.mode(code));   // 巡檢不用打工單，自動記成「巡檢」
   B.woName = (w) => (w === NOWO ? t("bt_nowo") : w);
 
@@ -206,7 +206,7 @@ Object.assign(window.I18N.vi, {
       if (b) el.textContent = t("bt_elapsed") + " " + B.clock(B.liveMin(b));
     });
   };
-  B.hasPhase = (b) => !b.trip && !b.mode && /^[A-Z][0-9]{4}/.test(b.machine || "");   // 三段時間只有真正的設備才需要
+  B.hasPhase = (b) => !b.trip && !b.mode && !(window.Report && Report.noMachine(b.station)) && /^[A-Z][0-9]{4}/.test(b.machine || "");   // 三段時間只有真正的設備才需要
 
   B.drawOpen = function () {
     const nb = q1("#btNotices"), ob = q1("#btOpen");
@@ -551,7 +551,8 @@ Object.assign(window.I18N.vi, {
               <label>${t("bt_pct")}<select data-f="pct">${pcts.map((p) => `<option value="${p}">${p === "" ? t("bt_pct_pick") : p + "%"}</option>`).join("")}</select></label>`}
           </div></div>`;
       }).join("")}
-      ${b.trip === "os_send" ? `<label>${t("bt_due_back")}<input type="date" id="btDue"></label>` : ""}
+      ${b.trip === "os_send" ? `<label style="display:flex;gap:8px;align-items:center;margin:10px 0"><input type="checkbox" id="btRound" style="width:22px;height:22px;flex:none"><span>${t("os_round")}</span></label>
+      <label id="btDueBox">${t("bt_due_back")}<input type="date" id="btDue"></label>` : ""}
       <label>${t("bt_note")}<input id="btNote"></label>
       <div id="btQErr" class="bt-err hide"></div>
       <div style="height:12px"></div>
@@ -569,6 +570,17 @@ Object.assign(window.I18N.vi, {
       qa('.bt-item [data-f="pct"]', c).forEach((sel) => { sel.value = x.dataset.pctall; });
       qa("[data-pctall]", c).forEach((y) => { y.classList.toggle("primary", y === x); y.classList.toggle("ghost", y !== x); });
     }));
+    // 當趟去回：每張工單多出「取回／不良」兩格，取回預設＝送出數量
+    const rd = q1("#btRound", c);
+    if (rd) rd.onchange = () => {
+      q1("#btDueBox", c).classList.toggle("hide", rd.checked);
+      qa(".bt-item", c).forEach((row) => {
+        qa("[data-round]", row).forEach((x) => x.remove());
+        if (!rd.checked) return;
+        const d = q1('[data-f="qty"]', row).value;
+        q1(".bt-grid", row).insertAdjacentHTML("beforeend", `<label data-round>${t("bt_os_qty_back")}<input type="number" inputmode="decimal" min="0" data-f="back" value="${esc(d)}"></label><label data-round>${t("bt_os_ng")}<input type="number" inputmode="decimal" min="0" data-f="back_ng" value="0"></label>`);
+      });
+    };
     q1("#btQNo", c).onclick = B.close;
     q1("#btQOk", c).onclick = async () => {
       const items = [], errBox = q1("#btQErr", c);
@@ -578,7 +590,12 @@ Object.assign(window.I18N.vi, {
         if (os) {
           const qy = num(v("qty")) || 0, ng = num(v("ng")) || 0;
           if (qy + ng <= 0) err = err || t("bt_err_os", { wo: i.wo });
-          items.push({ wo: i.wo, qty: qy, ng });
+          const it = { wo: i.wo, qty: qy, ng };
+          if (rd && rd.checked) {
+            Object.assign(it, { back: num(v("back")) || 0, back_ng: num(v("back_ng")) || 0 });
+            if (it.back + it.back_ng <= 0) err = err || t("bt_err_os", { wo: i.wo });
+          }
+          items.push(it);
         } else {
           const pr = num(v("proc")), qy = num(v("qty")) || 0, sc = num(v("scrap")) || 0;
           if (!pr || pr <= 0) err = err || t("bt_err_proc", { wo: i.wo });
@@ -627,7 +644,10 @@ Object.assign(window.I18N.vi, {
 
   B.openEnd = function (b) {
     B.qtyForm(b, t("bt_end_title", { no: b.batch_no }), t("bt_confirm_end"), async (items, due, note) => {
-      const r = await B.rpc("batch_end", { p_batch: b.id, p_items: items, p_due_back: due, p_note: note });
+      const round = items.some((i) => i.back != null);
+      const r = round
+        ? await B.rpc("batch_end_round", { p_batch: b.id, p_items: items, p_note: note })
+        : await B.rpc("batch_end", { p_batch: b.id, p_items: items, p_due_back: due, p_note: note });
       toast(t("bt_ended", { no: r.batch_no, m: r1(r.work_minutes) }), "ok");
       await B.refreshMachines(); await B.load();
       if (B.rec) B.loadRec();
@@ -848,8 +868,10 @@ window.SelfCheck = {
   async prev(wo, station, seq, routes, trip) {
     if (trip === "os_back") return { station, seq: seq || "", type: "加工戶", who: "" };
     if (!routes) { const { data, error } = await sb.from("work_order_routes").select("seq,station,station_type").eq("work_order_no", wo); if (error) throw error; routes = data || []; }
-    const { data: js, error: e2 } = await sb.from("jobs").select("station,employee_id,end_at,status").eq("work_order_no", wo).eq("status", "done");
-    if (e2) throw e2;
+    // 一般員工只看得到自己的報工，所以用資料庫函式查「這張單誰做過」；函式還沒裝（v126 SQL 沒跑）就退回舊查法
+    let js = null;
+    try { const r = await sb.rpc("selfcheck_done_jobs", { p_wo: wo }); if (!r.error) js = r.data; } catch (_) {}
+    if (!js) { const { data, error: e2 } = await sb.from("jobs").select("station,employee_id,end_at,status").eq("work_order_no", wo).eq("status", "done"); if (e2) throw e2; js = data; }
     const done = (js || []).slice().sort((a, b) => String(b.end_at || "").localeCompare(String(a.end_at || "")));
     const mine = SelfCheck.names(station), rs = routes.slice().sort((a, b) => String(a.seq).localeCompare(String(b.seq)));
     let p = null;
@@ -859,12 +881,17 @@ window.SelfCheck = {
     if (SelfCheck.isDesk(p.station)) return null;
     if (p.type === "加工戶") { p.who = ""; return p; }
     const pn = SelfCheck.names(p.station), last = done.find((x) => pn.includes(x.station));
-    p.who = last ? await SelfCheck.empName(last.employee_id) : "";
+    p.who = last ? last.name || (await SelfCheck.empName(last.employee_id)) : "";
     return p;
   },
   label: (p) => (p.seq ? p.seq + " " : "") + p.station,
   async reject(it, station) {
     const p = it.prev, content = "【退回上一站】工單 " + it.wo + "：要開始「" + (it.seq ? it.seq + " " : "") + station + "」時，前一站「" + SelfCheck.label(p) + "」" + (p.who ? "（最後報工：" + p.who + "）" : "") + "沒有自主檢，已退回，未開工。";
+    // 新做法：寫進「前站未自主檢」紀錄表（算在前一站那個人的缺失），資料庫同時補一筆異常回報；函式還沒裝就照舊只寫異常回報
+    try {
+      const r = await sb.rpc("selfcheck_reject", { p_wo: it.wo, p_station: station, p_seq: it.seq || null, p_prev_station: p.station, p_prev_seq: p.seq || null, p_prev_type: p.type || null, p_prev_names: SelfCheck.names(p.station) });
+      if (!r.error) { if (r.data && r.data.prev_name) p.who = r.data.prev_name; return; }
+    } catch (_) {}
     try { await sb.from("incidents").insert({ employee_id: App.ME.id, category: SelfCheck.CATEGORY, content }); } catch (_) {}
   },
   dlg(html, wide) { return Batch.modal(html, wide); },

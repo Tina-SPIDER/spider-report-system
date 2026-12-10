@@ -3,7 +3,7 @@
    規則（Tina 2026-12-08）：
    - 出勤：當天有報工就算出勤
    - 報工完整：當天沒有報工缺失（忘記按結束、午休／晚餐沒按暫停…）、報工涵蓋滿 7 小時、沒有超過 21:00 才按結束、沒有太短的報工（0–3 分鐘，巡檢不算）
-   - 加班：平日 17:00 以後才算；週六（週日也一樣）整天都算加班；晚餐 18:00-18:30 不算；最晚算到 20:30（20:45 也算 20:30）；
+   - 加班：平日 17:00 以後才算；週六（週日也一樣）整天都算加班；加班超過 2.5 小時才扣晚餐 18:00-18:30（2.5 小時內不扣）；最晚算到 20:30（20:45 也算 20:30）；
            以 0.5 小時為單位，不足 0.5 捨去。21:00 以後才按結束的那一筆不採計（當作忘記按結束）
    - 正常工時：當天第一筆開始 ～ 17:00，扣午休 12:00-13:00，最多 8 小時
    - 達交：全廠訂單（每張工單＝一張訂單，不分隊，每個人同一個數字）；ERP 交期（行事曆可調）；出貨日 ≤ 交期＝準時，過了交期還沒出貨＝逾期，還沒到期的不算
@@ -23,18 +23,22 @@
   // 週六、週日：整天算加班
   const isRest = (date) => { if (!date) return false; const w = parse(date).getDay(); return w === 6 || w === 0; };
 
+  // 加班晚餐（Tina 2026-12-10）：加班 2.5 小時以內不扣吃飯時間，超過才扣
+  const dinnerCut = (mins, from, to) => (mins <= 150 ? 0 : ov(from, to, DINNER));
+
   // 加班（小時，0.5 為單位）；date＝'YYYY-MM-DD'
   function overtime(d, date) {
     if (!d) return 0;
     const end = Math.min(lastEnd(d), OT_END);
     if (isRest(date)) {             // 週末：第一筆開始就算，扣午休、晚餐，一樣最多算到 20:30
       if (end <= d.f) return 0;
-      return floorHalf((end - d.f - ov(d.f, end, LUNCH) - ov(d.f, end, DINNER)) / 60);
+      const mins = end - d.f - ov(d.f, end, LUNCH);
+      return floorHalf((mins - dinnerCut(mins, d.f, end)) / 60);
     }
     if (end <= OT_START) return 0;
     const start = Math.max(d.f, OT_START);
     if (end <= start) return 0;
-    return floorHalf((end - start - ov(start, end, DINNER)) / 60);
+    return floorHalf((end - start - dinnerCut(end - start, start, end)) / 60);
   }
 
   // 正常工時（小時）：第一筆開始 ～ 17:00（或更早結束），扣午休，最多 8 小時

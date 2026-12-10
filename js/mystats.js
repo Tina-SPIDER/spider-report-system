@@ -13,15 +13,34 @@ MyStats.LIST_DAYS = 31;
 
 MyStats.dayOffset = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return fmtDate(d); };
 
+// 前站未自主檢（v126）：下一站開工前回答「沒有」→ 記在前一站那個人身上。不扣點，只列進缺失。
+// 表還沒建（SQL 沒跑）或查不到就回空的，不影響原本的缺失清單。
+MyStats.SC_KIND = "前站未自主檢";
+MyStats.selfcheckIssues = async function (days) {
+  try {
+    const { data, error } = await sb.from("selfcheck_rejects").select("*").eq("prev_employee_id", App.ME.id).is("voided_at", null)
+      .gte("created_at", MyStats.dayOffset(days) + "T00:00:00").order("created_at", { ascending: false });
+    if (error) return [];
+    return (data || []).map((r) => ({
+      key: "sc||" + r.id, employee_id: r.prev_employee_id, work_date: fmtDate(new Date(r.created_at)), kind: MyStats.SC_KIND, nopts: true,
+      work_order_no: r.work_order_no, station: (r.prev_seq ? r.prev_seq + " " : "") + r.prev_station, machine: "",
+      detail: t("ms_sc_detail", { st: (r.route_seq ? r.route_seq + " " : "") + r.station }),
+    }));
+  } catch (e) { return []; }
+};
+MyStats.mergeIssues = (a, b) => (a || []).concat(b || []).sort((x, y) => String(y.work_date).localeCompare(String(x.work_date)));
+
 // ---------- 我的績效頁 ----------
 MyStats.render = async function () {
   const box = $("#myPtsBox");
   if (!box || !App.ME) return;
-  const [{ data: pts, error }, { data: iss }] = await Promise.all([
+  const [{ data: pts, error }, { data: iss0 }, scIss] = await Promise.all([
     sb.from("my_points").select("bucket,points,detail,synced_at").eq("employee_id", App.ME.id),
     sb.from("my_issues").select("*").eq("employee_id", App.ME.id)
       .gte("work_date", MyStats.dayOffset(MyStats.LIST_DAYS)).order("work_date", { ascending: false }),
+    MyStats.selfcheckIssues(MyStats.LIST_DAYS),
   ]);
+  const iss = MyStats.mergeIssues(iss0, scIss);
   if (error) { box.innerHTML = `<p class="muted">${t("ms_not_ready")}</p>`; $("#myIssueBox").innerHTML = ""; return; }
 
   const rows = pts || [];
@@ -84,7 +103,7 @@ MyStats.issueHtml = function (list) {
       const soft = r.kind === "完成度未填";
       const where = [r.work_order_no, r.station, r.machine].filter(Boolean).map(msEsc).join(" · ");
       return `<div class="job-card ${soft ? "paused" : "over"}">
-        <div class="job-head"><strong>${msEsc(MyStats.kindName(r.kind))}</strong><span class="badge ${soft ? "warn" : "err"}">${soft ? t("ms_remind") : t("ms_penalty")}</span></div>
+        <div class="job-head"><strong>${msEsc(MyStats.kindName(r.kind))}</strong><span class="badge ${soft ? "warn" : "err"}">${soft ? t("ms_remind") : r.nopts ? t("ms_flaw") : t("ms_penalty")}</span></div>
         <div class="job-sub">${where}</div>
         <div class="job-sub">${msEsc(r.detail || "")}</div></div>`;
     }).join("");
@@ -94,7 +113,7 @@ MyStats.issueHtml = function (list) {
 
 MyStats.kindName = (k) => ({
   "忘記按結束": t("ms_k_forgot"), "午休沒按暫停": t("ms_k_lunch"), "晚餐沒按暫停": t("ms_k_dinner"),
-  "未完成報工": t("ms_k_unfinished"), "完成度未填": t("ms_k_progress"),
+  "未完成報工": t("ms_k_unfinished"), "完成度未填": t("ms_k_progress"), "前站未自主檢": t("ms_k_selfcheck"),
 }[k] || k);
 
 // ---------- 每天第一次登入：跳出最近沒做好的事 ----------
@@ -105,9 +124,10 @@ MyStats.dailyPopup = async function () {
     const todayKey = "ms_popup_day_" + App.ME.id;
     const seenKey = "ms_seen_" + App.ME.id;
     if (localStorage.getItem(todayKey) === fmtDate(new Date())) return;
-    const { data, error } = await sb.from("my_issues").select("*").eq("employee_id", App.ME.id)
+    const { data: d0, error } = await sb.from("my_issues").select("*").eq("employee_id", App.ME.id)
       .gte("work_date", MyStats.dayOffset(MyStats.POPUP_DAYS)).order("work_date", { ascending: false });
     if (error) return;
+    const data = MyStats.mergeIssues(d0, await MyStats.selfcheckIssues(MyStats.POPUP_DAYS));
     localStorage.setItem(todayKey, fmtDate(new Date()));
     const seen = new Set(JSON.parse(localStorage.getItem(seenKey) || "[]"));
     const fresh = (data || []).filter((r) => !seen.has(r.key));
@@ -380,7 +400,7 @@ MyStats.openAppeal = function (pre) {
   const recent = (MyStats._issues || []).filter((r) => r.kind !== "完成度未填");
   const opts = [];
   if (pre.item) opts.push({ item: pre.item, job_id: pre.job_id || null, wo: pre.wo || null, st: pre.st || null, d: pre.d || null });
-  recent.forEach((r) => opts.push({ item: `${MyStats.kindName(r.kind)}　${String(r.work_date).slice(5).replace("-", "/")}　${r.work_order_no} ${r.station || ""}`, job_id: String(r.key || "").split("|")[1] || null, wo: r.work_order_no, st: r.station, d: r.work_date }));
+  recent.forEach((r) => opts.push({ item: `${MyStats.kindName(r.kind)}　${String(r.work_date).slice(5).replace("-", "/")}　${r.work_order_no} ${r.station || ""}`, job_id: String(r.key || "").split("|")[1] || null, wo: r.work_order_no, st: r.station, d: r.work_date, sc: r.kind === MyStats.SC_KIND ? String(r.key).split("|")[2] || null : null }));
   opts.push({ item: mt("a_other"), job_id: null });
   MyStats._apOpts = opts;
   let m = document.getElementById("msApModal");
@@ -411,7 +431,19 @@ MyStats.openAppeal = function (pre) {
     itemSel.dataset.mode = kindSel.value === "void" ? "void" : "";
     const hh = m.querySelector("#msApHint"); if (hh) hh.textContent = kindSel.value === "void" ? mt("a_void_hint") : mt("a_hint");
   };
+  // 前站未自主檢：只有一種申訴（我有做自主檢），不用選類型、不用填時間；主管通過後這筆缺失自動撤銷
+  const denyOpt = kindSel.querySelector('option[value="deny"]');
+  const scSync = () => {
+    const o = MyStats._apOpts[Number(itemSel.value)] || {}, isSc = !!o.sc && itemSel.dataset.mode !== "void";
+    if (isSc) { kindSel.value = "deny"; timeBox.style.display = "none"; }
+    else if (kindSel.disabled) { kindSel.value = "fix"; timeBox.style.display = ""; }
+    kindSel.disabled = isSc;
+    if (denyOpt) denyOpt.textContent = isSc ? mt("a_sc") : mt("a_deny");
+    const hh = m.querySelector("#msApHint"); if (hh && kindSel.value !== "void") hh.textContent = isSc ? mt("a_sc_hint") : mt("a_hint");
+  };
+  itemSel.onchange = scSync;
   if (pre.kind) { kindSel.value = pre.kind; kindSel.onchange(); }
+  scSync();
   m.querySelector("#msApCancel").onclick = () => m.remove();
   m.querySelector("#msApSend").onclick = async () => {
     const note = m.querySelector("#msApNote").value.trim(), kind = kindSel.value, o = MyStats._apOpts[Number(m.querySelector("#msApItem").value)] || {};
@@ -419,7 +451,8 @@ MyStats.openAppeal = function (pre) {
     if (!note) { const ta = m.querySelector("#msApNote"); ta.style.borderColor = "#ff7a87"; ta.placeholder = mt("a_need"); return; }
     const tv = m.querySelector("#msApTime").value;
     const row = { employee_id: App.ME.id, kind, item: o.item, job_id: o.job_id || null, work_order_no: o.wo || null, station: o.st || null, work_date: o.d || null, actual_end: kind === "fix" && tv ? new Date(tv).toISOString() : null, note };
-    const { error } = await sb.from("appeals").insert(row);
+    let { error } = await sb.from("appeals").insert(o.sc && kind === "deny" ? Object.assign({ selfcheck_id: o.sc }, row) : row);
+    if (error && o.sc) ({ error } = await sb.from("appeals").insert(row));   // 資料庫還沒升級（沒有 selfcheck_id 欄位）：照一般申訴送
     if (error) { toast(mt("a_fail"), "err"); return; }
     toast(mt("a_sent"), "ok"); m.remove(); MyStats._apOpen = true; MyStats.render();
   };
@@ -478,3 +511,9 @@ MyStats.openCorrect = function (j, onDone) {
     toast(mt("c_sent"), "ok"); m.remove(); if (onDone) onDone();
   };
 };
+
+// v126 前站未自主檢：文字
+Object.assign(window.I18N.zh, { ms_flaw: "缺失", ms_k_selfcheck: "沒做自主檢（被下一站退回）", ms_sc_detail: "下一站「{st}」開工前確認：這一站沒有自主檢，已退回。請補做自主檢。" });
+Object.assign(window.I18N.vi, { ms_flaw: "Thiếu sót", ms_k_selfcheck: "Chưa tự kiểm (bị công đoạn sau trả về)", ms_sc_detail: "Công đoạn sau «{st}» xác nhận trước khi làm: công đoạn này chưa tự kiểm, đã trả về. Hãy tự kiểm bổ sung." });
+Object.assign(MyStats.TX.zh, { a_sc: "申訴：我有做自主檢，不應該算我", a_sc_hint: "送出後主管會確認，通過後這筆缺失會自動撤銷。" });
+Object.assign(MyStats.TX.vi, { a_sc: "Khiếu nại: tôi đã tự kiểm, không nên tính cho tôi", a_sc_hint: "Sau khi gửi quản lý sẽ xác nhận; nếu được duyệt thiếu sót này sẽ tự hủy." });

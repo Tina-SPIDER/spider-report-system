@@ -49,12 +49,12 @@ Appeals.render = async function () {
     return `<div class="card" style="margin-bottom:10px" data-id="${r.id}">
       <div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b>${esc(who)}</b><span style="background:${st[0]};color:${st[1]};border-radius:99px;padding:2px 10px;font-size:12px">${esc(r.status)}</span></div>
       <div style="margin-top:4px"><b>${esc(r.item)}</b></div>
-      <div class="muted" style="font-size:12px">${esc(Appeals.KIND[r.kind] || r.kind)}　${where ? where + "　" : ""}${esc(fmtDate(r.created_at))} ${esc(fmtTime(r.created_at))}</div>
+      <div class="muted" style="font-size:12px">${esc(r.selfcheck_id ? "申訴：我有做自主檢（前站未自主檢）— 通過後這筆缺失自動撤銷" : Appeals.KIND[r.kind] || r.kind)}　${where ? where + "　" : ""}${esc(fmtDate(r.created_at))} ${esc(fmtTime(r.created_at))}</div>
       ${r.actual_end ? `<div style="font-size:13px;margin-top:4px">員工說的實際時間：<b>${esc(toLocal(r.actual_end).replace("T", " "))}</b></div>` : ""}
       <div style="margin-top:6px;background:rgba(127,127,127,.12);border-radius:8px;padding:8px 10px;font-size:14px">${esc(r.note)}</div>${diff(r)}${warn}
       ${pending ? `<div style="display:grid;gap:8px;margin-top:10px">
         ${r.kind === "fix" || (r.kind === "edit" && r.new_end) ? `<label style="font-size:12px" class="muted">通過時採用的實際結束時間（可以改）<input type="datetime-local" class="ap-end" value="${toLocal(r.kind === "edit" ? r.new_end : r.actual_end)}" style="width:100%;margin-top:3px"></label>` : ""}
-        ${r.kind === "void" || r.kind === "edit" ? "" : `<label style="font-size:12px" class="muted">另外補點數（可空，例：25）<input type="number" class="ap-adj" step="1" placeholder="0" style="width:100%;margin-top:3px"></label>`}
+        ${r.kind === "void" || r.kind === "edit" || r.selfcheck_id ? "" : `<label style="font-size:12px" class="muted">另外補點數（可空，例：25）<input type="number" class="ap-adj" step="1" placeholder="0" style="width:100%;margin-top:3px"></label>`}
         <label style="font-size:12px" class="muted">處理說明（駁回一定要寫原因）<input type="text" class="ap-note" style="width:100%;margin-top:3px"></label>
         <div style="display:flex;gap:10px"><button class="btn primary ap-ok" style="flex:1">通過</button><button class="btn ghost ap-no" style="flex:1">駁回</button></div></div>`
       : `<div style="margin-top:8px;font-size:13px">${r.manager_note ? "主管說明：" + esc(r.manager_note) : ""}${Number(r.adj_points) ? "　補點數：＋" + esc(r.adj_points) : ""}${r.decided_at ? '<span class="muted">　' + esc(fmtDate(r.decided_at)) + "</span>" : ""}</div>`}
