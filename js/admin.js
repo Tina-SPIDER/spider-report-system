@@ -939,10 +939,12 @@ Admin.loadJobs = async function () {
   Admin._jobsCount = count || 0;
   const rows = Admin._jobs;
   Admin.renderJobsPager(Admin._jobsCount);
-  if (rows.length === 0) { $("#jobsTable").innerHTML = `<p class="muted">${t("no_data")}</p>`; return; }
-
-  // 員工（含組長）看自己的紀錄時，每列多一顆「申請更正」；已有待處理的申請就顯示「申請中」
+  // 員工（含組長）看自己的紀錄時，每列多一顆「申請更正」，上面一顆「申請補登」；已有待處理的申請就顯示「申請中」
   const canAsk = !Admin.canEditJobs() && !!(App.ME && App.ME.id);
+  const addBtn = canAsk ? `<div style="margin-bottom:8px"><button type="button" class="btn small" id="jobAddAsk">${mt("c_add_btn")}</button></div>` : "";
+  const bindAdd = () => { const b = document.getElementById("jobAddAsk"); if (b) b.onclick = () => MyStats.openCorrect(null, Admin.loadJobs); };
+  if (rows.length === 0) { $("#jobsTable").innerHTML = addBtn + `<p class="muted">${t("no_data")}</p>`; bindAdd(); return; }
+
   const pendJobs = new Set();
   if (canAsk) {
     const ids = rows.filter((j) => j.employee_id === App.ME.id).map((j) => j.id);
@@ -988,7 +990,8 @@ Admin.loadJobs = async function () {
         <button class="btn small danger" data-act="del" data-id="${j.id}">${t("act_delete")}</button>
       </td>` : ""}</tr>`;
   }).join("");
-  $("#jobsTable").innerHTML = `<table>${head}${body}</table>`;
+  $("#jobsTable").innerHTML = addBtn + `<table>${head}${body}</table>`;
+  bindAdd();
   // 已作廢的列：資料淡化加刪除線，「還原」按鈕維持清楚；滑鼠停在狀態上看作廢原因
   $$("#jobsTable tr[data-void] td:not(:last-child)").forEach((td) => { td.style.opacity = ".5"; td.style.textDecoration = "line-through"; });
 

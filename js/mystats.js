@@ -477,34 +477,82 @@ Object.assign(MyStats.TX.vi, {
   c_now: "Hiện tại", a_edit: "Sửa: nhập sai nội dung báo công",
 });
 
-MyStats.openCorrect = function (j, onDone) {
-  const E = msEsc, inp = "width:100%;box-sizing:border-box;padding:9px;border-radius:8px;background:#0f1722;color:#e8edf5;border:1px solid #2a3649;font-size:15px";
+Object.assign(MyStats.TX.zh, {
+  c_wo: "工單號碼", c_station: "工站", c_machine: "機台", c_start: "開始時間", c_nomc: "不用機台", c_was: "原本",
+  c_add_btn: "忘記報工？申請補登", c_add_title: "補一筆忘記報的工", c_add_hint: "每一格都要填。主管通過後才會產生紀錄。", c_edit_hint: "只要改錯的地方，改過的格子會變黃色。主管通過後才生效。",
+  c_c_act_edit: "修改內容", c_all: "每一格都要填", c_order: "結束時間要晚於開始時間，而且不能晚於現在", c_nowo: "沒有這張工單號碼", c_batch: "合併報工只能改數量和備註。", c_mc: "這個工站要選機台",
+});
+Object.assign(MyStats.TX.vi, {
+  c_wo: "Số lệnh", c_station: "Công đoạn", c_machine: "Máy", c_start: "Giờ bắt đầu", c_nomc: "Không dùng máy", c_was: "Cũ",
+  c_add_btn: "Quên báo công? Xin bổ sung", c_add_title: "Bổ sung lần báo công bị quên", c_add_hint: "Phải điền tất cả. Quản lý duyệt mới tạo bản ghi.", c_edit_hint: "Chỉ sửa chỗ sai, ô đã sửa sẽ có màu vàng. Quản lý duyệt mới có hiệu lực.",
+  c_c_act_edit: "Sửa nội dung", c_all: "Phải điền tất cả các ô", c_order: "Giờ kết thúc phải sau giờ bắt đầu và không được sau hiện tại", c_nowo: "Không có số lệnh này", c_batch: "Báo công gộp chỉ sửa được số lượng và ghi chú.", c_mc: "Công đoạn này phải chọn máy",
+});
+
+// j 有值＝修改那一筆（或作廢）；j 為 null＝忘記報工、申請補登
+MyStats.openCorrect = async function (j, onDone) {
+  await Report.ensureMachines();
+  const E = msEsc, add = !j, batch = !!(j && j.batch_id), inp = "width:100%;box-sizing:border-box;padding:9px;border-radius:8px;background:#0f1722;color:#e8edf5;border:1px solid #2a3649;font-size:15px";
   const toLocal = (iso) => { if (!iso) return ""; const d = new Date(iso), p = (n) => String(n).padStart(2, "0"); return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + "T" + p(d.getHours()) + ":" + p(d.getMinutes()); };
-  const item = `${fmtDate(j.start_at).slice(5).replace("-", "/")} ${fmtTime(j.start_at)}　${j.work_order_no} ${j.station || ""}`;
+  const old = add ? { wo: "", station: "", machine: "", start: "", end: "", qty: "", scrap: "0", note: "" }
+    : { wo: j.work_order_no || "", station: j.station || "", machine: j.machine || "", start: toLocal(j.start_at), end: toLocal(j.end_at), qty: String(j.qty ?? ""), scrap: String(j.scrap_qty ?? ""), note: j.note || "" };
+  const item = add ? "" : `${fmtDate(j.start_at).slice(5).replace("-", "/")} ${fmtTime(j.start_at)}　${j.work_order_no} ${j.station || ""}`;
   let m = document.getElementById("msCorrModal");
   if (!m) { m = document.createElement("div"); m.id = "msCorrModal"; m.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:80;display:flex;align-items:center;justify-content:center;padding:14px"; document.body.appendChild(m); }
-  const fld = (id, label, val, type) => `<label style="display:block;font-size:13px;opacity:.7;margin:10px 0 3px">${label}　<span style="opacity:.6">${mt("c_now")}：${E(val === "" || val == null ? "—" : type === "datetime-local" ? toLocal(val).replace("T", " ") : val)}</span></label><input id="${id}" type="${type}" ${type === "number" ? 'step="any" min="0"' : ""} value="${E(type === "datetime-local" ? toLocal(val) : val == null ? "" : val)}" style="${inp}">`;
-  m.innerHTML = `<div style="background:#182030;color:#e8edf5;border:1px solid #2a3649;border-radius:16px;padding:18px;max-width:460px;width:100%;max-height:92vh;overflow:auto">
-    <h3 style="margin:0 0 4px">${mt("c_title")}</h3><div style="font-weight:700;margin-top:6px">${E(item)}</div><div style="font-size:12px;opacity:.7">${mt("c_hint")}</div>
-    <label style="display:block;font-size:13px;opacity:.7;margin:12px 0 4px">${mt("c_act")}</label>
-    <label style="display:block;margin:4px 0"><input type="radio" name="msCorrKind" value="void" style="width:18px!important;height:18px;display:inline-block;margin:0 8px 0 0;vertical-align:middle"> ${mt("c_act_void")}</label>
-    <label style="display:block;margin:4px 0"><input type="radio" name="msCorrKind" value="edit" checked style="width:18px!important;height:18px;display:inline-block;margin:0 8px 0 0;vertical-align:middle"> ${mt("c_act_edit")}</label>
-    <div id="msCorrEdit">${fld("msCQty", mt("c_qty"), j.qty, "number")}${fld("msCScrap", mt("c_scrap"), j.scrap_qty, "number")}${j.end_at ? fld("msCEnd", mt("c_end"), j.end_at, "datetime-local") : ""}${fld("msCNote", mt("c_note"), j.note || "", "text")}</div>
+  const wrap = (k, label, field) => `<div><label style="display:block;font-size:13px;opacity:.7;margin:10px 0 3px">${label}</label>${field}<div data-was="${k}" style="font-size:12px;color:#fbbf24"></div></div>`;
+  const box = (k, label, type) => wrap(k, label, `<input data-k="${k}" type="${type}" ${type === "number" ? 'step="any" min="0"' : ""} value="${E(old[k])}" style="${inp}">`);
+  const sel = (k, label, list) => wrap(k, label, `<select data-k="${k}" style="${inp}">${[...new Set(["", ...list, old[k]])].map((v) => `<option value="${E(v)}"${v === old[k] ? " selected" : ""}>${E(v || (k === "machine" ? mt("c_nomc") : "—"))}</option>`).join("")}</select>`);
+  const fields = (batch ? "" : box("wo", mt("c_wo"), "text") + sel("station", mt("c_station"), Report.stationList()) + sel("machine", mt("c_machine"), Report.machineList().map((x) => x.code))
+    + box("start", mt("c_start"), "datetime-local") + box("end", mt("c_end"), "datetime-local"))
+    + box("qty", mt("c_qty"), "number") + box("scrap", mt("c_scrap"), "number") + (add ? "" : box("note", mt("c_note"), "text"));
+  const radio = (v, label, on) => `<label style="display:block;margin:4px 0"><input type="radio" name="msCorrKind" value="${v}"${on ? " checked" : ""} style="width:18px!important;height:18px;display:inline-block;margin:0 8px 0 0;vertical-align:middle"> ${label}</label>`;
+  m.innerHTML = `<div style="background:#182030;color:#e8edf5;border:1px solid #2a3649;border-radius:16px;padding:18px;max-width:560px;width:100%;max-height:92vh;overflow:auto">
+    <h3 style="margin:0 0 4px">${mt(add ? "c_add_title" : "c_title")}</h3>${add ? "" : `<div style="font-weight:700;margin-top:6px">${E(item)}</div>`}<div style="font-size:12px;opacity:.7">${mt(add ? "c_add_hint" : "c_edit_hint")}${batch ? "　" + mt("c_batch") : ""}</div>
+    ${add ? "" : `<div style="margin-top:12px">${radio("edit", mt("c_c_act_edit"), true)}${radio("void", mt("c_act_void"))}</div>`}
+    <div id="msCorrEdit" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));column-gap:10px">${fields}</div>
     <label style="display:block;font-size:13px;opacity:.7;margin:12px 0 4px">${mt("c_why")}</label><textarea id="msCWhy" placeholder="${E(mt("c_why_ph"))}" style="${inp};min-height:70px;font-family:inherit"></textarea>
     <div style="display:flex;gap:10px;margin-top:14px"><button type="button" class="btn ghost" style="flex:1" id="msCCancel">${mt("c_cancel")}</button><button type="button" class="btn primary" style="flex:1" id="msCSend">${mt("c_send")}</button></div></div>`;
-  const kind = () => m.querySelector('input[name="msCorrKind"]:checked').value;
-  m.querySelectorAll('input[name="msCorrKind"]').forEach((r) => { r.onchange = () => { m.querySelector("#msCorrEdit").style.display = kind() === "edit" ? "" : "none"; }; });
+  const kind = () => (add ? "add" : m.querySelector('input[name="msCorrKind"]:checked').value);
+  m.querySelectorAll('input[name="msCorrKind"]').forEach((r) => { r.onchange = () => { m.querySelector("#msCorrEdit").style.display = kind() === "edit" ? "grid" : "none"; }; });
+  const get = (k) => { const el = m.querySelector(`[data-k="${k}"]`); return el ? el.value.trim() : old[k]; };
+  const onEdit = () => {
+    const st = get("station"), mc = m.querySelector('[data-k="machine"]');
+    if (mc) { const off = !!st && Report.noMachine(st); if (off) mc.value = ""; else if (mc.disabled) mc.value = old.machine; mc.disabled = off; }
+    if (add) return;
+    m.querySelectorAll("[data-k]").forEach((el) => {
+      const k = el.dataset.k, diff = el.value.trim() !== old[k];
+      el.style.background = diff ? "#3a3217" : "#0f1722"; el.style.borderColor = diff ? "#fbbf24" : "#2a3649";
+      m.querySelector(`[data-was="${k}"]`).textContent = diff ? mt("c_was") + "：" + (old[k].replace("T", " ") || "—") : "";
+    });
+  };
+  m.querySelector("#msCorrEdit").oninput = onEdit; m.querySelector("#msCorrEdit").onchange = onEdit;
   m.querySelector("#msCCancel").onclick = () => m.remove();
   m.querySelector("#msCSend").onclick = async () => {
     const why = m.querySelector("#msCWhy").value.trim(), k = kind();
     if (!why) { const ta = m.querySelector("#msCWhy"); ta.style.borderColor = "#ff7a87"; ta.placeholder = mt("c_need"); return; }
-    const row = { employee_id: App.ME.id, kind: k, item, job_id: j.id, work_order_no: j.work_order_no || null, station: j.station || null, work_date: fmtDate(j.start_at), note: why };
-    if (k === "edit") {
-      const num = (id, cur) => { const v = m.querySelector(id).value.trim(); return v !== "" && Number(v) !== Number(cur) && isFinite(Number(v)) ? Number(v) : null; };
-      row.new_qty = num("#msCQty", j.qty); row.new_scrap = num("#msCScrap", j.scrap_qty);
-      const ev = m.querySelector("#msCEnd"); row.new_end = ev && ev.value && ev.value !== toLocal(j.end_at) ? new Date(ev.value).toISOString() : null;
-      const nv = m.querySelector("#msCNote").value.trim(); row.new_note = nv !== (j.note || "") ? nv : null;
-      if (row.new_qty == null && row.new_scrap == null && row.new_end == null && row.new_note == null) { toast(mt("c_none"), "err"); return; }
+    const row = { employee_id: App.ME.id, kind: k, item, job_id: add ? null : j.id, work_order_no: add ? null : j.work_order_no || null, station: add ? null : j.station || null, work_date: add ? null : fmtDate(j.start_at), note: why };
+    if (k !== "void") {
+      const changed = (key) => add || get(key) !== old[key];
+      const num = (key) => (changed(key) && get(key) !== "" && isFinite(Number(get(key))) ? Number(get(key)) : null);
+      const time = (key) => (changed(key) && get(key) ? new Date(get(key)).toISOString() : null);
+      const text = (key) => (changed(key) ? get(key) : null);
+      if (add && (!get("wo") || !get("station") || !get("start") || !get("end") || get("qty") === "" || get("scrap") === "" || (!Report.noMachine(get("station")) && !get("machine")))) { toast(mt("c_all"), "err"); return; }
+      if ((changed("start") || changed("end")) && get("start") && get("end") && (get("end") <= get("start") || new Date(get("end")) > new Date())) { toast(mt("c_order"), "err"); return; }
+      if (!add && !batch && changed("station") && !Report.noMachine(get("station")) && !get("machine")) { toast(mt("c_mc"), "err"); return; }
+      row.new_qty = num("qty"); row.new_scrap = num("scrap"); row.new_end = time("end");
+      if (!add) row.new_note = text("note");
+      const extra = { new_wo: text("wo") || null, new_station: text("station") || null, new_machine: text("machine"), new_start: time("start") };
+      Object.keys(extra).forEach((x) => { if (extra[x] != null) row[x] = extra[x]; });
+      if (!add && ["new_qty", "new_scrap", "new_end", "new_note", ...Object.keys(extra)].every((x) => row[x] == null)) { toast(mt("c_none"), "err"); return; }
+      const wo = get("wo");
+      if (add || row.new_wo != null || row.new_qty != null || row.new_scrap != null) {
+        const { data: w } = await sb.from("work_orders").select("qty").eq("work_order_no", wo).maybeSingle();
+        if (!w && (add || row.new_wo != null)) { toast(mt("c_nowo"), "err"); return; }
+        if (!App.qtyGuard(wo, Number(get("qty")) || 0, Number(get("scrap")) || 0, w && w.qty, (x) => toast(x, "err"))) return;
+      }
+      if (add) {
+        row.item = `${mt("c_add_btn")}　${get("start").slice(5, 10).replace("-", "/")} ${wo} ${get("station")}`;
+        row.work_order_no = wo; row.station = get("station"); row.work_date = get("start").slice(0, 10);
+      }
     }
     const { error } = await sb.from("appeals").insert(row);
     if (error) { toast(mt("c_fail"), "err"); return; }
