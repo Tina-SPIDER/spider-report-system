@@ -1039,7 +1039,8 @@ Report.confirmFinish = async function () {
   }
   if (zj) {
     const { data: wq } = await sb.from("work_orders").select("qty").eq("work_order_no", zj.work_order_no).maybeSingle();
-    if (!App.qtyGuard(zj.work_order_no, qty, scrap, wq && wq.qty, (m) => { $("#finScrap").focus(); toast(m, "err"); })) return;
+    const room = zj.job_kind ? null : await App.stationRoom(zj.work_order_no, zj.station, zj.route_seq, wq && wq.qty);
+    if (!App.qtyGuard(zj.work_order_no, qty, scrap, wq && wq.qty, (m) => { $("#finQty").focus(); toast(m, "err"); }, room)) return;
   }
   const note = $("#finNote").value.trim() || null;
   const workContent = $("#finWork").value.trim() || null;

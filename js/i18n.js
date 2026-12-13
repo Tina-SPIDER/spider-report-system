@@ -596,3 +596,11 @@ window.applyI18n = function () {
   });
   document.documentElement.lang = window.LANG === "vi" ? "vi" : "zh-Hant";
 };
+
+// 數量超過就擋（v127）
+window.I18N.zh.qg_over_one = "工單 {wo}：完成＋報廢共 {n} 顆，超過工單數量 {t} 顆，不能送出";
+window.I18N.zh.qg_over_sum = "工單 {wo}：這一站已報 {d} 顆，這次 {q} 顆會超過工單數量 {t} 顆。最多還能報 {r} 顆";
+window.I18N.vi.qg_over_one = "Đơn {wo}: hoàn thành + phế = {n}, vượt số lượng đơn {t}, không gửi được";
+window.I18N.vi.qg_over_sum = "Đơn {wo}: trạm này đã báo {d}, thêm {q} sẽ vượt số lượng đơn {t}. Tối đa còn {r}";
+window.I18N.zh.qg_scrap = "工單 {wo}：報廢 {s} 顆大於工單數量 {t} 顆，不能送出";
+window.I18N.vi.qg_scrap = "Đơn {wo}: phế phẩm {s} lớn hơn số lượng đơn {t}, không gửi được";

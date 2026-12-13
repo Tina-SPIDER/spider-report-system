@@ -1100,6 +1100,16 @@ Admin.saveJobEdit = async function () {
     scrap_qty: $("#jeScrap").value === "" ? null : Number($("#jeScrap").value),
     note: $("#jeNote").value.trim() || null,
   };
+  // 主管更正也一樣：報廢不能大於工單數量
+  const j = (Admin._jobs || []).find((x) => String(x.id) === String(id));
+  if (j && upd.scrap_qty) {
+    const { data: wq } = await sb.from("work_orders").select("qty").eq("work_order_no", j.work_order_no).maybeSingle();
+    const total = Number(wq && wq.qty) || 0;
+    if (total && upd.scrap_qty > total) {
+      $("#jeScrap").focus();
+      return toast(t("qg_scrap", { wo: j.work_order_no, s: upd.scrap_qty, t: total }), "err");
+    }
+  }
   const { error } = await sb.from("jobs").update(upd).eq("id", id);
   if (error) return toast(t("err") + ": " + error.message, "err");
   $("#jobEditModal").classList.add("hide");

@@ -606,7 +606,8 @@ Object.assign(window.I18N.vi, {
       if (err) { errBox.textContent = err; errBox.classList.remove("hide"); return; }
       if (!os) for (const it of items) {          // 數量防呆（逐張工單）
         const wq = (b.items || []).find((x) => x.wo === it.wo);
-        if (!App.qtyGuard(it.wo, it.qty, it.scrap, wq && wq.wo_qty, (m) => { errBox.textContent = m; errBox.classList.remove("hide"); })) return;
+        const room = !wq || wq.kind || b.mode ? null : await App.stationRoom(it.wo, b.station, wq.seq, wq.wo_qty);
+        if (!App.qtyGuard(it.wo, it.qty, it.scrap, wq && wq.wo_qty, (m) => { errBox.textContent = m; errBox.classList.remove("hide"); }, room)) return;
       }
       const ok = q1("#btQOk", c); ok.disabled = true;
       try { await onOk(items, (q1("#btDue", c) || {}).value || null, q1("#btNote", c).value.trim() || null); B.close(); }

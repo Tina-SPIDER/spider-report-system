@@ -240,12 +240,33 @@ App.shippedSet = async function (nos) {
   return out;
 };
 
-// 數量防呆：報廢比整張工單還多＝擋下來；超過工單數量、或報廢比完成多＝問一次。回傳 true 才可以送出。
-App.qtyGuard = function (wo, qty, scrap, total, warn) {
+// 這一站還能報幾顆。站不在這張單的製程上（文書、臨時工作）回 null＝不比累計。
+// 同一站有好幾道：知道是第幾道就只算那一道，不知道就用「工單數量 × 道數」。
+App.stationRoom = async function (wo, station, seq, total) {
+  total = Number(total) || 0;
+  if (!total || !station) return null;
+  const { data } = await sb.from("work_order_routes").select("seq,station,station_type").eq("work_order_no", wo).eq("station", station);
+  const rs = (data || []).filter((r) => r.station_type === "工作站").sort((a, b) => String(a.seq).localeCompare(String(b.seq)));
+  if (!rs.length) return null;
+  let js = (await App.doneJobs([wo])).filter((j) => j.station === station), cap = total * rs.length;
+  if (seq && rs.some((r) => String(r.seq) === String(seq))) {
+    js = js.filter((j) => String(j.route_seq || rs[0].seq) === String(seq));
+    cap = total;
+  }
+  return { done: js.reduce((a, j) => a + (Number(j.qty) || 0), 0), cap };
+};
+
+// 數量防呆。直接擋下：⓪ 報廢超過工單數量 ① 這次完成＋報廢超過工單數量 ② 這一站累計完成超過工單數量（room；重工／整修不傳）
+// 報廢比完成多＝問一次。回傳 true 才可以送出。
+App.qtyGuard = function (wo, qty, scrap, total, warn, room) {
   qty = Number(qty) || 0; scrap = Number(scrap) || 0; total = Number(total) || 0;
   const p = { wo, q: qty, s: scrap, t: total || "—" };
-  if (total && scrap > total) { warn(t("qg_block", p)); return false; }
-  if ((total && qty + scrap > total) || scrap > qty) return confirm(t("qg_ask", p));
+  if (total && scrap > total) { warn(t("qg_scrap", p)); return false; }
+  if (total && qty + scrap > total) { warn(t("qg_over_one", Object.assign({ n: qty + scrap }, p))); return false; }
+  if (room && qty > 0 && room.done + qty > room.cap) {
+    warn(t("qg_over_sum", { wo, d: room.done, q: qty, t: room.cap, r: Math.max(0, room.cap - room.done) })); return false;
+  }
+  if (scrap > qty) return confirm(t("qg_ask", p));
   return true;
 };
 
