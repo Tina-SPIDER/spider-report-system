@@ -84,6 +84,17 @@
     return { att: true, err, short, late, tiny, live, ok: !err && !short && !late && !tiny, v };
   }
 
+  // ---------- 整天沒報工（Tina 2026-12-15：算一天不完整） ----------
+  // 上班日＝週一到週五且至少三成的人有報工（否則當作放假，跟紅單同一個算法）；今天不算；到職前、免報工、請假申訴通過的不算
+  function isWorkday(P, d) {
+    const w = parse(d).getDay();
+    if (w === 0 || w === 6) return false;
+    const all = P.people || [];
+    return all.filter((x) => (x.days || {})[d]).length >= Math.max(1, Math.ceil(all.length * 0.3));
+  }
+  const absentDays = (P, person, p) => (person.id === 'plant' || person.exempt ? [] : (P.workdays || []).filter((d) => inP(d, p) && d < P.today
+    && !(person.days || {})[d] && (!person.since || d >= person.since) && !(person.leave || []).includes(d) && isWorkday(P, d)));
+
   // ---------- 一個人、一個期間 ----------
   function stats(P, person, p) {
     const wd = (P.workdays || []).filter((d) => inP(d, p) && d <= P.today);
@@ -106,6 +117,8 @@
       if (ship && ship <= due) on++; else if (ship || due < P.today) late++;
     });
     return {
+      redKinds: (person.red || []).filter((x) => inP(x[0], p)).reduce((m, x) => ((m[x[3] || '品檢不確實'] = (m[x[3] || '品檢不確實'] || 0) + 1), m), {}),
+      absent: absentDays(P, person, p).length,
       wd: wd.length, att: days.length, okDays, errDays, shortDays, err, n21, s3, s3Days, reds, abn,
       q, sc, yieldPct: q + sc > 0 ? q / (q + sc) * 100 : null,
       on, late, deliv: on + late ? on / (on + late) * 100 : null,
@@ -159,8 +172,8 @@
     const pp = stats(P, plantPerson(P), p);       // 紅單、達交（去重複）
     const q = sum('q'), sc = sum('sc'), tm = sum('tm'), bm = sum('bm');
     return {
-      wd: s.length ? Math.max(...s.map((x) => x.wd)) : 0, att: sum('att'), okDays: sum('okDays'), errDays: sum('errDays'), shortDays: sum('shortDays'),
-      err: sum('err'), n21: sum('n21'), s3: sum('s3'), s3Days: sum('s3Days'), reds: pp.reds, abn: pp.abn, people: s.filter((x) => x.att).length,
+      wd: s.length ? Math.max(...s.map((x) => x.wd)) : 0, absent: sum('absent'), att: sum('att'), okDays: sum('okDays'), errDays: sum('errDays'), shortDays: sum('shortDays'),
+      err: sum('err'), n21: sum('n21'), s3: sum('s3'), s3Days: sum('s3Days'), reds: pp.reds, redKinds: pp.redKinds, abn: pp.abn, people: s.filter((x) => x.att).length,
       q, sc, yieldPct: q + sc > 0 ? q / (q + sc) * 100 : null, on: pp.on, late: pp.late, deliv: pp.deliv,
       ot: sum('ot'), reg: sum('reg'), tm, bm, batchPct: tm ? bm / tm * 100 : null,
     };
@@ -178,6 +191,23 @@
     });
   }
 
+  // ---------- 本月加班（1 號～月底；Tina 2026-12-13：上限 45 小時，40 小時起紅色提醒） ----------
+  const monthDays = (P) => {
+    const t = parse(P.today), last = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate();
+    return Array.from({ length: last }, (_, k) => ymd(new Date(t.getFullYear(), t.getMonth(), k + 1)));
+  };
+  const monthOT = (P, person) => monthDays(P).filter((d) => d <= P.today).reduce((a, d) => a + overtime((person.days || {})[d], d), 0);
+  // 圖表：本月每一天的加班；還沒到的日子 future＝true
+  function monthChart(P, person) {
+    return monthDays(P).map((d) => { const v = (person.days || {})[d]; return { d, ot: v ? overtime(v, d) : 0, att: !!v, future: d > P.today }; });
+  }
+  function plantMonthChart(P) {      // 全廠：平均每位出勤人員
+    return monthDays(P).map((d) => {
+      const vs = (P.people || []).map((p) => (p.days || {})[d]).filter(Boolean);
+      return { d, ot: vs.length ? vs.reduce((a, v) => a + overtime(v, d), 0) / vs.length : 0, att: !!vs.length, future: d > P.today };
+    });
+  }
+
   // 停最多：期間內異常分鐘最多的類別
   function topStop(abn) {
     const m = {}; let tot = 0;
@@ -186,7 +216,7 @@
     return top ? { cat: top[0], pct: tot ? top[1] / tot * 100 : 0, hours: tot / 60, n: abn.length } : null;
   }
 
-  const api = { TARGET, FULL_MIN, isRest, overtime, regular, lastEnd, periods, dayInfo, stats, usualOT, deliv4, recent, chart, machines,
+  const api = { isWorkday, absentDays, OT_WARN: 40, OT_MAX: 45, monthOT, monthChart, plantMonthChart, TARGET, FULL_MIN, isRest, overtime, regular, lastEnd, periods, dayInfo, stats, usualOT, deliv4, recent, chart, machines,
     plantPerson, plantStats, plantUsualOT, plantChart, topStop, md, wk, addD, monday, inP };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.People = api;
 })(typeof window !== 'undefined' ? window : globalThis);

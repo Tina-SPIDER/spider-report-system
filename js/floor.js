@@ -52,6 +52,15 @@
     fl_close_ok: "已關閉這一站", fl_reopen_ok: "已重新打開", fl_close_note: "備註（選填）",
     fl_start_closed_q: "「{s}」這一站已經關閉了（已報工完畢）。確定還要再報工嗎？",
     fl_confirm: "確定", fl_cancel: "取消", fl_close: "關閉", fl_red_how: "要開紅單：先按「開始巡檢」，巡檢中發現異常再開。",
+    fl_k_qc: "品檢不確實", fl_k_scrap: "製作報廢", fl_k_report: "報工不確實", fl_k_work: "作業缺失", fl_red_kind: "紅單類型",
+    fl_red_sys: "系統自動開單", fl_red_mine: "我的紅單", fl_red_none: "沒有紅單",
+    fl_ap_btn: "我要申訴", fl_ap_title: "紅單申訴", fl_ap_why: "申訴原因", fl_ap_note: "說明（選填）", fl_ap_send: "送出申訴",
+    fl_ap_sent: "申訴已送出，等主管審核", fl_ap_until: "{d} 前可申訴", fl_ap_over: "已超過申訴期限", fl_ap_pending: "申訴中",
+    fl_ap_ok: "申訴通過，已撤銷", fl_ap_no: "申訴不通過", fl_ap_reply: "主管回覆：{r}",
+    fl_why_leave: "當天請假／提早下班", fl_why_notme: "原因不在我（材料、前一站、機台）", fl_why_wrong: "紀錄有誤（已申請更正或補登）", fl_why_did: "我有照規定做", fl_why_other: "其他",
+    fl_rv_btn: "🟥 紅單申訴待審 {n} 件", fl_rv_title: "紅單申訴審核", fl_rv_ok: "通過（撤銷紅單）", fl_rv_no: "不通過", fl_rv_ph: "回覆（不通過時必填）", fl_rv_need: "不通過請填原因", fl_rv_none: "沒有待審的申訴",
+    fl_d_forgot: "忘記按結束", fl_d_lunch: "午休沒按暫停", fl_d_dinner: "晚餐沒按暫停", fl_d_absent: "整天沒有報工", fl_d_tiny: "只報 0–3 分鐘 {n} 筆",
+    fl_d_late: "超過 21:00 才按結束", fl_d_short: "當天只報 {h} 小時（不足 7 小時）", fl_d_scrap: "報廢 {n}（完成 {q}）", fl_d_selfcheck: "前一站沒做自主檢（下一站「{s}」開工時回報）",
   });
   Object.assign(window.I18N.vi, {
     fl_hm: "{h} giờ {m} phút", fl_m: "{m} phút",
@@ -79,6 +88,15 @@
     fl_close_ok: "Đã đóng công đoạn", fl_reopen_ok: "Đã mở lại", fl_close_note: "Ghi chú (không bắt buộc)",
     fl_start_closed_q: "Công đoạn «{s}» đã đóng (đã báo xong). Vẫn muốn báo công tiếp?",
     fl_confirm: "Xác nhận", fl_cancel: "Hủy", fl_close: "Đóng", fl_red_how: "Muốn lập phiếu đỏ: bấm «Bắt đầu tuần tra» trước, thấy bất thường mới lập.",
+    fl_k_qc: "Kiểm tra chưa đúng", fl_k_scrap: "Có hàng phế", fl_k_report: "Báo công chưa đúng", fl_k_work: "Lỗi thao tác", fl_red_kind: "Loại phiếu đỏ",
+    fl_red_sys: "Hệ thống tự lập", fl_red_mine: "Phiếu đỏ của tôi", fl_red_none: "Không có phiếu đỏ",
+    fl_ap_btn: "Tôi muốn khiếu nại", fl_ap_title: "Khiếu nại phiếu đỏ", fl_ap_why: "Lý do", fl_ap_note: "Giải thích (không bắt buộc)", fl_ap_send: "Gửi khiếu nại",
+    fl_ap_sent: "Đã gửi, chờ chủ quản duyệt", fl_ap_until: "Khiếu nại trước {d}", fl_ap_over: "Đã quá hạn khiếu nại", fl_ap_pending: "Đang khiếu nại",
+    fl_ap_ok: "Được chấp nhận, đã hủy phiếu", fl_ap_no: "Không được chấp nhận", fl_ap_reply: "Chủ quản trả lời: {r}",
+    fl_why_leave: "Hôm đó nghỉ phép / về sớm", fl_why_notme: "Không phải lỗi của tôi (vật liệu, công đoạn trước, máy)", fl_why_wrong: "Ghi nhận sai (đã xin sửa / bổ sung)", fl_why_did: "Tôi đã làm đúng quy định", fl_why_other: "Khác",
+    fl_rv_btn: "🟥 Khiếu nại chờ duyệt: {n}", fl_rv_title: "Duyệt khiếu nại phiếu đỏ", fl_rv_ok: "Chấp nhận (hủy phiếu)", fl_rv_no: "Không chấp nhận", fl_rv_ph: "Trả lời (bắt buộc nếu không chấp nhận)", fl_rv_need: "Hãy ghi lý do", fl_rv_none: "Không có khiếu nại",
+    fl_d_forgot: "Quên bấm kết thúc", fl_d_lunch: "Không tạm dừng giờ nghỉ trưa", fl_d_dinner: "Không tạm dừng giờ ăn tối", fl_d_absent: "Cả ngày không báo công", fl_d_tiny: "Báo công 0–3 phút: {n} lần",
+    fl_d_late: "Bấm kết thúc sau 21:00", fl_d_short: "Cả ngày chỉ báo {h} giờ (chưa đủ 7 giờ)", fl_d_scrap: "Phế {n} (hoàn thành {q})", fl_d_selfcheck: "Công đoạn trước không tự kiểm (công đoạn sau «{s}» báo)",
   });
 
   F.CATS = [
@@ -88,9 +106,20 @@
   F.INSP = "巡檢";       // 巡檢報工：工單號碼、站別都寫「巡檢」
   F.isInsp = (j) => !!j && j.station === F.INSP && j.work_order_no === F.INSP;
 
+  // ---------- 紅單類型、內容、申訴期限（v133） ----------
+  const KIND = { "品檢不確實": "fl_k_qc", "製作報廢": "fl_k_scrap", "報工不確實": "fl_k_report", "作業缺失": "fl_k_work" };
+  F.kindName = (r) => t(KIND[r.kind] || "fl_k_qc");
+  // 自動開的單有代碼 → 依介面語言顯示；手動開的單照原文
+  F.desc = (r) => (Array.isArray(r.codes) && r.codes.length
+    ? r.codes.map((c) => t("fl_d_" + c.c, c) + (c.wo ? `（${c.wo}）` : "")).join("、") : r.description);
+  // 開單後 3 個上班日
+  F.deadline = (r) => { const d = new Date(r.created_at); d.setHours(0, 0, 0, 0); let n = 0; while (n < 3) { d.setDate(d.getDate() + 1); if (d.getDay() !== 0 && d.getDay() !== 6) n++; } return d; };
+  F.canAppeal = (r) => F.v133 && App.ME && r.target_id === App.ME.id && !r.void_at && !r.appeal_at && dayStart() <= F.deadline(r);
+
   // ---------- 小視窗 ----------
   F.modal = function (html, wide) {
     let m = document.getElementById("flModal");
+    if (m) m.classList.remove("fl-red-modal");
     if (!m) { m = document.createElement("div"); m.id = "flModal"; m.className = "modal hide"; m.innerHTML = `<div class="modal-card"></div>`; document.body.appendChild(m); }
     const c = m.querySelector(".modal-card");
     c.style.maxWidth = wide ? "560px" : "";
@@ -116,6 +145,8 @@
     F.ready = !r.error;                          // 表不存在＝資料庫還沒升級 → 全部不顯示
     if (!F.ready) return;
     F.abn = r.data || null;
+    const ar = await sb.rpc("red_auto_run");          // 資料庫有 v133 才有；順便觸發「報工不確實」開單
+    F.v133 = !ar.error;
     const m = await sb.from("qc_members").select("is_inspector").eq("employee_id", App.ME.id).maybeSingle();
     F.insp = !!(m.data && m.data.is_inspector);
     F.canRed = F.insp || isBoss();          // 開紅單：主管＋巡檢員（組長不行）
@@ -171,7 +202,8 @@
       list.forEach((r) => (r._by = nm[r.issued_by] || ""));
     }
     const before = F._seen || new Set();
-    const fresh = notify && F._seen ? list.filter((r) => !before.has(String(r.id))) : [];
+    // 有 v133：登入時有沒看過的紅單也跳出來
+    const fresh = F._seen ? (notify ? list.filter((r) => !before.has(String(r.id))) : []) : (F.v133 ? list : []);
     F._seen = new Set(list.map((r) => String(r.id)));
     F.reds = list;
     F.repaint();
@@ -185,9 +217,12 @@
       F._myRedToday = (rs || []).filter((r) => !r.void_at).length;
     }
     // 我累積幾張紅單（本月／全部，撤銷的不算）
-    const { data: mr } = await sb.from("red_tickets").select("id,created_at").eq("target_id", App.ME.id).is("void_at", null);
+    const { data: all } = await sb.from("red_tickets").select("*").eq("target_id", App.ME.id);
+    const mr = (all || []).filter((r) => !r.void_at);
     const ms = monthStart().getTime();
-    F.myRed = { month: (mr || []).filter((r) => new Date(r.created_at).getTime() >= ms).length, total: (mr || []).length };
+    F.myRed = { month: mr.filter((r) => new Date(r.created_at).getTime() >= ms).length, total: mr.length, all: (all || []).length };
+    F.pendingAp = 0;
+    if (F.v133 && isBoss()) F.pendingAp = (await F.loadPending()).length;
     if (!F.canInsp) { F.inspJobs = []; return; }
     const { data } = await sb.from("jobs").select("id,status,start_at,paused_at,paused_minutes,work_minutes,station,work_order_no,batch_id")
       .eq("employee_id", App.ME.id).eq("station", F.INSP).gte("start_at", dayStart().toISOString());
@@ -239,7 +274,7 @@
         <div class="fl-btns">
           ${open ? `<button class="btn primary grow" data-act="insp-end">${t("fl_insp_end")}</button>`
                  : inB ? "" : `<button class="btn go grow" data-act="insp-start">${t("fl_insp_start")}</button>`}
-          ${open || inB ? `<button class="btn fl-btn-red grow" data-act="red-new">${t("fl_red_open")}</button>` : ""}
+          ${open || inB || (F.v133 && isBoss()) ? `<button class="btn fl-btn-red grow" data-act="red-new">${t("fl_red_open")}</button>` : ""}
         </div>
         ${open || inB ? "" : `<div class="fl-sub" style="margin-top:8px">${t("fl_red_how")}</div>`}
         ${cnt ? `<div class="fl-sub" style="margin-top:10px"><a href="#" data-act="red-mine" style="color:#fca5a5">${t("fl_red_cnt", { n: cnt })}</a></div>` : ""}
@@ -252,16 +287,21 @@
     if (F.reds.length) {
       h += F.reds.map((r) => `
         <div class="fl-red" data-red="${esc(r.id)}">
-          <div class="fl-red-h"><span class="fl-red-tag">🟥 ${t("fl_red_title")}</span><b>${esc(r.work_order_no)}</b>${r.station ? `<span class="fl-red-st">${esc(r.station)}</span>` : ""}</div>
-          <div class="fl-red-d">${esc(r.description)}</div>
-          <div class="fl-red-s">${t("fl_red_at", { d: when(r.inspected_at) })}${r._by ? "　·　" + esc(t("fl_red_by", { n: r._by })) : ""}</div>
+          <div class="fl-red-h"><span class="fl-red-tag">🟥 ${F.v133 ? F.kindName(r) : t("fl_red_title")}</span><b>${esc(r.work_order_no)}</b>${r.station ? `<span class="fl-red-st">${esc(r.station)}</span>` : ""}</div>
+          <div class="fl-red-d">${esc(F.desc(r))}</div>
+          <div class="fl-red-s">${t("fl_red_at", { d: when(r.inspected_at) })}　·　${r._by ? esc(t("fl_red_by", { n: r._by })) : t("fl_red_sys")}</div>
           <button class="btn fl-red-btn" data-act="ack" data-id="${esc(r.id)}">✓ ${t("fl_red_ack")}</button>
+          ${F.canAppeal(r) ? `<button class="btn fl-red-btn" data-act="appeal" data-id="${esc(r.id)}">${t("fl_ap_btn")}</button>
+          <div class="fl-red-s">${t("fl_ap_until", { d: F.deadline(r).getMonth() + 1 + "/" + F.deadline(r).getDate() })}</div>` : ""}
         </div>`).join("");
     }
     // 巡檢中才放上面（要看計時、開紅單）
     if (F.inspActive()) h += F.inspHtml();
     // 我累積的紅單張數（有被開過才顯示）
-    if (F.myRed && F.myRed.total) h += `<div class="fl-mycnt">🟥 ${t("fl_my_red", { m: F.myRed.month, n: F.myRed.total })}</div>`;
+    if (F.myRed && (F.myRed.total || F.myRed.all)) h += F.v133
+      ? `<div class="fl-mycnt"><a href="#" data-act="red-list" style="color:inherit">🟥 ${t("fl_my_red", { m: F.myRed.month, n: F.myRed.total })} ›</a></div>`
+      : `<div class="fl-mycnt">🟥 ${t("fl_my_red", { m: F.myRed.month, n: F.myRed.total })}</div>`;
+    if (F.pendingAp) h += `<button class="btn fl-btn-red" style="width:100%;margin-bottom:10px" data-act="red-review">${t("fl_rv_btn", { n: F.pendingAp })}</button>`;
     // 異常計時
     if (F.abn) {
       const a = F.abn;
@@ -293,6 +333,9 @@
           else if (act === "insp-end") { const j = F.inspOpen(); if (j) await F.endInsp(j.id); }
           else if (act === "red-new") F.openRedForm();
           else if (act === "red-mine") F.openRedMine();
+          else if (act === "red-list") await F.openRedList();
+          else if (act === "red-review") await F.openReview();
+          else if (act === "appeal") await F.openAppeal(b.dataset.id);
           else if (act === "abn-start") F.openAbn();
           else if (act === "abn-end") await F.endAbn();
         } finally { b.disabled = false; }
@@ -420,13 +463,93 @@
       <div class="fl-red fl-red-pop">
         <div class="fl-red-h"><span class="fl-red-tag">🟥 ${t("fl_red_new")}</span></div>
         <div class="fl-red-h" style="margin-top:6px"><b style="font-size:22px">${esc(r.work_order_no)}</b>${r.station ? `<span class="fl-red-st">${esc(r.station)}</span>` : ""}</div>
-        <div class="fl-red-d" style="font-size:20px">${esc(r.description)}</div>
-        <div class="fl-red-s">${t("fl_red_at", { d: when(r.inspected_at) })}${r._by ? "　·　" + esc(t("fl_red_by", { n: r._by })) : ""}</div>
+        <div class="fl-red-d" style="font-size:20px">${esc(F.desc(r))}</div>
+        <div class="fl-red-s">${F.v133 ? F.kindName(r) + "　·　" : ""}${t("fl_red_at", { d: when(r.inspected_at) })}　·　${r._by ? esc(t("fl_red_by", { n: r._by })) : t("fl_red_sys")}</div>
         ${total > 1 ? `<div class="fl-red-s">${t("fl_red_more", { n: total - 1 })}</div>` : ""}
         <button class="btn fl-red-btn" style="width:100%" id="flPopAck">✓ ${t("fl_red_ack")}</button>
+        ${F.canAppeal(r) ? `<button class="btn fl-red-btn" style="width:100%" id="flPopAp">${t("fl_ap_btn")}</button>` : ""}
       </div>`);
     c.parentElement.classList.add("fl-red-modal");
     c.querySelector("#flPopAck").onclick = () => F.ack(r.id);
+    const ap = c.querySelector("#flPopAp"); if (ap) ap.onclick = () => F.openAppeal(r.id);
+  };
+
+  // ============================================================
+  //  ③ 紅單：申訴（本人）、我的紅單、主管審核（v133）
+  // ============================================================
+  const WHY = ["leave", "notme", "wrong", "did", "other"];
+  const RED_ERR = { RED_APPEAL_LATE: "fl_ap_over", RED_APPEAL_CLOSED: "fl_ap_pending", RED_REPLY_REQUIRED: "fl_rv_need" };
+  const redErr = (e) => { const k = Object.keys(RED_ERR).find((x) => String((e && e.message) || e).includes(x)); return k ? t(RED_ERR[k]) : errMsg(e); };
+  const statusText = (r) => (r.decided_at ? (r.void_at ? t("fl_ap_ok") : t("fl_ap_no")) : r.void_at ? t("fl_red_voided") : r.appeal_at ? t("fl_ap_pending") : "");
+
+  F.openAppeal = async function (id) {
+    const c = F.modal(`
+      <h3>🟥 ${t("fl_ap_title")}</h3>
+      <label>${t("fl_ap_why")}</label>
+      <select id="flApWhy">${WHY.map((w) => `<option value="${w}">${t("fl_why_" + w)}</option>`).join("")}</select>
+      <label>${t("fl_ap_note")}</label>
+      <input id="flApNote" maxlength="200" autocomplete="off">
+      <div style="height:14px"></div>
+      <div class="row"><button class="btn ghost grow" id="flApCancel">${t("fl_cancel")}</button>
+        <button class="btn primary grow" id="flApGo">${t("fl_ap_send")}</button></div>`, true);
+    c.querySelector("#flApCancel").onclick = F.close;
+    c.querySelector("#flApGo").onclick = async (e) => {
+      e.target.disabled = true;
+      const { error } = await sb.rpc("red_appeal", { p_id: Number(id) || id, p_reason: c.querySelector("#flApWhy").value, p_note: c.querySelector("#flApNote").value.trim() || null });
+      e.target.disabled = false;
+      if (error) return toast(redErr(error), "err");
+      F.close(); toast(t("fl_ap_sent"), "ok");
+      await Promise.all([F.loadReds(false), F.loadInsp()]); F.repaint();
+    };
+  };
+
+  F.openRedList = async function () {
+    const { data } = await sb.from("red_tickets").select("*").eq("target_id", App.ME.id).order("created_at", { ascending: false }).limit(50);
+    const list = data || [];
+    const c = F.modal(`
+      <h3>🟥 ${t("fl_red_mine")}</h3>
+      ${list.map((r) => `<div class="fl-mine${r.void_at ? " void" : ""}">
+        <div><b>${esc(F.kindName(r))}</b>　${esc(r.work_order_no)}　<span class="muted">${when(r.inspected_at)}</span></div>
+        <div class="fl-sub">${esc(F.desc(r))}</div>
+        ${r.reply ? `<div class="fl-sub">${esc(t("fl_ap_reply", { r: r.reply }))}</div>` : ""}
+        <div class="fl-row">${statusText(r) ? `<span class="badge ${r.void_at ? "mute" : "warn"}">${statusText(r)}</span>` : ""}
+          ${F.canAppeal(r) ? `<button class="btn small ghost" data-ap="${esc(r.id)}">${t("fl_ap_btn")}</button>` : ""}</div>
+      </div>`).join("") || `<p class="muted">${t("fl_red_none")}</p>`}
+      <div style="height:14px"></div>
+      <div class="row"><button class="btn ghost grow" id="flRedCancel">${t("fl_close")}</button></div>`, true);
+    c.querySelector("#flRedCancel").onclick = F.close;
+    c.querySelectorAll("[data-ap]").forEach((b) => (b.onclick = () => F.openAppeal(b.dataset.ap)));
+  };
+
+  F.loadPending = async function () {
+    const { data } = await sb.from("red_tickets").select("*").not("appeal_at", "is", null).is("decided_at", null).is("void_at", null).order("appeal_at");
+    return data || [];
+  };
+
+  F.openReview = async function () {
+    const [list, emps] = await Promise.all([F.loadPending(), F.loadEmps()]);
+    const nm = (id) => (emps.find((e) => e.id === id) || {}).name || "";
+    const c = F.modal(`
+      <h3>🟥 ${t("fl_rv_title")}</h3>
+      ${list.map((r) => `<div class="fl-mine" data-rv="${esc(r.id)}">
+        <div><b>${esc(nm(r.target_id))}</b>　${esc(F.kindName(r))}　${esc(r.work_order_no)}　<span class="muted">${when(r.inspected_at)}</span></div>
+        <div class="fl-sub">${esc(F.desc(r))}</div>
+        <div><b>${t("fl_ap_why")}：</b>${t("fl_why_" + r.appeal_reason)}${r.appeal_note ? "｜" + esc(r.appeal_note) : ""}</div>
+        <input maxlength="200" placeholder="${esc(t("fl_rv_ph"))}" autocomplete="off">
+        <div class="fl-row"><button class="btn small primary" data-ok="1">${t("fl_rv_ok")}</button>
+          <button class="btn small ghost" data-ok="0">${t("fl_rv_no")}</button></div>
+      </div>`).join("") || `<p class="muted">${t("fl_rv_none")}</p>`}
+      <div style="height:14px"></div>
+      <div class="row"><button class="btn ghost grow" id="flRedCancel">${t("fl_close")}</button></div>`, true);
+    c.querySelector("#flRedCancel").onclick = F.close;
+    c.querySelectorAll("[data-rv] [data-ok]").forEach((b) => (b.onclick = async () => {
+      const box = b.closest("[data-rv]"), ok = b.dataset.ok === "1", reply = box.querySelector("input").value.trim();
+      if (!ok && !reply) { box.querySelector("input").focus(); return toast(t("fl_rv_need"), "err"); }
+      b.disabled = true;
+      const { error } = await sb.rpc("red_decide", { p_id: Number(box.dataset.rv) || box.dataset.rv, p_ok: ok, p_reply: reply || null });
+      if (error) { b.disabled = false; return toast(redErr(error), "err"); }
+      await F.loadInsp(); F.repaint(); F.openReview();
+    }));
   };
 
   // ============================================================
@@ -453,6 +576,8 @@
     const cntTag = (id) => (rc[id] ? `　🟥${t("fl_red_cnt_m", { n: rc[id] })}` : "");
     const c = F.modal(`
       <h3>🟥 ${t("fl_red_form")}</h3>
+      ${F.v133 ? `<label>${t("fl_red_kind")}</label>
+      <select id="flRedKind"><option value="品檢不確實">${t("fl_k_qc")}</option><option value="作業缺失">${t("fl_k_work")}</option></select>` : ""}
       <label>${t("fl_red_wo")} <span class="req">*</span></label>
       <input id="flRedWo" autocomplete="off" inputmode="text">
       <label>${t("fl_red_time")} <span class="req">*</span></label>
@@ -508,6 +633,7 @@
       const { error } = await sb.from("red_tickets").insert({
         work_order_no: wo, station: (o && o.dataset.st) || null, inspected_at: new Date(tm_).toISOString(),
         target_id: who, description: desc, issued_by: App.ME.id,
+        ...(F.v133 ? { kind: c.querySelector("#flRedKind").value } : {}),
       });
       e.target.disabled = false;
       if (error) return toast(errMsg(error), "err");

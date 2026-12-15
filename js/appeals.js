@@ -27,7 +27,9 @@ Appeals.render = async function () {
   const pendingV = (r) => r.status === "待處理";
   const curJob = {};
   const eIds = [...new Set(pend.filter((r) => r.job_id).map((r) => r.job_id))];
-  if (eIds.length) { const { data: cj } = await sb.from("jobs").select("id,work_order_no,station,machine,status,start_at,end_at,qty,scrap_qty,note,batch_id").in("id", eIds); (cj || []).forEach((x) => (curJob[x.id] = x)); }
+  if (eIds.length) { const { data: cj } = await sb.from("jobs").select("id,work_order_no,station,machine,status,start_at,end_at,qty,scrap_qty,note,batch_id,paused_minutes").in("id", eIds); (cj || []).forEach((x) => (curJob[x.id] = x)); }
+  const pausesOf = {};
+  if (eIds.length) { const { data: ps } = await sb.from("job_pauses").select("job_id,created_at,resumed_at").in("job_id", eIds); (ps || []).forEach((x) => (pausesOf[x.job_id] = pausesOf[x.job_id] || []).push(x)); }
   const fmtV = (v, isT) => (v == null || v === "" ? "—" : isT ? esc(toLocal(v).replace("T", " ")) : esc(v));
   // 改前 → 改後：待處理用「目前值」，已處理用系統當時記下的 old_*
   const diff = (r) => {
@@ -64,13 +66,13 @@ Appeals.render = async function () {
           ? `<select class="ap-${k}" style="width:100%;margin-top:3px;${mark}">${[...new Set(["", ...type, v])].map((o) => `<option value="${esc(o)}"${o === v ? " selected" : ""}>${esc(o || (k === "machine" ? "不用機台" : "—"))}</option>`).join("")}</select>`
           : `<input type="${type}" class="ap-${k}" value="${esc(v)}"${type === "number" ? ' min="0" step="1"' : ""} style="width:100%;margin-top:3px;${mark}">`;
         return `<label style="font-size:12px" class="muted">${label}${field}${diff ? `<span style="color:#fbbf24">原本：${esc(cur[k].replace("T", " ") || "—")}</span>` : ""}</label>`;
-      }).join("")}</div></div>`;
+      }).join("")}</div>${"cut_lunch" in r ? `<div style="margin-top:8px">${["lunch", "dinner"].map((k) => `<label style="display:block;margin:4px 0;font-size:14px"><input type="checkbox" class="ap-cut-${k}"${r["cut_" + k] ? " checked" : ""} style="width:17px!important;height:17px;display:inline-block;margin:0 8px 0 0;vertical-align:middle">${t("cut_" + k)}<span class="muted ap-cutn-${k}"></span></label>`).join("")}<div class="ap-cutsum" style="color:#34d399;font-weight:700"></div></div>` : ""}</div>`;
   };
   // 通過後實際改了什麼（已處理的卡片）
   const changed = (r) => {
     const c = r.mgr_change;
     if (!c || !Object.keys(c).length) return "";
-    const L = { wo: ["工單號碼"], station: ["工站"], machine: ["機台"], start: ["開始時間", 1], end: ["結束時間", 1], qty: ["完成數量"], scrap: ["報廢數量"] };
+    const L = { cut: ["扣休息(分)"], wo: ["工單號碼"], station: ["工站"], machine: ["機台"], start: ["開始時間", 1], end: ["結束時間", 1], qty: ["完成數量"], scrap: ["報廢數量"] };
     return `<div style="margin-top:6px;font-size:13px">${r.kind === "add" ? "已補登" : "已改成"}：${Object.keys(L).filter((k) => c[k]).map((k) => `${L[k][0]} ${r.kind === "add" ? "" : `<span class="muted">${fmtV(c[k][0], L[k][1])}</span> → `}<b>${fmtV(c[k][1], L[k][1])}</b>`).join("；")}</div>`;
   };
   const card = (r) => {
@@ -113,6 +115,11 @@ Appeals.render = async function () {
       const asked = j && (r.kind === "add" || r.new_wo != null || r.new_station != null || r.new_machine != null || r.new_start != null);
       const diff = j && c.querySelector(".ap-wo") && (asked || val("wo") !== (j.work_order_no || "") || val("station") !== (j.station || "") || val("machine") !== (j.machine || "")
         || val("start") !== toLocal(j.start_at) || val("end") !== toLocal(j.end_at) || val("qty") !== String(j.qty ?? "") || val("scrap") !== String(j.scrap_qty ?? ""));
+      const cl = c.querySelector(".ap-cut-lunch"), cd = c.querySelector(".ap-cut-dinner");
+      if (status === "已通過" && cl && (cl.checked !== !!r.cut_lunch || cd.checked !== !!r.cut_dinner)) {
+        const sc = await sb.rpc("set_appeal_cut", { p_id: c.dataset.id, p_lunch: cl.checked, p_dinner: cd.checked });
+        if (sc.error) { toast("失敗：" + sc.error.message, "err"); return; }
+      }
       let res;
       if (diff) {
         // 時間沒動就原樣送回（保留秒數）
@@ -129,6 +136,23 @@ Appeals.render = async function () {
       if (e2) { toast("失敗：" + (e2.message || e2), "err"); return; }
       toast("已" + (status === "已通過" ? "通過" : "駁回"), "ok"); Appeals.render();
     };
+    // v134 扣午休／晚餐：依畫面上的開始、結束時間算可扣分鐘
+    const rr = all.find((x) => String(x.id) === c.dataset.id), jj = rr && editable(rr);
+    if (jj && c.querySelector(".ap-cut-lunch")) {
+      const drawCut = () => {
+        const ms = (k) => { const v = c.querySelector(".ap-" + k).value; return v ? new Date(v === toLocal(jj[k + "_at"]) ? jj[k + "_at"] : v).getTime() : 0; };
+        const a = ms("start"), b = ms("end"), n = BreakCut(a, b, pausesOf[rr.job_id], jj.paused_minutes);
+        let sum = 0;
+        ["lunch", "dinner"].forEach((k) => {
+          const box = c.querySelector(".ap-cut-" + k);
+          box.disabled = !n[k]; if (box.checked && n[k]) sum += n[k];
+          c.querySelector(".ap-cutn-" + k).textContent = n[k] ? t("cut_min", { n: n[k] }) : t("cut_na");
+        });
+        const work = Math.max(0, Math.round((b - a) / 60000 - (Number(jj.paused_minutes) || 0)));
+        c.querySelector(".ap-cutsum").textContent = sum ? t("cut_sum", { a: work, b: sum, c: Math.max(0, work - sum) }) : "";
+      };
+      c.addEventListener("input", drawCut); c.addEventListener("change", drawCut); drawCut();
+    }
     const ok = c.querySelector(".ap-ok"), no = c.querySelector(".ap-no");
     if (ok) ok.onclick = () => decide("已通過");
     if (no) no.onclick = () => decide("已駁回");

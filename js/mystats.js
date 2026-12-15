@@ -489,8 +489,30 @@ Object.assign(MyStats.TX.vi, {
 });
 
 // j 有值＝修改那一筆（或作廢）；j 為 null＝忘記報工、申請補登
+// v134 扣午休 12:00-13:00／晚餐 18:00-18:30：算這段報工還可以扣幾分鐘（已按暫停的部分不重複扣）
+window.BreakCut = function (startMs, endMs, pauses, pausedMin) {
+  const out = { lunch: 0, dinner: 0 };
+  if (!startMs || !endMs || endMs <= startMs) return out;
+  const at = (h, m) => { const d = new Date(startMs); d.setHours(h, m, 0, 0); return d.getTime(); };
+  [["lunch", at(12, 0), at(13, 0)], ["dinner", at(18, 0), at(18, 30)]].forEach(([k, w1, w2]) => {
+    const s = Math.max(startMs, w1), e = Math.min(endMs, w2), over = Math.max(0, (e - s) / 60000);
+    let done = (pauses || []).filter((p) => p.resumed_at).reduce((a, p) => a + Math.max(0, (Math.min(new Date(p.resumed_at).getTime(), e) - Math.max(new Date(p.created_at).getTime(), s)) / 60000), 0);
+    if ((pauses || []).some((p) => !p.resumed_at && new Date(p.created_at).getTime() >= w1 - 1800000 && new Date(p.created_at).getTime() <= w2)) done = Math.min(over, Number(pausedMin) || 0);
+    out[k] = Math.round(Math.max(0, over - done));
+  });
+  return out;
+};
+Object.assign(window.I18N.zh, { cut_lunch: "沒按暫停，扣午休 12:00–13:00", cut_dinner: "沒按暫停，扣晚餐 18:00–18:30", cut_min: "（扣 {n} 分）", cut_na: "（這筆沒有可扣的）", cut_sum: "扣完工時：{a} 分 － {b} 分 ＝ {c} 分" });
+Object.assign(window.I18N.vi, { cut_lunch: "Quên tạm dừng, trừ giờ nghỉ trưa 12:00–13:00", cut_dinner: "Quên tạm dừng, trừ giờ ăn tối 18:00–18:30", cut_min: " (trừ {n} phút)", cut_na: " (không có gì để trừ)", cut_sum: "Giờ công sau khi trừ: {a} − {b} = {c} phút" });
+
 MyStats.openCorrect = async function (j, onDone) {
   await Report.ensureMachines();
+  const hasCut = !(j && j.batch_id) && !(await sb.from("appeals").select("cut_lunch").limit(1)).error;   // 資料庫有 v134 才顯示
+  let pauses = [], pausedMin = 0;
+  if (hasCut && j) {
+    const [pr, jr] = await Promise.all([sb.from("job_pauses").select("created_at,resumed_at").eq("job_id", j.id), sb.from("jobs").select("paused_minutes").eq("id", j.id).maybeSingle()]);
+    pauses = pr.data || []; pausedMin = Number(jr.data && jr.data.paused_minutes) || 0;
+  }
   const E = msEsc, add = !j, batch = !!(j && j.batch_id), inp = "width:100%;box-sizing:border-box;padding:9px;border-radius:8px;background:#0f1722;color:#e8edf5;border:1px solid #2a3649;font-size:15px";
   const toLocal = (iso) => { if (!iso) return ""; const d = new Date(iso), p = (n) => String(n).padStart(2, "0"); return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + "T" + p(d.getHours()) + ":" + p(d.getMinutes()); };
   const old = add ? { wo: "", station: "", machine: "", start: "", end: "", qty: "", scrap: "0", note: "" }
@@ -509,9 +531,25 @@ MyStats.openCorrect = async function (j, onDone) {
     <h3 style="margin:0 0 4px">${mt(add ? "c_add_title" : "c_title")}</h3>${add ? "" : `<div style="font-weight:700;margin-top:6px">${E(item)}</div>`}<div style="font-size:12px;opacity:.7">${mt(add ? "c_add_hint" : "c_edit_hint")}${batch ? "　" + mt("c_batch") : ""}</div>
     ${add ? "" : `<div style="margin-top:12px">${radio("edit", mt("c_c_act_edit"), true)}${radio("void", mt("c_act_void"))}</div>`}
     <div id="msCorrEdit" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));column-gap:10px">${fields}</div>
+    ${hasCut ? `<div id="msCut" style="margin-top:12px">${["lunch", "dinner"].map((k) => `<label style="display:block;margin:6px 0"><input type="checkbox" data-cut="${k}" style="width:18px!important;height:18px;display:inline-block;margin:0 8px 0 0;vertical-align:middle"> ${t("cut_" + k)}<span data-cutn="${k}" style="opacity:.7;font-size:13px"></span></label>`).join("")}<div id="msCutSum" style="color:#34d399;font-weight:700"></div></div>` : ""}
     <label style="display:block;font-size:13px;opacity:.7;margin:12px 0 4px">${mt("c_why")}</label><textarea id="msCWhy" placeholder="${E(mt("c_why_ph"))}" style="${inp};min-height:70px;font-family:inherit"></textarea>
     <div style="display:flex;gap:10px;margin-top:14px"><button type="button" class="btn ghost" style="flex:1" id="msCCancel">${mt("c_cancel")}</button><button type="button" class="btn primary" style="flex:1" id="msCSend">${mt("c_send")}</button></div></div>`;
   const kind = () => (add ? "add" : m.querySelector('input[name="msCorrKind"]:checked').value);
+  const cuts = {};       // 勾了而且真的有得扣的分鐘數
+  const drawCut = () => {
+    if (!hasCut) return;
+    const val = (k) => { const el = m.querySelector(`[data-k="${k}"]`); const v = el ? el.value : old[k]; return v ? new Date(!add && v === old[k] ? j[k + "_at"] : v).getTime() : 0; };
+    const a = val("start"), b = val("end"), n = BreakCut(a, b, pauses, pausedMin);
+    let sum = 0;
+    ["lunch", "dinner"].forEach((k) => {
+      const box = m.querySelector(`[data-cut="${k}"]`);
+      box.disabled = !n[k]; if (!n[k]) box.checked = false;
+      cuts[k] = box.checked ? n[k] : 0; sum += cuts[k];
+      m.querySelector(`[data-cutn="${k}"]`).textContent = n[k] ? t("cut_min", { n: n[k] }) : t("cut_na");
+    });
+    const work = Math.max(0, Math.round((b - a) / 60000 - pausedMin));
+    m.querySelector("#msCutSum").textContent = sum ? t("cut_sum", { a: work, b: sum, c: Math.max(0, work - sum) }) : "";
+  };
   m.querySelectorAll('input[name="msCorrKind"]').forEach((r) => { r.onchange = () => { m.querySelector("#msCorrEdit").style.display = kind() === "edit" ? "grid" : "none"; }; });
   const get = (k) => { const el = m.querySelector(`[data-k="${k}"]`); return el ? el.value.trim() : old[k]; };
   const onEdit = () => {
@@ -524,7 +562,10 @@ MyStats.openCorrect = async function (j, onDone) {
       m.querySelector(`[data-was="${k}"]`).textContent = diff ? mt("c_was") + "：" + (old[k].replace("T", " ") || "—") : "";
     });
   };
-  m.querySelector("#msCorrEdit").oninput = onEdit; m.querySelector("#msCorrEdit").onchange = onEdit;
+  m.querySelector("#msCorrEdit").oninput = () => { onEdit(); drawCut(); }; m.querySelector("#msCorrEdit").onchange = () => { onEdit(); drawCut(); };
+  if (hasCut) m.querySelector("#msCut").onchange = drawCut;
+  m.querySelectorAll('input[name="msCorrKind"]').forEach((r) => r.addEventListener("change", () => { if (hasCut) m.querySelector("#msCut").style.display = kind() === "void" ? "none" : ""; }));
+  drawCut();
   m.querySelector("#msCCancel").onclick = () => m.remove();
   m.querySelector("#msCSend").onclick = async () => {
     const why = m.querySelector("#msCWhy").value.trim(), k = kind();
@@ -542,7 +583,10 @@ MyStats.openCorrect = async function (j, onDone) {
       if (!add) row.new_note = text("note");
       const extra = { new_wo: text("wo") || null, new_station: text("station") || null, new_machine: text("machine"), new_start: time("start") };
       Object.keys(extra).forEach((x) => { if (extra[x] != null) row[x] = extra[x]; });
-      if (!add && ["new_qty", "new_scrap", "new_end", "new_note", ...Object.keys(extra)].every((x) => row[x] == null)) { toast(mt("c_none"), "err"); return; }
+      drawCut();
+      if (cuts.lunch) row.cut_lunch = true;
+      if (cuts.dinner) row.cut_dinner = true;
+      if (!add && ["new_qty", "new_scrap", "new_end", "new_note", ...Object.keys(extra)].every((x) => row[x] == null) && !row.cut_lunch && !row.cut_dinner) { toast(mt("c_none"), "err"); return; }
       const wo = get("wo");
       if (add || row.new_wo != null || row.new_qty != null || row.new_scrap != null) {
         const { data: w } = await sb.from("work_orders").select("qty").eq("work_order_no", wo).maybeSingle();
