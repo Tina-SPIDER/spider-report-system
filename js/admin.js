@@ -2070,8 +2070,44 @@ Admin.loadMachMgr = async function () {
   });
 };
 
+// ---------- 前站未自主檢缺失：主管可撤銷（按錯或其實有做） ----------
+//   撤銷後：缺失清單不再算，紅單由資料庫觸發器一起撤銷。下面的異常回報文字紀錄保留。
+Admin.loadSelfcheck = async function () {
+  const table = $("#incTable");
+  if (!table) return;
+  let box = document.getElementById("scVoidBox");
+  if (!box) { box = document.createElement("div"); box.id = "scVoidBox"; table.parentNode.insertBefore(box, table); }
+  box.innerHTML = "";
+  if (!App.ME || App.ME.role !== "主管") return;
+  const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const since = new Date(Date.now() - 31 * 864e5).toISOString();
+  const { data, error } = await sb.from("selfcheck_rejects")
+    .select("id,work_order_no,station,prev_station,prev_employee_id,reported_by,created_at")
+    .is("voided_at", null).gte("created_at", since).order("created_at", { ascending: false }).limit(100);
+  if (error || !(data || []).length) return;
+  const em = await sb.from("employees").select("id,name");
+  const name = {}; (em.data || []).forEach((e) => (name[e.id] = e.name));
+  box.innerHTML = `<h4 style="margin:4px 0 6px">前站未自主檢缺失（近 31 天，${data.length} 筆）</h4>
+    <div style="overflow-x:auto;margin-bottom:16px"><table>
+    <tr><th>${t("date")}</th><th>被記缺失的人</th><th>工單</th><th>沒自主檢的站</th><th>回報人</th><th>${t("actions")}</th></tr>
+    ${data.map((r) => `<tr><td>${fmtDate(r.created_at)}</td><td>${esc(name[r.prev_employee_id] || "（廠商）")}</td><td>${esc(r.work_order_no)}</td>
+      <td>${esc(r.prev_station)}</td><td>${esc(name[r.reported_by] || "")}<div class="muted" style="font-size:12px">開始「${esc(r.station)}」時</div></td>
+      <td><button class="btn small danger" data-scvoid="${r.id}">撤銷缺失</button></td></tr>`).join("")}
+    </table></div>`;
+  $$("#scVoidBox [data-scvoid]").forEach((b) => {
+    b.onclick = async () => {
+      if (!confirm("確定撤銷這筆缺失？\n撤銷後不再算缺失，相關紅單也會一起撤銷，無法復原。")) return;
+      b.disabled = true;
+      const { error: err } = await sb.rpc("selfcheck_void", { p_id: b.dataset.scvoid });
+      if (err) { b.disabled = false; return toast(t("err") + ": " + err.message, "err"); }
+      toast("已撤銷缺失", "ok"); Admin.loadSelfcheck();
+    };
+  });
+};
+
 // ---------- 異常回報（主管檢視） ----------
 Admin.loadIncidents = async function () {
+  Admin.loadSelfcheck();
   const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const { data, error } = await sb.from("incidents")
     .select("id,category,content,status,created_at,employees(name,team)")

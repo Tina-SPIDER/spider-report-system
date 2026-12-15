@@ -604,3 +604,5 @@ window.I18N.vi.qg_over_one = "Đơn {wo}: hoàn thành + phế = {n}, vượt s�
 window.I18N.vi.qg_over_sum = "Đơn {wo}: trạm này đã báo {d}, thêm {q} sẽ vượt số lượng đơn {t}. Tối đa còn {r}";
 window.I18N.zh.qg_scrap = "工單 {wo}：報廢 {s} 顆大於工單數量 {t} 顆，不能送出";
 window.I18N.vi.qg_scrap = "Đơn {wo}: phế phẩm {s} lớn hơn số lượng đơn {t}, không gửi được";
+window.I18N.zh.qg_full = "工單 {wo}：這一站已經報滿 {t} 顆了。完成請填 0 就能結束，工作時間照樣有記";
+window.I18N.vi.qg_full = "Đơn {wo}: trạm này đã báo đủ {t}. Nhập hoàn thành = 0 để kết thúc, thời gian làm vẫn được ghi";

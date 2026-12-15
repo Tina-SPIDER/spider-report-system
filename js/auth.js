@@ -264,7 +264,8 @@ App.qtyGuard = function (wo, qty, scrap, total, warn, room) {
   if (total && scrap > total) { warn(t("qg_scrap", p)); return false; }
   if (total && qty + scrap > total) { warn(t("qg_over_one", Object.assign({ n: qty + scrap }, p))); return false; }
   if (room && qty > 0 && room.done + qty > room.cap) {
-    warn(t("qg_over_sum", { wo, d: room.done, q: qty, t: room.cap, r: Math.max(0, room.cap - room.done) })); return false;
+    const r = Math.max(0, room.cap - room.done);
+    warn(t(r ? "qg_over_sum" : "qg_full", { wo, d: room.done, q: qty, t: room.cap, r })); return false;
   }
   if (scrap > qty) return confirm(t("qg_ask", p));
   return true;
