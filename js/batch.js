@@ -526,13 +526,25 @@ Object.assign(window.I18N.vi, {
     const remain = Number(i.wo_qty) - Number(i.done || 0);
     return remain > 0 ? remain : Number(i.wo_qty);                       // 預設＝這一站還沒做的數量
   };
-  B.qtyForm = function (b, title, okLabel, onOk) {
+  // 多人分配：照參與時間，算到 0.01，尾差給最後一位（跟資料庫 batch_share 一樣）
+  B.share = function (total, w) {
+    const s = w.reduce((a, x) => a + x, 0); let used = 0;
+    return w.map((x, i) => {
+      let v = i === w.length - 1 ? total - used : s > 0 ? total * x / s : total / w.length;
+      v = Math.max(0, Math.round(v * 100) / 100); used += v; return v;
+    });
+  };
+  B.qtyForm = async function (b, title, okLabel, onOk) {
     const os = !!b.trip, n = (b.members || []).filter((m) => !m.left_at).length;
+    // 資料庫升到 v135 才有這個函式：有＝填整批總數、系統分；沒有＝照舊填每人自己的份
+    let ppl = null;
+    if (!os && (b.members || []).length > 1) { try { ppl = await B.rpc("batch_share_info", { p_batch: b.id }); } catch (_) {} }
+    if (ppl && ppl.length < 2) ppl = null;
     const pcts = ["", 10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
     const c = B.modal(`
       <h3>${esc(title)}</h3>
       <p class="muted" style="font-size:14px;margin:0 0 8px">${esc(B.stName(b.station))}${b.machine ? " · " + esc(b.machine) : ""} · ${t("bt_elapsed")} ${r1(B.liveMin(b))} ${t("bt_min")}</p>
-      ${n > 1 && !os ? `<p class="bt-hint">${t("bt_multi_hint", { n })}</p>` : ""}
+      ${ppl ? `<p class="bt-hint">${t("bt_total_hint", { n: ppl.length })}</p>` : n > 1 && !os ? `<p class="bt-hint">${t("bt_multi_hint", { n })}</p>` : ""}
       ${!os && (b.items || []).length > 1 ? `<div class="bt-pctall"><b>${t("bt_pct_all")}</b>
         <div class="bt-pctbtns">${[100, 90, 80, 70, 60, 50, 40, 30, 20, 10].map((p) => `<button type="button" class="btn small ghost" data-pctall="${p}">${p}%</button>`).join("")}</div>
         <div class="muted" style="font-size:13px">${t("bt_pct_all_hint")}</div></div>` : ""}
@@ -545,11 +557,11 @@ Object.assign(window.I18N.vi, {
             ${os ? `
               <label>${t(b.trip === "os_send" ? "bt_os_qty_send" : "bt_os_qty_back")}<input type="number" inputmode="decimal" min="0" data-f="qty" value="${d}"></label>
               ${b.trip === "os_back" ? `<label>${t("bt_os_ng")}<input type="number" inputmode="decimal" min="0" data-f="ng" value="0"></label>` : ""}` : `
-              <label>${t("bt_proc")} *<input type="number" inputmode="decimal" min="0" data-f="proc" value="${d}"></label>
-              <label>${t("bt_ok_qty")}<input type="number" inputmode="decimal" min="0" data-f="qty" value="${d}"></label>
-              <label>${t("bt_scrap")}<input type="number" inputmode="decimal" min="0" data-f="scrap" value="0"></label>
+              <label>${t(ppl ? "bt_proc_all" : "bt_proc")} *<input type="number" inputmode="decimal" min="0" data-f="proc" value="${d}"></label>
+              <label>${t(ppl ? "bt_ok_all" : "bt_ok_qty")}<input type="number" inputmode="decimal" min="0" data-f="qty" value="${d}"></label>
+              <label>${t(ppl ? "bt_scrap_all" : "bt_scrap")}<input type="number" inputmode="decimal" min="0" data-f="scrap" value="0"></label>
               <label>${t("bt_pct")}<select data-f="pct">${pcts.map((p) => `<option value="${p}">${p === "" ? t("bt_pct_pick") : p + "%"}</option>`).join("")}</select></label>`}
-          </div></div>`;
+          </div>${ppl ? `<div class="bt-share muted" style="font-size:14px;margin-top:6px"></div>` : ""}</div>`;
       }).join("")}
       ${b.trip === "os_send" ? `<label style="display:flex;gap:8px;align-items:center;margin:10px 0"><input type="checkbox" id="btRound" style="width:22px;height:22px;flex:none"><span>${t("os_round")}</span></label>
       <label id="btDueBox">${t("bt_due_back")}<input type="date" id="btDue"></label>` : ""}
@@ -557,6 +569,13 @@ Object.assign(window.I18N.vi, {
       <div id="btQErr" class="bt-err hide"></div>
       <div style="height:12px"></div>
       <div class="row"><button class="btn ghost grow" id="btQNo">${t("bt_cancel")}</button><button class="btn primary grow" id="btQOk">${esc(okLabel)}</button></div>`, true);
+    // 每人分到幾件（打字就更新）
+    const paint = () => ppl && qa(".bt-item", c).forEach((row) => {
+      const val = (f) => Number((q1(`[data-f="${f}"]`, row) || {}).value || 0), w = ppl.map((p) => Number(p.minutes) || 0);
+      const g = B.share(val("qty"), w), s = B.share(val("scrap"), w);
+      q1(".bt-share", row).textContent = t("bt_share_to") + ppl.map((p, i) => `${p.name} ${g[i]}` + (s[i] ? `（${t("bt_scrap")} ${s[i]}）` : "")).join("、");
+    });
+    if (ppl) { c.addEventListener("input", paint); setTimeout(paint); }
     // 完成數量跟著「本批加工數量」走，直到使用者自己改過完成或報廢
     qa(".bt-item", c).forEach((row) => {
       const p = q1('[data-f="proc"]', row), g = q1('[data-f="qty"]', row), s = q1('[data-f="scrap"]', row);
@@ -614,6 +633,15 @@ Object.assign(window.I18N.vi, {
       catch (e) { errBox.textContent = B.msg(e).text; errBox.classList.remove("hide"); ok.disabled = false; }
     };
   };
+
+  Object.assign(window.I18N.zh, {
+    bt_total_hint: "👥 這一批有 {n} 個人：請填整批的總數，系統照參與時間分給每個人。",
+    bt_proc_all: "本批加工總數", bt_ok_all: "完成總數", bt_scrap_all: "報廢總數", bt_share_to: "分給每人完成：",
+  });
+  Object.assign(window.I18N.vi, {
+    bt_total_hint: "👥 Lô này có {n} người: nhập TỔNG số lượng cả lô, hệ thống chia theo thời gian tham gia.",
+    bt_proc_all: "Tổng SL gia công lô", bt_ok_all: "Tổng hoàn thành", bt_scrap_all: "Tổng phế", bt_share_to: "Mỗi người hoàn thành: ",
+  });
 
   // 還在「架模校正」就按結束：先問是架機做完要開始加工，還是整批都做完（避免誤把整批收掉）
   Object.assign(window.I18N.zh, {
