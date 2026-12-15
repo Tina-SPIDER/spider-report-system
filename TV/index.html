@@ -180,6 +180,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="/js/config.js?v=124"></script>
 <script src="/TV/people.js?v=129"></script>
+<script src="/TV/now.js?v=132"></script>
 <script>
 /* ============================================================
    現場產能看板（電視輪播，同一頁）
@@ -219,6 +220,7 @@ function setView(v, p, keepTimer) {
   vi = (v + views.length) % views.length; pi = p;
   if (!keepTimer) t0 = Date.now();
   render();
+  if (p === 0 && views[vi].kind === 'now') loadNow();
 }
 document.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') return;
@@ -237,7 +239,7 @@ function render() {
   const v = views[vi];
   $('tabs').innerHTML = views.map((x, k) => `<button class="tab ${k === vi ? 'on' : ''}" data-k="${k}">${x.team !== undefined ? `<span class="dot" style="background:${teamColor(x.team)}"></span>` : ''}${esc(x.label)}</button>`).join('');
   $('tabs').querySelectorAll('button').forEach((b) => (b.onclick = () => setView(+b.dataset.k, 0)));
-  $('stage').innerHTML = v.kind === 'rank' ? viewRank() : viewPerson(v);
+  $('stage').innerHTML = v.kind === 'now' ? NowBoard.html(now()) : v.kind === 'rank' ? viewRank() : viewPerson(v);
   $('stage').querySelectorAll('[data-p]').forEach((b) => (b.onclick = () => setView(vi, +b.dataset.p)));
 }
 
@@ -409,7 +411,7 @@ function viewRank() {
 function build() {
   PER = PP.periods(PD);
   const cur = views[vi] && views[vi].id;
-  views = [{ id: 'plant', kind: 'plant', label: '全廠' }, { id: 'rank', kind: 'rank', label: '報工完整榜' },
+  views = [{ id: 'now', kind: 'now', label: '現場狀態' }, { id: 'plant', kind: 'plant', label: '全廠' }, { id: 'rank', kind: 'rank', label: '報工完整榜' },
     ...(PD.people || []).map((p) => ({ id: p.id, kind: 'person', label: p.name, team: p.team || '', p }))];
   const k = views.findIndex((v) => v.id === cur);
   if (k >= 0) { vi = k; render(); } else setView(0, 0);
@@ -459,13 +461,20 @@ async function load() {
 function show(v) { ['vLogin', 'vMsg', 'stage'].forEach((x) => $(x).classList.toggle('hide', x !== v)); $('btnPause').classList.toggle('hide', v !== 'stage'); }
 function showMsg(t) { $('msgBox').textContent = t; show('vMsg'); }
 
+// 現場狀態頁：停在這頁時每 30 秒重抓；抓失敗保留舊畫面
+async function loadNow() {
+  try { await NowBoard.load(DEMO); if (views[vi] && views[vi].kind === 'now') render(); } catch (e) { console.error(e); }
+}
+setInterval(() => { if (views[vi] && views[vi].kind === 'now' && !$('stage').classList.contains('hide')) loadNow(); }, 30000);
+
 async function boot() {
   window.addEventListener('resize', () => { clearTimeout(window._rz); window._rz = setTimeout(() => PD && render(), 300); });
-  if (DEMO) { $('demoNote').classList.remove('hide'); show('stage'); await load(); return; }
+  if (DEMO) { $('demoNote').classList.remove('hide'); show('stage'); await load(); await loadNow(); return; }
   const { data: { session } } = await sb.auth.getSession();
   if (!session) return show('vLogin');
   show('stage');
   await load();
+  await loadNow();
   setInterval(() => { if (!$('stage').classList.contains('hide')) load(); }, REFRESH_SEC * 1000);
   // 電視開整天：每天凌晨 4 點重新整理一次（換日、更新程式）
   setInterval(() => { const d = new Date(); if (d.getHours() === 4 && d.getMinutes() === 0) location.reload(); }, 60000);
