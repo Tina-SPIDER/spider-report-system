@@ -553,6 +553,14 @@ tr.ld-detail td{background:var(--card2);padding:10px 12px}
 .fl-chip{background:var(--card2);border:1px solid var(--line);color:var(--txt);border-radius:999px;padding:4px 12px;font-size:14px;cursor:pointer}
 .fl-mine{border:1px solid var(--line);border-left:4px solid #dc2626;border-radius:8px;padding:8px 10px;margin-bottom:8px;background:var(--card2)}
 .fl-mine.void{opacity:.5;border-left-color:var(--muted)}
+/* 紅單審核：觸發明細 */
+.fl-x{margin:6px 0 8px}
+.fl-x-job{border:1px solid var(--line);border-radius:6px;padding:6px 8px;margin-top:5px;background:var(--card);font-size:15px;overflow-wrap:anywhere}
+.fl-x-job.bad{border-color:#f59e0b;background:rgba(245,158,11,.1)}
+.fl-x-job.void{opacity:.6;text-decoration:line-through}
+.fl-x-info{font-size:14px;color:var(--muted)}
+.fl-x-info b{color:var(--txt)}
+.fl-x-gap{margin-top:5px;padding:4px 8px;border:1px dashed #f87171;border-radius:6px;color:#fca5a5;font-size:14px}
 .fl-closed{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
 @media (max-width:520px){.fl-cats{grid-template-columns:repeat(2,1fr)}.fl-btns .btn{min-width:0}}
 .fl-mycnt{margin:0 0 10px;padding:8px 12px;border-radius:10px;background:rgba(220,38,38,.10);border:1px solid rgba(220,38,38,.45);color:#f87171;font-weight:700;font-size:15px}
