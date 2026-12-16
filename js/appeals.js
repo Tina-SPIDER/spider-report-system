@@ -134,8 +134,10 @@ Appeals.render = async function () {
       || (r.job_id && x.ref === "scrap:" + r.job_id) || (r.selfcheck_id && x.ref === "self:" + r.selfcheck_id))); });
     const used = new Set(Object.values(redsOf).flat().map((x) => x.id));
     legacy = openReds.filter((x) => x.appeal_at && !x.decided_at && !used.has(x.id));      // 合併前就送出的紅單申訴
+    // 整天型紅單的日期在 ref（day:員工:YYYY-MM-DD），其他用巡檢時間
+    const redDate = (x) => { const d = new Date(String(x.ref || "").startsWith("day:") ? String(x.ref).split(":")[2] + "T00:00:00" : x.inspected_at); return `${d.getMonth() + 1}/${d.getDate()}（週${"日一二三四五六"[d.getDay()]}）`; };
     const detail = async (x) => `<div style="border-left:4px solid #dc2626;border-radius:8px;background:rgba(220,38,38,.08);padding:8px 10px;margin-top:8px">
-      <b>🟥 紅單　${esc(Floor.kindName(x))}</b><div style="font-size:13px">${esc(Floor.desc(x))}</div>${Floor.redDetail(x, await Floor.redJobs(x), [])}</div>`;
+      <b>🟥 紅單　${esc(Floor.kindName(x))}</b><div style="font-size:20px;font-weight:700;margin:4px 0">📅 問題日期：${esc(redDate(x))}</div><div style="font-size:13px">${esc(Floor.desc(x))}</div>${Floor.redDetail(x, await Floor.redJobs(x), [])}</div>`;
     await Promise.all([...openReds.filter((x) => used.has(x.id) || legacy.includes(x))].map(async (x) => (redHtml[x.id] = await detail(x))));
   }
   const nameOf = {};
