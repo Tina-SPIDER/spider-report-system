@@ -56,7 +56,7 @@
     fl_red_sys: "系統自動開單", fl_red_mine: "我的紅單", fl_red_none: "沒有紅單",
     fl_ap_btn: "我要申訴", fl_ap_title: "紅單申訴", fl_ap_why: "申訴原因", fl_ap_note: "說明（選填）", fl_ap_send: "送出申訴",
     fl_ap_sent: "申訴已送出，等主管審核", fl_ap_until: "{d} 前可申訴", fl_ap_over: "已超過申訴期限", fl_ap_pending: "申訴中",
-    fl_ap_ok: "申訴通過，已撤銷", fl_ap_no: "申訴不通過", fl_ap_reply: "主管回覆：{r}",
+    fl_ap_ok: "申訴通過，已撤銷", fl_ap_keep: "紅單保留", fl_ap_no: "申訴不通過", fl_ap_reply: "主管回覆：{r}",
     fl_why_leave: "當天請假／提早下班", fl_why_notme: "原因不在我（材料、前一站、機台）", fl_why_wrong: "紀錄有誤（已申請更正或補登）", fl_why_did: "我有照規定做", fl_why_other: "其他",
     fl_rv_btn: "🟥 紅單申訴待審 {n} 件", fl_rv_title: "紅單申訴審核", fl_rv_ok: "通過（撤銷紅單）", fl_rv_no: "不通過", fl_rv_ph: "回覆（不通過時必填）", fl_rv_need: "不通過請填原因", fl_rv_none: "沒有待審的申訴",
     fl_d_forgot: "忘記按結束", fl_d_lunch: "午休沒按暫停", fl_d_dinner: "晚餐沒按暫停", fl_d_absent: "整天沒有報工", fl_d_tiny: "只報 0–3 分鐘 {n} 筆",
@@ -64,6 +64,10 @@
     fl_x_day: "當天報工 {n} 筆・有報工 {h} 小時（扣午休、晚餐）", fl_x_job: "相關報工", fl_x_none: "當天沒有任何報工", fl_x_nojob: "找不到相關報工", fl_x_err: "明細讀取失敗，請關閉後再開一次",
     fl_x_gap: "沒報工 {a}–{b}（{m} 分鐘）", fl_x_min: "{m} 分鐘", fl_x_qty: "完成 {q}・報廢 {s}", fl_x_pause: "暫停 {m} 分", fl_x_note: "備註：{n}", fl_x_work: "內容：{n}",
     fl_x_running: "進行中", fl_x_void: "已作廢", fl_x_batch: "合併報工", fl_x_tiny: "0–3 分", fl_x_late: "超過 21:00", fl_x_scrap: "有報廢",
+    fl_x_all: "看整天（{n} 筆）", fl_x_w_tiny: "{n} 筆只做 0–3 分鐘（其中 {z} 筆完成 0）", fl_x_w_redo: "其中 {n} 筆後來同一張單有重做",
+    fl_x_w_short: "只報 {h} 小時，還差 {m} 分鐘才滿 7 小時", fl_x_w_after: "{a} 之後沒有任何報工", fl_x_w_gap: "最長的空檔：{a}–{b}（{m} 分鐘）沒報工",
+    fl_x_after: "{a} 之後沒有任何報工", fl_x_redo: "↳ 後來又做：{a}–{b}，完成 {q}",
+    fl_x_ap: "同一天他也送了異常申訴", fl_x_ap_first: "建議先到「申訴處理」審這件，再回來審紅單",
   });
   Object.assign(window.I18N.vi, {
     fl_hm: "{h} giờ {m} phút", fl_m: "{m} phút",
@@ -95,7 +99,7 @@
     fl_red_sys: "Hệ thống tự lập", fl_red_mine: "Phiếu đỏ của tôi", fl_red_none: "Không có phiếu đỏ",
     fl_ap_btn: "Tôi muốn khiếu nại", fl_ap_title: "Khiếu nại phiếu đỏ", fl_ap_why: "Lý do", fl_ap_note: "Giải thích (không bắt buộc)", fl_ap_send: "Gửi khiếu nại",
     fl_ap_sent: "Đã gửi, chờ chủ quản duyệt", fl_ap_until: "Khiếu nại trước {d}", fl_ap_over: "Đã quá hạn khiếu nại", fl_ap_pending: "Đang khiếu nại",
-    fl_ap_ok: "Được chấp nhận, đã hủy phiếu", fl_ap_no: "Không được chấp nhận", fl_ap_reply: "Chủ quản trả lời: {r}",
+    fl_ap_ok: "Được chấp nhận, đã hủy phiếu", fl_ap_keep: "Giữ phiếu đỏ", fl_ap_no: "Không được chấp nhận", fl_ap_reply: "Chủ quản trả lời: {r}",
     fl_why_leave: "Hôm đó nghỉ phép / về sớm", fl_why_notme: "Không phải lỗi của tôi (vật liệu, công đoạn trước, máy)", fl_why_wrong: "Ghi nhận sai (đã xin sửa / bổ sung)", fl_why_did: "Tôi đã làm đúng quy định", fl_why_other: "Khác",
     fl_rv_btn: "🟥 Khiếu nại chờ duyệt: {n}", fl_rv_title: "Duyệt khiếu nại phiếu đỏ", fl_rv_ok: "Chấp nhận (hủy phiếu)", fl_rv_no: "Không chấp nhận", fl_rv_ph: "Trả lời (bắt buộc nếu không chấp nhận)", fl_rv_need: "Hãy ghi lý do", fl_rv_none: "Không có khiếu nại",
     fl_d_forgot: "Quên bấm kết thúc", fl_d_lunch: "Không tạm dừng giờ nghỉ trưa", fl_d_dinner: "Không tạm dừng giờ ăn tối", fl_d_absent: "Cả ngày không báo công", fl_d_tiny: "Báo công 0–3 phút: {n} lần",
@@ -103,6 +107,10 @@
     fl_x_day: "Báo công trong ngày: {n} lần・có báo công {h} giờ (đã trừ nghỉ trưa, ăn tối)", fl_x_job: "Báo công liên quan", fl_x_none: "Cả ngày không có báo công", fl_x_nojob: "Không tìm thấy báo công liên quan", fl_x_err: "Không tải được chi tiết, hãy đóng rồi mở lại",
     fl_x_gap: "Không báo công {a}–{b} ({m} phút)", fl_x_min: "{m} phút", fl_x_qty: "Hoàn thành {q}・phế {s}", fl_x_pause: "tạm dừng {m} phút", fl_x_note: "Ghi chú: {n}", fl_x_work: "Nội dung: {n}",
     fl_x_running: "đang làm", fl_x_void: "đã hủy", fl_x_batch: "báo công gộp", fl_x_tiny: "0–3 phút", fl_x_late: "sau 21:00", fl_x_scrap: "có phế",
+    fl_x_all: "Xem cả ngày ({n} lần)", fl_x_w_tiny: "{n} lần chỉ làm 0–3 phút ({z} lần hoàn thành 0)", fl_x_w_redo: "{n} lần sau đó có làm lại cùng lệnh",
+    fl_x_w_short: "Chỉ báo {h} giờ, còn thiếu {m} phút mới đủ 7 giờ", fl_x_w_after: "Sau {a} không có báo công nào", fl_x_w_gap: "Khoảng trống dài nhất: {a}–{b} ({m} phút) không báo công",
+    fl_x_after: "Sau {a} không có báo công nào", fl_x_redo: "↳ Làm lại: {a}–{b}, hoàn thành {q}",
+    fl_x_ap: "Cùng ngày người này cũng gửi khiếu nại bất thường", fl_x_ap_first: "Nên duyệt ở «Xử lý khiếu nại» trước, rồi quay lại",
   });
 
   F.CATS = [
@@ -340,7 +348,7 @@
           else if (act === "red-new") F.openRedForm();
           else if (act === "red-mine") F.openRedMine();
           else if (act === "red-list") await F.openRedList();
-          else if (act === "red-review") await F.openReview();
+          else if (act === "red-review") { if (window.Appeal1 && (await Appeal1.ready())) App.go("appeals"); else await F.openReview(); }
           else if (act === "appeal") await F.openAppeal(b.dataset.id);
           else if (act === "abn-start") F.openAbn();
           else if (act === "abn-end") await F.endAbn();
@@ -486,7 +494,7 @@
   const WHY = ["leave", "notme", "wrong", "did", "other"];
   const RED_ERR = { RED_APPEAL_LATE: "fl_ap_over", RED_APPEAL_CLOSED: "fl_ap_pending", RED_REPLY_REQUIRED: "fl_rv_need" };
   const redErr = (e) => { const k = Object.keys(RED_ERR).find((x) => String((e && e.message) || e).includes(x)); return k ? t(RED_ERR[k]) : errMsg(e); };
-  const statusText = (r) => (r.decided_at ? (r.void_at ? t("fl_ap_ok") : t("fl_ap_no")) : r.void_at ? t("fl_red_voided") : r.appeal_at ? t("fl_ap_pending") : "");
+  const statusText = (r) => (r.decided_at ? (r.void_at ? t("fl_ap_ok") : r.keep ? t("fl_ap_keep") : t("fl_ap_no")) : r.void_at ? t("fl_red_voided") : r.appeal_at ? t("fl_ap_pending") : "");
 
   F.openAppeal = async function (id) {
     const c = F.modal(`
@@ -561,28 +569,46 @@
     });
     return [...new Set(out)];
   }
-  F.redDetail = function (r, jobs) {
-    if (!jobs) return `<div class="fl-x fl-sub">${t("fl_x_err")}</div>`;
+  // 這個人同一天（非整天型紅單：同一張工單）送過的異常申訴
+  F.redAppeals = async function (r) {
+    let q = sb.from("appeals").select("*").eq("employee_id", r.target_id);
+    if (String(r.ref || "").startsWith("day:")) q = q.eq("work_date", String(r.ref).split(":")[2]);
+    else q = q.eq("work_order_no", r.work_order_no);
+    const { data } = await q.order("created_at");
+    return data || [];
+  };
+  F.redDetail = function (r, jobs, appeals) {
+    const ap = (appeals || []).length ? `<div class="fl-x-ap"><b>📌 ${t("fl_x_ap")}</b>${appeals.map((a) =>
+      `<div>${esc((window.Appeals && Appeals.KIND && Appeals.KIND[a.kind]) || a.kind || "")}　<span class="badge ${a.status === "待處理" ? "warn" : "mute"}">${esc(a.status || "")}</span></div>
+       <div class="fl-x-info">${esc([a.work_order_no, a.note].filter(Boolean).join("："))}</div>`).join("")}
+      ${appeals.some((a) => a.status === "待處理") ? `<div class="fl-x-info">${t("fl_x_ap_first")}</div>` : ""}</div>` : "";
+    if (!jobs) return `<div class="fl-x fl-sub">${t("fl_x_err")}</div>` + ap;
     const isDay = String(r.ref || "").startsWith("day:");
-    if (!jobs.length) return `<div class="fl-x fl-sub">${t(isDay ? "fl_x_none" : "fl_x_nojob")}</div>`;
+    const why = (lines) => (lines.length ? `<div class="fl-x-why">${lines.map((x) => `<div>⚠ ${esc(x)}</div>`).join("")}</div>` : "");
+    if (!jobs.length) return isDay ? why([t("fl_x_none")]) + ap : `<div class="fl-x fl-sub">${t("fl_x_nojob")}</div>` + ap;
     const day = new Date(r.inspected_at); day.setHours(0, 0, 0, 0);
     const minOfDay = (d) => Math.min(1440, (d - day) / 60000);
     const at = (m) => `${p2(Math.floor(m / 60))}:${p2(Math.floor(m % 60))}`;
-    // 同一天才算「中間沒報」：重疊只算一次，午休 12–13、晚餐 18:00–18:30 不算（跟開單判斷一樣）
+    const codes = Array.isArray(r.codes) ? r.codes : [];
+    const has = (c) => codes.some((x) => x.c === c);
+    // 中間沒報的時段：重疊只算一次，午休 12–13、晚餐 18:00–18:30 不算（跟開單判斷一樣）
     const BREAKS = [[720, 780], [1080, 1110]];
     const rest = (a, b) => BREAKS.reduce((s, x) => s + Math.max(0, Math.min(b, x[1]) - Math.max(a, x[0])), 0);
-    const gapRows = (a, b) => {
+    const gaps = [];
+    const gapHtml = ([s, e]) => `<div class="fl-x-gap">⏸ ${t("fl_x_gap", { a: at(s), b: at(e), m: Math.round(e - s) })}</div>`;
+    const addGap = (a, b) => {
       let parts = [[a, b]];
       BREAKS.forEach(([x, y]) => { parts = parts.flatMap(([s, e]) => (e <= x || s >= y ? [[s, e]] : [[s, x], [y, e]].filter(([p, q]) => q > p))); });
-      return parts.filter(([s, e]) => e - s >= 5).map(([s, e]) => `<div class="fl-x-gap">⏸ ${t("fl_x_gap", { a: at(s), b: at(e), m: Math.round(e - s) })}</div>`).join("");
+      return parts.filter(([s, e]) => e - s >= 5).map((g) => { gaps.push(g); return gapHtml(g); }).join("");
     };
-    let covered = 0, end = null, n = 0, rows = "";
+    let covered = 0, end = null, n = 0, all = "", bad = "", tiny = 0, tinyZero = 0, redo = 0;
+    const flagged = [];
     jobs.forEach((j) => {
       const s = new Date(j.start_at), e = j.end_at ? new Date(j.end_at) : null, isVoid = j.status === "void";
       if (!isVoid) {
         n++;
         const a = minOfDay(s), b = minOfDay(e || new Date());
-        if (isDay && end !== null && a > end) rows += gapRows(end, a);
+        if (isDay && end !== null && a > end) all += addGap(end, a);
         const from = end === null ? a : Math.max(a, end);
         if (b > from) covered += b - from - rest(from, b);
         end = end === null ? b : Math.max(end, b);
@@ -600,22 +626,46 @@
         j.batch_id ? `<span class="badge mute">${t("fl_x_batch")}</span>` : "",
         ...flags.map((f) => `<span class="badge warn">${esc(f)}</span>`),
       ].join(" ");
-      rows += `<div class="fl-x-job${flags.length ? " bad" : ""}${isVoid ? " void" : ""}">
+      const row = (extra) => `<div class="fl-x-job${flags.length ? " bad" : ""}${isVoid ? " void" : ""}">
         <div><b>${esc(j.work_order_no)}</b>　${esc(j.station || "")} ${tags}</div>
         <div class="fl-x-info">${info}</div>
         ${j.note ? `<div class="fl-x-info">${esc(t("fl_x_note", { n: j.note }))}</div>` : ""}
         ${j.work_content && j.work_content !== j.station ? `<div class="fl-x-info">${esc(t("fl_x_work", { n: j.work_content }))}</div>` : ""}
+        ${extra || ""}
       </div>`;
+      all += row();
+      if (!flags.length) return;
+      flagged.push(j);
+      let extra = "";
+      if (flags.includes(t("fl_x_tiny"))) {
+        tiny++; if (!Number(j.qty)) tinyZero++;
+        const again = jobs.find((k) => k !== j && k.status === "done" && k.work_order_no === j.work_order_no && k.station === j.station && new Date(k.start_at) >= s && jobMin(k) > 3);
+        if (again) { redo++; extra = `<div class="fl-x-redo">${t("fl_x_redo", { a: clock(new Date(again.start_at)), b: clock(new Date(again.end_at)), q: Number(again.qty || 0) })}</div>`; }
+      }
+      bad += row(extra);
     });
-    const head = isDay ? t("fl_x_day", { n, h: Math.round(covered / 6) / 10 }) : t("fl_x_job");
-    return `<div class="fl-x"><div class="fl-sub">${head}</div>${rows}</div>`;
+    if (!isDay) return `<div class="fl-x"><div class="fl-sub">${t("fl_x_job")}</div>${all}</div>` + ap;
+
+    const lines = [], short = has("short");
+    if (tiny) lines.push(t("fl_x_w_tiny", { n: tiny, z: tinyZero }) + (redo ? "，" + t("fl_x_w_redo", { n: redo }) : ""));
+    const after = short && end !== null && end < 990 ? at(end) : "";       // 16:30 前就沒再報
+    if (short) {
+      lines.push(t("fl_x_w_short", { h: Math.round(covered / 6) / 10, m: Math.max(0, Math.round(420 - covered)) }));
+      if (after) lines.push(t("fl_x_w_after", { a: after }));
+      const big = gaps.slice().sort((x, y) => y[1] - y[0] - (x[1] - x[0]))[0];
+      if (big && !after) lines.push(t("fl_x_w_gap", { a: at(big[0]), b: at(big[1]), m: Math.round(big[1] - big[0]) }));
+    }
+    ["forgot", "lunch", "dinner", "late"].forEach((c) => codes.filter((x) => x.c === c).forEach((x) => lines.push(t("fl_d_" + c) + (x.wo ? `（${x.wo}）` : ""))));
+    const shown = bad + (short ? gaps.map(gapHtml).join("") + (after ? `<div class="fl-x-gap">⏸ ${t("fl_x_after", { a: after })}</div>` : "") : "");
+    return `<div class="fl-x">${why(lines)}${shown}
+      <details><summary>${t("fl_x_all", { n })}</summary><div class="fl-sub">${t("fl_x_day", { n, h: Math.round(covered / 6) / 10 })}</div>${all}</details></div>` + ap;
   };
 
   F.openReview = async function () {
     const old = document.querySelector("#flModal:not(.hide) .modal-card");
     const keepTop = old && old.querySelector("[data-rv]") ? old.scrollTop : 0;
     const [list, emps] = await Promise.all([F.loadPending(), F.loadEmps()]);
-    const details = await Promise.all(list.map(async (r) => F.redDetail(r, await F.redJobs(r))));
+    const details = await Promise.all(list.map(async (r) => F.redDetail(r, ...(await Promise.all([F.redJobs(r), F.redAppeals(r)])))));
     const nm = (id) => (emps.find((e) => e.id === id) || {}).name || "";
     const c = F.modal(`
       <h3>🟥 ${t("fl_rv_title")}</h3>
