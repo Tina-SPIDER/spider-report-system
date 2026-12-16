@@ -94,7 +94,7 @@ Object.assign(window.I18N.vi, {
   B.st = (code) => (B.boot.stations || []).find((s) => s.code === code) || { code, zh: code, vi: code, mode: null };
   B.stName = (code) => { const s = B.st(code); return window.LANG === "vi" ? (s.vi || s.zh || code) : (s.zh || code); };
   B.isOS = (code) => (B.boot.os_stations || []).includes(code);
-  B.mode = (code) => B.st(code).mode || (code === "報價" ? "desk" : null);   // 報價比照開單類（資料庫沒有這一站的分類）                          // desk / other / meeting
+  B.mode = (code) => B.st(code).mode || (["報價", "開製程單", "製作品檢單"].includes(code) ? "desk" : null);   // 這三站比照開單類（資料庫沒有這一站的分類）                          // desk / other / meeting
   B.NO_MACHINE = ["巡檢"];                                             // 不用選機台的站
   B.needMachine = (code) => !!code && !B.isOS(code) && !B.mode(code) && !B.NO_MACHINE.includes(code) && !(window.Report && Report.noMachine(code));
   B.noWoOk = (code) => code === "巡檢" || ["other", "meeting"].includes(B.mode(code));   // 巡檢不用打工單，自動記成「巡檢」
@@ -336,9 +336,8 @@ Object.assign(window.I18N.vi, {
     const base = window.Report && Report.TEMP_STATIONS;
     let main;
     if (base && base.length) {
-      const list = base.slice(), i = list.indexOf("開工作單");
-      list.splice(i < 0 ? 0 : i + 1, 0, "開製程單＋品管單");
-      (B.routeSt || []).filter((c) => !list.includes(c) && !B.isOS(c)).sort((a, b) => a.localeCompare(b, "zh-Hant")).forEach((c) => list.push(c));
+      const list = base.slice();   // 「開製程單＋品管單」已拆成「開製程單」「製作品檢單」
+      (B.routeSt || []).filter((c) => !list.includes(c) && !B.isOS(c) && c !== "開製程單＋品管單").sort((a, b) => a.localeCompare(b, "zh-Hant")).forEach((c) => list.push(c));
       list.push("其他", "開會");
       main = list.filter((c) => c !== "巡檢" || !!(window.Floor && Floor.canInsp)).map((c) => B.st(c));
     } else main = sts.filter((s) => !B.isOS(s.code));
@@ -521,7 +520,7 @@ Object.assign(window.I18N.vi, {
   B.defProc = function (b, i) {
     if (b.trip === "os_send") return i.wo_qty != null ? Number(i.wo_qty) : "";
     if (b.trip === "os_back") return Number(i.out || 0) || "";
-    if (b.mode) return 1;                                                // 文書類預設 1
+    if (b.mode || B.mode(b.station)) return 1;                                                // 文書類預設 1
     if (i.wo_qty == null) return "";
     const remain = Number(i.wo_qty) - Number(i.done || 0);
     return remain > 0 ? remain : Number(i.wo_qty);                       // 預設＝這一站還沒做的數量
@@ -625,7 +624,7 @@ Object.assign(window.I18N.vi, {
       if (err) { errBox.textContent = err; errBox.classList.remove("hide"); return; }
       if (!os) for (const it of items) {          // 數量防呆（逐張工單）
         const wq = (b.items || []).find((x) => x.wo === it.wo);
-        const room = !wq || wq.kind || b.mode ? null : await App.stationRoom(it.wo, b.station, wq.seq, wq.wo_qty);
+        const room = !wq || wq.kind || b.mode || B.mode(b.station) ? null : await App.stationRoom(it.wo, b.station, wq.seq, wq.wo_qty);
         if (!App.qtyGuard(it.wo, it.qty, it.scrap, wq && wq.wo_qty, (m) => { errBox.textContent = m; errBox.classList.remove("hide"); }, room)) return;
       }
       const ok = q1("#btQOk", c); ok.disabled = true;
@@ -888,7 +887,7 @@ Object.assign(window.I18N.vi, {
 window.SelfCheck = {
   CATEGORY: "前站未自主檢",
   esc: (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"),
-  isDesk: (st) => /^畫圖/.test(st || "") || ["開工作單", "開製程單＋品管單", "報價", "其他", "開會"].includes(st),
+  isDesk: (st) => /^畫圖/.test(st || "") || ["開工作單", "開製程單＋品管單", "報價", "開製程單", "製作品檢單", "其他", "開會"].includes(st),
   names(st) { const c = Batch.canon(st); return [...new Set([st, c].concat(Batch.alts(c)))]; },
   _emp: {},
   async empName(id) {
