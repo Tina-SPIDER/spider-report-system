@@ -280,19 +280,27 @@ const m2foot = (s) => `<div class="ft">${Object.entries(s.redKinds || {}).map(([
 const m3 = (s) => s.yieldPct == null ? { v: '—', c: 'mute' } : { v: `${s.yieldPct >= 99.95 ? '100.0' : s.yieldPct.toFixed(1)}%`, c: s.yieldPct >= PP.TARGET.yield ? 'good' : 'bad' };
 const m3foot = (s, p, cur) => s.yieldPct == null ? '<div class="ft">沒有完成數</div>'
   : pbar((s.yieldPct - 90) * 10, cur.c === 'good' ? 'var(--good)' : 'var(--bad)', (PP.TARGET.yield - 90) * 10) + `<div class="ft">完成 ${s.q}・報廢 ${s.sc}（尺標 90%～100%）</div>`;
-const m4 = (s) => s.deliv == null ? { v: '—', c: 'mute' } : { v: `${Math.round(s.deliv)}%`, c: s.deliv >= PP.TARGET.deliv ? 'good' : 'bad' };
-const m4foot = (s, p, cur) => s.deliv == null ? '<div class="ft">沒有到期的單</div>'
-  : pbar(s.deliv, cur.c === 'good' ? 'var(--good)' : 'var(--bad)', PP.TARGET.deliv) + `<div class="ft">${p.short}應交 ${s.on + s.late} 張：準時 ${s.on}、逾期 ${s.late}</div>`;
+// 指標 4：本月累積達交率（全廠，不隨今天／昨天切換）＝本月已出貨的單裡，出貨日 ≤ 交期的比例
+function delivCard() {
+  const list = (PD.shipped || PD.orders || []).filter(([, due, ship]) => due && ship && ship.slice(0, 7) === PD.today.slice(0, 7) && ship.slice(0, 10) <= PD.today);
+  const n = list.length, on = list.filter(([, due, ship]) => ship.slice(0, 10) <= due.slice(0, 10)).length;
+  const pct = n ? on / n * 100 : null, c = pct == null ? 'mute' : pct >= PP.TARGET.deliv ? 'good' : 'bad';
+  return `<div class="mc ${c === 'mute' ? '' : c}">
+    <div class="no">4</div>
+    <div style="min-width:0"><div class="tt">訂單準時達交率（全廠）<small>目標 ${PP.TARGET.deliv}%</small></div>
+      <div class="big"><b class="${c}-t">${pct == null ? '—' : pct.toFixed(2) + '%'}</b><span class="pl">${+PD.today.slice(5, 7)} 月累積</span></div>
+      ${pct == null ? '<div class="ft">本月還沒有出貨</div>' : pbar(pct, c === 'good' ? 'var(--good)' : 'var(--bad)', PP.TARGET.deliv) + `<div class="ft">本月出貨 ${n} 張：達交 ${on}、遲交 ${n - on}</div>`}</div>
+    <div class="mini"><div><span>出貨</span><b class="flat-t">${n}</b></div><div><span>達交</span><b class="good-t">${on}</b></div><div><span>遲交</span><b class="${n - on ? 'bad' : 'mute'}-t">${n - on}</b></div></div></div>`;
+}
 function viewPerson(v) {
   const plant = v.kind === 'plant';
   const person = plant ? null : v.p;
   const S = PER.map((p) => (plant ? PP.plantStats(PD, p) : PP.stats(PD, person, p)));
-  const d4 = PP.deliv4(PD, plant ? PP.plantPerson(PD) : person);
   const cards = [
     card(1, '出勤與報工紀律', plant ? '目標：每人每天完整' : '目標：每天完整', S, (s, p) => m1(s, p, plant), m1foot),
     card(2, '紅單', '目標：0 單', S, m2, m2foot),
     card(3, '良率', `標準 ${PP.TARGET.yield.toFixed(1)}%`, S, m3, m3foot),
-    card(4, '訂單準時達交率（全廠）', d4 != null ? `前四週平均 ${Math.round(d4)}%` : `目標 ${PP.TARGET.deliv}%`, S, m4, m4foot),
+    delivCard(),
     otCard(S, plant, person),
   ].join('');
   const head = plant
@@ -429,6 +437,18 @@ async function loadOrders(P) {
   }
   return out;
 }
+// 本月出貨的工單（不管交期在哪個月）：[工單, 交期, 出貨日]
+async function loadShipped(P) {
+  const out = [];
+  for (let i = 0; ; i += 1000) {
+    const { data, error } = await sb.from('work_orders').select('work_order_no,due_date:due_date_original,shipped_at')
+      .gte('shipped_at', P.today.slice(0, 8) + '01').order('work_order_no').range(i, i + 999);
+    if (error) throw error;
+    (data || []).forEach((w) => out.push([w.work_order_no, w.due_date, w.shipped_at]));
+    if (!data || data.length < 1000) break;
+  }
+  return out;
+}
 // 整天沒報工要排除的：到職前、免報工、請假申訴通過的那幾天
 async function loadAbsentInfo(P) {
   const [es, rs] = await Promise.all([
@@ -447,6 +467,7 @@ async function load() {
   try {
     PD = DEMO ? demoPeople() : await (async () => { const { data, error } = await sb.rpc('floor_people', {}); if (error) throw error; return data; })();
     PD.orders = DEMO ? demoOrders(PD) : await loadOrders(PD).catch(() => undefined);
+    PD.shipped = DEMO ? undefined : await loadShipped(PD).catch(() => []);
     if (!DEMO) await loadAbsentInfo(PD).catch(() => {});
     skew = new Date(PD.now).getTime() - Date.now(); lastOk = Date.now();
     $('foot').textContent = '資料更新 ' + nowHM();
