@@ -653,12 +653,17 @@ Object.assign(window.I18N.vi, {
     bt_ep_next: "Gá máy xong, bắt đầu gia công", bt_ep_next_sub: "Tiếp tục tính giờ, chuyển sang «Gia công»",
     bt_ep_all: "Cả lô đã làm xong", bt_ep_all_sub: "Nhập số lượng, kết thúc lô này", bt_ep_cancel: "Hủy", bt_ep_moved: "Đã chuyển sang «Gia công», vẫn đang tính giờ",
   });
+  Object.assign(window.I18N.zh, { jp_ep_all: "整張都做完了", jp_ep_all_sub: "填數量、結束這張",
+    jp_setup_only: "只做架機，結束報工", jp_setup_only_sub: "不用填數量", jp_setup_done: "已結束（只做架機）" });
+  Object.assign(window.I18N.vi, { jp_ep_all: "Cả lệnh đã làm xong", jp_ep_all_sub: "Nhập số lượng, kết thúc lệnh này",
+    jp_setup_only: "Chỉ gá máy, kết thúc", jp_setup_only_sub: "Không cần nhập số lượng", jp_setup_done: "Đã kết thúc (chỉ gá máy)" });
   B.askEndPhase = function (b) {
     const c = B.modal(`
       <h3>${t("bt_ep_title")}</h3>
       <p class="muted" style="font-size:14px;margin:0 0 12px">${esc(b.batch_no)}　${t("bt_ep_sub")}</p>
       <div class="rw-opts">
         <button type="button" class="btn ghost rw-opt" data-go="next">▶ ${t("bt_ep_next")}<small>${t("bt_ep_next_sub")}</small></button>
+        ${!Number((b.phase_minutes || [])[1]) && !Number((b.phase_minutes || [])[2]) ? `<button type="button" class="btn ghost rw-opt" data-go="setup">🔧 ${t("jp_setup_only")}<small>${t("jp_setup_only_sub")}</small></button>` : ""}
         <button type="button" class="btn ghost rw-opt" data-go="all">■ ${t("bt_ep_all")}<small>${t("bt_ep_all_sub")}</small></button>
       </div>
       <div style="height:14px"></div>
@@ -667,6 +672,14 @@ Object.assign(window.I18N.vi, {
       const go = bn.dataset.go;
       B.close();
       if (go === "all") return B.openEnd(b);
+      if (go === "setup") {
+        try {
+          await B.rpc("batch_end_setup", { p_batch: b.id });
+          toast(t("jp_setup_done"), "ok");
+          await B.refreshMachines();
+        } catch (e) { B.fail(e); }
+        B.load();
+      }
       if (go === "next") {
         try { await B.rpc("batch_set_phase", { p_batch: b.id, p_phase: 1 }); toast(t("bt_ep_moved"), "ok"); } catch (e) { B.fail(e); }
         B.load();

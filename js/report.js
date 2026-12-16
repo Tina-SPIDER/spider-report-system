@@ -753,6 +753,19 @@ Report.renderRunning = function () {
     const flash = (Report._flashId && j.id === Report._flashId) ? " flash" : "";
     const _dp = (Report.routeDraw || {})[j.work_order_no + "|" + j.station];
     const drawBtn = `<button class="btn small ghost" data-act="drawing" data-draw="${_dp ? String(_dp).replace(/"/g, "&quot;") : ""}" data-dtitle="📐 ${String(stBase).replace(/"/g, "&quot;")} ${t("drawing")}">📐 ${t("drawing")}</button>`;
+    // 三段時間（單張也分）：資料庫只在「真正的機台」那幾筆填 phase
+    let phaseBox = "";
+    if (j.phase != null) {
+      const worked = (Date.now() - new Date(j.start_at).getTime() - (paused && j.paused_at ? Date.now() - new Date(j.paused_at).getTime() : 0)) / 60000 - Number(j.paused_minutes || 0);
+      const pm = [j.setup_minutes, j.run_minutes, j.inspect_minutes].map((v) => Number(v || 0));
+      pm[j.phase] += Math.max(0, worked - Number(j.phase_mark || 0));
+      phaseBox = `
+      <div class="bt-phase">
+        ${[0, 1, 2].map((p) => `<button class="btn small ${j.phase === p ? "primary" : "ghost"}" data-act="phase" data-p="${p}">${t("bt_ph" + p)}<small>${Math.round(pm[p] * 10) / 10} ${t("bt_min")}</small></button>`).join("")}
+      </div>
+      <div class="bt-phase-now">${t("bt_ph_now", { p: "<b>" + t("bt_ph" + j.phase) + "</b>" })}
+        ${j.phase < 2 ? `<button class="btn small" data-act="phase" data-p="${j.phase + 1}">${t("bt_ph_next")}</button>` : ""}</div>`;
+    }
     return `
     <div class="job-card ${paused ? "paused" : ""}${over ? " over" : ""}${flash}" data-id="${j.id}">
       <div class="job-head">
@@ -762,6 +775,7 @@ Report.renderRunning = function () {
       ${woLine}
       <div class="job-sub">${stName}</div>
       ${wc}
+      ${phaseBox}
       <div class="job-timer" data-timer>${t("elapsed")}: …</div>
       <div class="job-btns">
         ${drawBtn}
@@ -776,7 +790,7 @@ Report.renderRunning = function () {
   $$("#runningList .job-card").forEach((card) => {
     const id = card.dataset.id;
     card.querySelectorAll("button").forEach((b) => {
-      b.onclick = () => { if (b.dataset.act === "drawing") Report.viewDrawing(b.dataset.draw, b.dataset.dtitle); else Report.action(id, b.dataset.act); };
+      b.onclick = () => { if (b.dataset.act === "phase") Report.setPhase(id, Number(b.dataset.p)); else if (b.dataset.act === "drawing") Report.viewDrawing(b.dataset.draw, b.dataset.dtitle); else Report.action(id, b.dataset.act); };
     });
   });
   Report._flashId = null;   // 高亮只觸發一次
@@ -813,6 +827,7 @@ Report.action = async function (id, act) {
     await Report.loadRunning();
     if (window.Home) Home.refreshIfActive();
   } else if (act === "finish") {
+    if (!(Report.jobs || []).some((j) => j.id === id)) await Report.loadRunning();   // 從首頁按結束時清單可能還沒載入
     Report.openFinish(id);
   }
 };
@@ -908,8 +923,48 @@ Report.loadLastProgress = async function (job) {
   Report.paintProgress();
 };
 
-Report.openFinish = function (id) {
+Report.setPhase = async function (id, phase) {
+  const { error } = await sb.rpc("job_set_phase", { p_job_id: id, p_phase: phase });
+  if (error) toast(friendlyErr(error), "err");
+  await Report.loadRunning();
+  return !error;
+};
+
+// 還在「架模校正」就按結束：先問是架機做完要開始加工，還是整張都做完（跟合併報工一樣）
+Report.askEndPhase = function (j) {
+  // 從頭到現在都在架機，才給「只做架機」（不用填數量）
+  const setupOnly = !Number(j.run_minutes) && !Number(j.inspect_minutes);
+  const c = Batch.modal(`
+    <h3>${t("bt_ep_title")}</h3>
+    <p class="muted" style="font-size:14px;margin:0 0 12px">${j.work_order_no}　${t("bt_ep_sub")}</p>
+    <div class="rw-opts">
+      <button type="button" class="btn ghost rw-opt" data-go="next">▶ ${t("bt_ep_next")}<small>${t("bt_ep_next_sub")}</small></button>
+      ${setupOnly ? `<button type="button" class="btn ghost rw-opt" data-go="setup">🔧 ${t("jp_setup_only")}<small>${t("jp_setup_only_sub")}</small></button>` : ""}
+      <button type="button" class="btn ghost rw-opt" data-go="all">■ ${t("jp_ep_all")}<small>${t("jp_ep_all_sub")}</small></button>
+    </div>
+    <div style="height:14px"></div>
+    <button type="button" class="btn ghost" style="width:100%" data-go="cancel">${t("bt_ep_cancel")}</button>`);
+  c.querySelectorAll("button[data-go]").forEach((bn) => (bn.onclick = async () => {
+    const go = bn.dataset.go;
+    Batch.close();
+    if (go === "all") return Report.openFinish(j.id, true);
+    if (go === "setup") return Report.endSetup(j);
+    if (go === "next" && await Report.setPhase(j.id, 1)) toast(t("bt_ep_moved"), "ok");
+  }));
+};
+
+// 只做架機就結束：不用填數量、完成度
+Report.endSetup = async function (j) {
+  const { error } = await sb.rpc("end_job", { p_job_id: j.id, p_qty: 0, p_scrap: 0, p_note: null, p_work_content: "只做架機" });
+  if (error) return toast(friendlyErr(error), "err");
+  toast(t("jp_setup_done"), "ok");
+  await Report.loadRunning();
+  if (window.Home) Home.refreshIfActive();
+};
+
+Report.openFinish = function (id, skipAsk) {
   const _j = (Report.jobs || []).find((x) => x.id === id);
+  if (!skipAsk && _j && _j.phase === 0 && window.Batch) return Report.askEndPhase(_j);
   if (_j && (_j.job_kind === "os_send" || _j.job_kind === "os_back")) return Report.openOsEnd(_j);
   if (_j && window.Floor && Floor.isInsp(_j)) return Floor.endInsp(_j.id);     // 巡檢：直接結束，只記時間
   $("#finishJobId").value = id;

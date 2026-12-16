@@ -986,6 +986,7 @@ Admin.loadJobs = async function () {
       ${Admin.canEditJobs() ? `<td style="white-space:nowrap">
         ${isVoid ? `<button class="btn small" data-act="unvoid" data-id="${j.id}">${t("act_unvoid")}</button>` : `<button class="btn small ghost" data-act="edit" data-id="${j.id}">${t("act_edit")}</button>
         ${force}
+        ${j.status === "done" && /^[A-Z][0-9]{4}/.test(j.machine || "") ? `<button class="btn small ghost" data-act="phase" data-id="${j.id}">三段時間</button>` : ""}
         <button class="btn small ghost" data-act="void" data-id="${j.id}">${t("act_void")}</button>`}
         <button class="btn small danger" data-act="del" data-id="${j.id}">${t("act_delete")}</button>
       </td>` : ""}</tr>`;
@@ -998,6 +999,7 @@ Admin.loadJobs = async function () {
   $$("#jobsTable button[data-act]").forEach((b) => {
     b.onclick = () => {
       if (b.dataset.act === "ask") { const j = rows.find((x) => x.id === b.dataset.id); if (j) MyStats.openCorrect(j, Admin.loadJobs); return; }
+      if (b.dataset.act === "phase") return Admin.editPhase(b.dataset.id);
       Admin.jobAction(b.dataset.act, b.dataset.id);
     };
   });
@@ -1119,6 +1121,41 @@ Admin.saveJobEdit = async function () {
   toast(t("saved"), "ok"); Admin.loadJobs();
 };
 
+// 主管修改三段時間（合併報工改的是整批）
+Admin.editPhase = async function (id) {
+  const cols = "setup_minutes,run_minutes,inspect_minutes,work_minutes";
+  let { data: j, error } = await sb.from("jobs").select("batch_id," + cols).eq("id", id).single();
+  if (error) return toast(t("err") + ": " + error.message, "err");
+  const isBatch = !!j.batch_id;
+  if (isBatch) {
+    ({ data: j, error } = await sb.from("job_batches").select("batch_no," + cols).eq("id", j.batch_id).single());
+    if (error) return toast(t("err") + ": " + error.message, "err");
+  }
+  const r1 = (v) => Math.round(Number(v || 0) * 10) / 10;
+  const total = r1(j.work_minutes);
+  // 原本沒分段的紀錄：先全部放在實機加工
+  const has = j.setup_minutes != null;
+  const v = [r1(j.setup_minutes), has ? r1(j.run_minutes) : total, r1(j.inspect_minutes)];
+  const c = Batch.modal(`
+    <h3>修改三段時間</h3>
+    <p class="muted" style="margin:0 0 10px">工時 ${total} 分${isBatch ? `　合併報工 ${j.batch_no}：改的是整批` : ""}</p>
+    ${["架模校正", "實機加工", "品檢"].map((n, i) => `<label>${n}（分）</label><input type="number" min="0" step="0.1" inputmode="decimal" data-ph="${i}" value="${v[i]}">`).join("")}
+    <p class="muted" style="font-size:13px">改架模校正或品檢時，實機加工會自動補成剩下的時間。</p>
+    <div class="row"><button type="button" class="btn ghost grow" data-no>取消</button><button type="button" class="btn primary grow" data-ok>儲存</button></div>`);
+  const inp = [...c.querySelectorAll("input[data-ph]")];
+  [0, 2].forEach((i) => (inp[i].oninput = () => (inp[1].value = Math.max(0, r1(total - Number(inp[0].value) - Number(inp[2].value))))));
+  c.querySelector("[data-no]").onclick = Batch.close;
+  c.querySelector("[data-ok]").onclick = async () => {
+    const n = inp.map((x) => (x.value === "" ? NaN : Number(x.value)));
+    if (n.some((x) => !(x >= 0))) return toast("三段時間都要填", "err");
+    if (Math.abs(n[0] + n[1] + n[2] - total) > 1) return toast(`三段加起來要等於工時 ${total} 分`, "err");
+    const { error: err } = await sb.rpc("job_fix_phase", { p_id: id, p_setup: n[0], p_run: n[1], p_inspect: n[2] });
+    if (err) return toast(t("err") + ": " + err.message, "err");
+    Batch.close();
+    toast(t("saved"), "ok");
+  };
+};
+
 // 匯出 Excel：抓完整區間（分頁抓完為止），不受畫面分頁影響。
 // 中途失敗就中止，不產生「看起來正常但少了幾百筆」的檔案。
 Admin.exportJobs = async function () {
@@ -1170,10 +1207,38 @@ Admin.exportJobs = async function () {
 
   // 合併報工（v114）：最後面多 3 欄。另外查，資料庫還沒升級或查不到時這 3 欄留空，原有欄位完全不受影響
   const bx = await Admin.jobsBatchInfo(jobIds);
-  const aoa = Admin.jobsExportAoa(rows, woSku, woNames, bx);
+  const ph = await Admin.jobsPhaseInfo(jobIds, bx);
+  const aoa = Admin.jobsExportAoa(rows, woSku, woNames, bx, ph);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), "報工紀錄");
   Admin._exportFinish(wb, rows, pauses);
+};
+
+// 三段時間：單張讀 jobs 自己的欄位；合併報工把批次的三段照這一列的分攤工時比例分。沒分段的留空
+Admin.jobsPhaseInfo = async function (jobIds, bx) {
+  const out = {};
+  const put = (id, arr) => (out[id] = arr.map((v) => Math.round(v * 10) / 10));
+  try {
+    for (let i = 0; i < jobIds.length; i += 100) {
+      const { data, error } = await sb.from("jobs").select("id,phase,status,setup_minutes,run_minutes,inspect_minutes").in("id", jobIds.slice(i, i + 100));
+      if (error) throw error;
+      (data || []).forEach((r) => { if (r.phase != null && r.status === "done") put(r.id, [r.setup_minutes, r.run_minutes, r.inspect_minutes].map((v) => Number(v || 0))); });
+    }
+  } catch (_) { /* 資料庫還沒升級：單張的留空 */ }
+  try {
+    const bids = [...new Set(Object.values(bx).map((r) => r.batch_id).filter(Boolean))], bs = {};
+    for (let i = 0; i < bids.length; i += 100) {
+      const { data, error } = await sb.from("job_batches").select("id,station,machine,trip,mode,work_minutes,setup_minutes,run_minutes,inspect_minutes").in("id", bids.slice(i, i + 100));
+      if (error) throw error;
+      (data || []).forEach((b) => (bs[b.id] = b));
+    }
+    Object.values(bx).forEach((r) => {
+      const b = bs[r.batch_id];
+      if (!b || !(Number(b.work_minutes) > 0) || r.alloc_minutes == null || !(window.Batch && Batch.hasPhase(b))) return;
+      put(r.id, [b.setup_minutes, b.run_minutes, b.inspect_minutes].map((v) => (Number(v || 0) * Number(r.alloc_minutes)) / Number(b.work_minutes)));
+    });
+  } catch (_) { /* 查不到就留空 */ }
+  return out;
 };
 
 // 合併報工的 3 個欄位：回傳 { 報工id: { batch_no, proc_qty, alloc_minutes } }
@@ -1196,13 +1261,13 @@ Admin.jobsBatchInfo = async function (jobIds) {
   return out;
 };
 
-// 「報工紀錄」工作表的內容：原有 20 欄的名稱、順序、意義都不變，一張工單一列；最後加 3 欄
-Admin.jobsExportAoa = function (rows, woSku, woNames, bx) {
+// 「報工紀錄」工作表的內容：原有 20 欄的名稱、順序、意義都不變，一張工單一列；最後加 6 欄
+Admin.jobsExportAoa = function (rows, woSku, woNames, bx, ph) {
   const stMap = { running: t("status_running"), paused: t("status_paused"), done: t("status_done") };
   const aoa = [[t("name"), t("team"), t("wo_no"), t("sku"), t("product"), t("station"), t("machine"), t("work_content"),
     t("jb_start_d"), t("jb_start_t"), t("jb_end_d"), t("jb_end_t"),
     t("jb_paused"), t("work_min"), t("qty"), t("scrap"), t("yield"), t("pg_col") + "(%)", t("note"), t("status"),
-    "批次編號", "加工數量", "分攤工時(分)"]];
+    "批次編號", "加工數量", "分攤工時(分)", "架模校正(分)", "實機加工(分)", "品檢(分)"]];
   rows.forEach((j) => {
     const x = (bx || {})[j.id] || {};
     const e = j.employees || {};
@@ -1216,7 +1281,8 @@ Admin.jobsExportAoa = function (rows, woSku, woNames, bx) {
       j.scrap_qty != null ? j.scrap_qty : "", yq > 0 ? Math.round((yq - ys) / yq * 1000) / 10 : "",
       j.progress_pct != null ? Number(j.progress_pct) : "",
       j.note || "", stMap[j.status] || j.status,
-      x.batch_no || "", x.proc_qty != null ? Number(x.proc_qty) : "", x.alloc_minutes != null ? Number(x.alloc_minutes) : ""]);
+      x.batch_no || "", x.proc_qty != null ? Number(x.proc_qty) : "", x.alloc_minutes != null ? Number(x.alloc_minutes) : "",
+      ...((ph || {})[j.id] || ["", "", ""])]);
   });
   return aoa;
 };
