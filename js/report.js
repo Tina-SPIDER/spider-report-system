@@ -144,7 +144,7 @@ Report.machineList = function () {
 };
 
 // 不用機台的手工／文書站（Tina 2026-12-10）：不選機台，合併報工也不分「架模校正／實機加工／品檢」
-Report.NO_MACHINE = ["開工作單", "開製程單", "製作品檢單", "報價", "開製程單＋品管單", "品包", "巡檢", "噴砂", "乙炔加工", "組裝"];
+Report.NO_MACHINE = ["開工作單", "開製程單", "製作品檢單", "報價", "開製程單＋品管單", "品包", "巡檢", "噴砂", "乙炔加工", "組裝", "工作中學習", "製作程式-CNC車床", "製作程式-CNC銑床", "製作程式-CNC研磨", "製作程式-線切割"];
 Report.noMachine = function (station) {
   if (!station) return false;
   const st = window.Batch && Batch.canon ? Batch.canon(station) : station;
@@ -164,7 +164,7 @@ Report.TEMP_STATIONS = [
   "傳統銑床", "CNC車床加工", "CNC銑床加工", "CNC研磨加工",
   "細孔放電加工", "線切割", "成型放電", "無心研磨", "同心研磨",
   "噴砂", "拋光", "鑽床加工", "平面研磨", "圓筒磨床",
-  "組裝", "品包", "巡檢", "大型立式車", "押出機",
+  "組裝", "品包", "巡檢", "大型立式車", "押出機", "工作中學習", "製作程式-CNC車床", "製作程式-CNC銑床", "製作程式-CNC研磨", "製作程式-線切割",
 ];
 
 // 選單用的站別：「巡檢」只給巡檢員和主管
@@ -265,6 +265,9 @@ Report.queryWo = async function () {
     // 代碼跟著選項走：同站名有好幾道時，才分得出他選的是哪一道
     opts.push(`<option value="${v}" data-seq="${String(r.seq).replace(/"/g, "&quot;")}">${r.seq} ${r.station}${r.closed_at ? "　🔒" : ""}</option>`);
   });
+  // 學習、製作程式不在途程裡，直接列出來（料還沒到也能先做程式）
+  Report.TEMP_STATIONS.filter((n) => window.Learn && Learn.is(n) && !Report._routes.some((r) => r.station === n))
+    .forEach((n) => opts.push(`<option value="${n}">${n}</option>`));
   opts.push(`<option value="__new__">${t("new_station")}</option>`);
   const sel = $("#selStation");
   sel.innerHTML = opts.join("");
@@ -526,6 +529,12 @@ Report.start = async function () {
   if (!station) return toast(t("select_station"), "err");
   // 巡檢：不管上面打了哪張單，一律記成工單「巡檢」、不用機台，只累積巡檢時間
   if (station === "巡檢") return Report.startInsp();
+  // 工作中學習／製作程式：不用機台、不問自主檢（料還沒到也能先做程式）
+  if (window.Learn && station === Learn.STUDY) {
+    const text = await Learn.askStudy();
+    return text == null ? undefined : Report.startNow(station, null, null, text);
+  }
+  if (window.Learn && Learn.isProg(station)) return Report.startNow(station, null, null);
   // 委外站（加工戶）：不用選機台，改問是「送出」還是「取回」這一趟
   const _route = (Report._routes || []).find((r) => String(r.seq) === String(Report.pickedSeq()) && r.station === station)
     || (Report._routes || []).find((r) => r.station === station);
@@ -586,13 +595,17 @@ Report.askRework = function (station, machine, p) {
 };
 
 // kind：null＝一般開工、"touchup"＝稍微整修（正常計分）、"other"＝其他（先正常計分，主管確認）、"rework"＝重工製作（做壞那輪 0 分、重工這輪 ×0.7）
-Report.startNow = async function (station, machine, kind) {
+Report.startNow = async function (station, machine, kind, content) {
   const { data, error } = await sb.rpc("start_job", {
     p_work_order_no: Report.current.work_order_no,
     p_station: station,
     p_machine: machine || null,
   });
   if (error) return toast(friendlyErr(error), "err");
+  if (content && data && data.id) {
+    const r = await sb.rpc("job_set_content", { p_job_id: data.id, p_text: content });
+    if (r.error) toast(friendlyErr(r.error), "err");
+  }
   // 記下是第幾道／這次是重工還是稍微處理（欄位／函式還沒建時靜靜略過，不影響開工）
   const seq = Report.pickedSeq();
   if (seq && data && data.id) {
@@ -757,14 +770,21 @@ Report.renderRunning = function () {
     let phaseBox = "";
     if (j.phase != null) {
       const worked = (Date.now() - new Date(j.start_at).getTime() - (paused && j.paused_at ? Date.now() - new Date(j.paused_at).getTime() : 0)) / 60000 - Number(j.paused_minutes || 0);
-      const pm = [j.setup_minutes, j.run_minutes, j.inspect_minutes].map((v) => Number(v || 0));
+      // 段落代號：3＝來料檢查（資料庫升級後才有 incoming_minutes 欄）、0 架模、1 加工、2 品檢
+      const has4 = j.incoming_minutes !== undefined;
+      const order = has4 ? [3, 0, 1, 2] : [0, 1, 2];
+      const next = order[order.indexOf(j.phase) + 1];
+      const pm = [j.setup_minutes, j.run_minutes, j.inspect_minutes, j.incoming_minutes].map((v) => Number(v || 0));
       pm[j.phase] += Math.max(0, worked - Number(j.phase_mark || 0));
+      const segs = order.map((p) => `<button class="btn small ${j.phase === p ? "primary" : "ghost"}" data-act="phase" data-p="${p}">${t("bt_ph" + p)}<small>${Math.round(pm[p] * 10) / 10} ${t("bt_min")}</small></button>`);
+      const five = window.Learn && Learn.needsProg(j.station);
+      if (five) segs.splice(has4 ? 1 : 0, 0, Learn.segButton(j));
       phaseBox = `
-      <div class="bt-phase">
-        ${[0, 1, 2].map((p) => `<button class="btn small ${j.phase === p ? "primary" : "ghost"}" data-act="phase" data-p="${p}">${t("bt_ph" + p)}<small>${Math.round(pm[p] * 10) / 10} ${t("bt_min")}</small></button>`).join("")}
+      <div class="bt-phase${five ? " five" : ""}">
+        ${segs.join("")}
       </div>
       <div class="bt-phase-now">${t("bt_ph_now", { p: "<b>" + t("bt_ph" + j.phase) + "</b>" })}
-        ${j.phase < 2 ? `<button class="btn small" data-act="phase" data-p="${j.phase + 1}">${t("bt_ph_next")}</button>` : ""}</div>`;
+        ${next != null ? `<button class="btn small" data-act="phase" data-p="${next}">${t("bt_ph_next")}</button>` : ""}</div>`;
     }
     return `
     <div class="job-card ${paused ? "paused" : ""}${over ? " over" : ""}${flash}" data-id="${j.id}">
@@ -776,6 +796,8 @@ Report.renderRunning = function () {
       <div class="job-sub">${stName}</div>
       ${wc}
       ${phaseBox}
+      ${window.Learn && Learn.needsProg(j.station) ? `<div class="job-sub" data-lastprog="${j.work_order_no}"></div>
+      ${j.phase == null ? `<button class="btn small ghost ln-prog" data-act="prog" data-wo="${j.work_order_no}" data-st="${j.station}">${t("ln_prog_btn")}（${Learn.progStation(j.station).split("-")[1]}）</button>` : ""}` : ""}
       <div class="job-timer" data-timer>${t("elapsed")}: …</div>
       <div class="job-btns">
         ${drawBtn}
@@ -790,10 +812,11 @@ Report.renderRunning = function () {
   $$("#runningList .job-card").forEach((card) => {
     const id = card.dataset.id;
     card.querySelectorAll("button").forEach((b) => {
-      b.onclick = () => { if (b.dataset.act === "phase") Report.setPhase(id, Number(b.dataset.p)); else if (b.dataset.act === "drawing") Report.viewDrawing(b.dataset.draw, b.dataset.dtitle); else Report.action(id, b.dataset.act); };
+      b.onclick = () => { if (b.dataset.act === "prog") Learn.startProg(b.dataset.wo, b.dataset.st); else if (b.dataset.act === "phase") Report.setPhase(id, Number(b.dataset.p)); else if (b.dataset.act === "drawing") Report.viewDrawing(b.dataset.draw, b.dataset.dtitle); else Report.action(id, b.dataset.act); };
     });
   });
   Report._flashId = null;   // 高亮只觸發一次
+  if (window.Learn) { Learn.fillLast($("#runningList")); Learn.refreshBatch(); }
   Report.tick();
 };
 
@@ -927,6 +950,7 @@ Report.setPhase = async function (id, phase) {
   const { error } = await sb.rpc("job_set_phase", { p_job_id: id, p_phase: phase });
   if (error) toast(friendlyErr(error), "err");
   await Report.loadRunning();
+  if (!error && phase !== 3 && window.Learn) Learn.askDone(id);
   return !error;
 };
 
@@ -935,11 +959,11 @@ Report.askEndPhase = function (j) {
   // 從頭到現在都在架機，才給「只做架機」（不用填數量）
   const setupOnly = !Number(j.run_minutes) && !Number(j.inspect_minutes);
   const c = Batch.modal(`
-    <h3>${t("bt_ep_title")}</h3>
+    <h3>${t(j.phase === 3 ? "bt_ep_title3" : "bt_ep_title")}</h3>
     <p class="muted" style="font-size:14px;margin:0 0 12px">${j.work_order_no}　${t("bt_ep_sub")}</p>
     <div class="rw-opts">
-      <button type="button" class="btn ghost rw-opt" data-go="next">▶ ${t("bt_ep_next")}<small>${t("bt_ep_next_sub")}</small></button>
-      ${setupOnly ? `<button type="button" class="btn ghost rw-opt" data-go="setup">🔧 ${t("jp_setup_only")}<small>${t("jp_setup_only_sub")}</small></button>` : ""}
+      <button type="button" class="btn ghost rw-opt" data-go="next">▶ ${t(j.phase === 3 ? "bt_ep_next3" : "bt_ep_next")}<small>${t("bt_ep_next_sub")}</small></button>
+      ${setupOnly ? `<button type="button" class="btn ghost rw-opt" data-go="setup">🔧 ${t(j.phase === 3 ? "jp_in_only" : "jp_setup_only")}<small>${t("jp_setup_only_sub")}</small></button>` : ""}
       <button type="button" class="btn ghost rw-opt" data-go="all">■ ${t("jp_ep_all")}<small>${t("jp_ep_all_sub")}</small></button>
     </div>
     <div style="height:14px"></div>
@@ -955,7 +979,7 @@ Report.askEndPhase = function (j) {
 
 // 只做架機就結束：不用填數量、完成度
 Report.endSetup = async function (j) {
-  const { error } = await sb.rpc("end_job", { p_job_id: j.id, p_qty: 0, p_scrap: 0, p_note: null, p_work_content: "只做架機" });
+  const { error } = await sb.rpc("end_job", { p_job_id: j.id, p_qty: 0, p_scrap: 0, p_note: null, p_work_content: j.phase === 3 ? "只做來料檢查" : "只做架機" });
   if (error) return toast(friendlyErr(error), "err");
   toast(t("jp_setup_done"), "ok");
   await Report.loadRunning();
@@ -964,7 +988,8 @@ Report.endSetup = async function (j) {
 
 Report.openFinish = function (id, skipAsk) {
   const _j = (Report.jobs || []).find((x) => x.id === id);
-  if (!skipAsk && _j && _j.phase === 0 && window.Batch) return Report.askEndPhase(_j);
+  if (!skipAsk && _j && (_j.phase === 0 || _j.phase === 3) && window.Batch) return Report.askEndPhase(_j);
+  if (_j && window.Learn && Learn.is(_j.station)) return Learn.end(_j);     // 學習／程式：不填數量
   if (_j && (_j.job_kind === "os_send" || _j.job_kind === "os_back")) return Report.openOsEnd(_j);
   if (_j && window.Floor && Floor.isInsp(_j)) return Floor.endInsp(_j.id);     // 巡檢：直接結束，只記時間
   $("#finishJobId").value = id;

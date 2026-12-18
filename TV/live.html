@@ -260,6 +260,8 @@ $('btnFull').onclick = () => { if (!document.fullscreenElement) document.documen
 const kpi = (n, l, color) => `<div class="kpi"><div class="n" style="color:${color || 'var(--text)'}">${n}</div><div class="l">${l}</div></div>`;
 const empty = (e, t) => `<div class="empty"><div class="e">${e}</div>${t}</div>`;
 const runTimer = (j) => `<span data-since="${esc(j.start_at)}" data-pm="${Number(j.paused_minutes || 0)}"${j.status === 'paused' && j.paused_at ? ` data-pa="${esc(j.paused_at)}"` : ''}></span>`;
+const abnTimer = (a) => `<span data-since="${esc(a.started_at)}" data-pm="${Number(a.paused_minutes || 0)}"${a.paused_at ? ` data-pa="${esc(a.paused_at)}"` : ''}></span>`;
+const abnMin = (a, n) => ((a.paused_at ? new Date(a.paused_at).getTime() : n) - new Date(a.started_at).getTime()) / 60000 - Number(a.paused_minutes || 0);
 const isInsp = (j) => j.station === '巡檢' && j.wo === '巡檢';
 
 // ① 今天要做的工單（最前面）
@@ -315,9 +317,9 @@ function slideStatus() {
     const runJ = js.filter((j) => j.status === 'running'), insp = js.find((j) => isInsp(j) && j.status === 'running');
     let cls, tag, line = '', tm = '';
     if (ab) {
-      cls = 'abn'; tag = `<span class="tag t-red">⚠ 異常：${esc(ab.category)}</span>`;
+      cls = 'abn'; tag = `<span class="tag t-red">${ab.paused_at ? '⏸ 異常暫停' : '⚠ 異常'}：${esc(ab.category)}</span>`;
       line = esc([ab.wo, ab.note].filter(Boolean).join('　') || '');
-      tm = `<span data-since="${esc(ab.started_at)}"></span>`;
+      tm = abnTimer(ab);
     } else if (insp) {
       cls = 'insp'; tag = '<span class="tag t-cyan">🔍 巡檢中</span>'; tm = runTimer(insp);
     } else if (runJ.length) {
@@ -349,13 +351,13 @@ function slideAbn() {
   const month = (D.abn_month || []).slice().sort((a, b) => b.minutes - a.minutes);
   if (!open.length && !today.length && !month.length) return null;
   const n = now();
-  const todayMin = today.reduce((s, a) => s + (a.ended_at ? Number(a.minutes || 0) : (n - new Date(a.started_at).getTime()) / 60000), 0);
+  const todayMin = today.reduce((s, a) => s + (a.ended_at ? Number(a.minutes || 0) : abnMin(a, n)), 0);
   const max = Math.max(1, ...month.map((m) => Number(m.minutes) || 0));
   const colors = { '品質異常': 'var(--red)', '插單': 'var(--amber)', '設備故障': 'var(--orange)', '待料': 'var(--blue)', '等圖面': 'var(--cyan)' };
   return { key: 'abn', title: '⚠ 異常計時', html: `<div class="kpis">
       ${kpi(open.length, '現在異常中', open.length ? 'var(--orange)' : 'var(--text)')}${kpi(today.length, '今天異常次數')}${kpi(hm(todayMin), '今天異常累計')}</div>
-    ${open.length ? `<div class="big">${open.map((a) => `<div class="bigc abn"><div class="h"><span class="nm">${esc(a.name)}</span><span class="tm" data-since="${esc(a.started_at)}"></span></div>
-      <div class="d">${esc(a.category)}${a.wo ? '　' + esc(a.wo) : ''}</div><div class="sub">${a.note ? esc(a.note) + '　' : ''}${tHM(a.started_at)} 開始</div></div>`).join('')}</div>` : ''}
+    ${open.length ? `<div class="big">${open.map((a) => `<div class="bigc abn"><div class="h"><span class="nm">${esc(a.name)}</span><span class="tm">${abnTimer(a)}</span></div>
+      <div class="d">${esc(a.category)}${a.wo ? '　' + esc(a.wo) : ''}</div><div class="sub">${a.note ? esc(a.note) + '　' : ''}${tHM(a.started_at)} 開始${a.paused_at ? '　⏸ 暫停中' + (a.pause_reason ? '（' + esc(a.pause_reason) + '）' : '') : ''}</div></div>`).join('')}</div>` : ''}
     <div class="grid2">
       <div class="panel"><h3>今天的異常</h3>${today.length ? `<table><tbody>${today.slice(0, 8).map((a) => `<tr><td class="who">${esc(a.name)}</td><td>${esc(a.category)}</td>
         <td>${esc(a.wo || '')}</td><td class="sub">${tHM(a.started_at)}${a.ended_at ? '–' + tHM(a.ended_at) : ' 起'}</td>

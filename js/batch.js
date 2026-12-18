@@ -21,7 +21,7 @@ Object.assign(window.I18N.zh, {
   bt_started: "已開始 {no}", bt_running: "進行中的批次", bt_no_open: "目前沒有進行中的批次",
   bt_pause: "⏸ 暫停", bt_resume: "▶ 繼續", bt_pause_all: "⏸ 全部暫停", bt_resume_all: "▶ 全部繼續", bt_end: "✔ 結束並填數量", bt_change: "＋／－ 工單", bt_members: "👥 人員",
   bt_paused: "暫停中", bt_run: "進行中", bt_elapsed: "已做", bt_min: "分", bt_grace: "🕐 剛開始 5 分鐘內：漏加的工單可以直接補進這一批",
-  bt_over12: "⚠ 超過 12 小時沒結束", bt_ph0: "架模校正", bt_ph1: "實機加工", bt_ph2: "品檢", bt_ph_now: "現在計時：{p}", bt_ph_next: "做完了，下一段 →",
+  bt_over12: "⚠ 超過 12 小時沒結束", bt_ph0: "架模校正", bt_ph1: "實機加工", bt_ph2: "品檢", bt_ph3: "來料檢查", bt_ep_title3: "現在還在「來料檢查」", bt_ep_next3: "檢查完，開始加工", jp_in_only: "只做來料檢查，結束報工", bt_ph_now: "現在計時：{p}", bt_ph_next: "做完了，下一段 →",
   bt_reason_title: "已經暫停了。原因是？", bt_reason_sub: "已經先幫您停下來，原因可以現在選，也可以略過。", bt_skip: "略過", bt_reason_other_ph: "其他原因",
   bt_end_title: "結束 {no}：填數量", bt_chg_title: "變更工單前，先填目前為止的數量", bt_multi_hint: "👥 這一批有 {n} 個人：數量請填「每個人自己的份」。",
   bt_proc: "本批加工數量", bt_ok_qty: "完成（良品）", bt_scrap: "報廢", bt_pct: "本站完成度", bt_pct_pick: "請選", bt_pct_all: "本站完成度　全部工單一次選：", bt_pct_all_hint: "選了會套用到下面每一張，個別不一樣的再單獨改", bt_os_qty_send: "送出顆數", bt_os_qty_back: "取回良品", bt_os_ng: "不良", bt_due_back: "預計回廠日", bt_note: "備註",
@@ -32,7 +32,7 @@ Object.assign(window.I18N.zh, {
   bt_mem_h: "這一批的人員", bt_mem_add: "加人進來", bt_leave: "我先離開", bt_remove: "移出", bt_left: "已離開", bt_mem_added: "已加入 {n}", bt_mem_left: "已離開這一批",
   bt_seen: "知道了", bt_not_me: "不是我，退出", bt_seq_title: "{wo} 的「{st}」有 {n} 道", bt_seq_sub: "這次做的是哪一道？", bt_seq_done: "已做 {d}", bt_rw_title: "{wo} 這一站已經做滿了", bt_rw_sub: "還要再做的話，請選是哪一種：",
   bt_rec: "📋 批次紀錄", bt_rec_load: "查詢", bt_rec_none: "這段期間沒有批次", bt_rec_no: "批次編號", bt_rec_where: "工站／機台", bt_rec_who: "人員", bt_rec_time: "開始–結束",
-  bt_rec_work: "批次工時", bt_rec_labor: "人工工時", bt_rec_ph: "架模／加工／品檢", bt_rec_pz: "暫停", bt_rec_st: "狀態", bt_rec_done: "已結束", bt_rec_alloc: "分攤工時", bt_rec_prev: "接續 {no}",
+  bt_rec_work: "批次工時", bt_rec_labor: "人工工時", bt_rec_ph: "來料／架模／加工／品檢", bt_rec_pz: "暫停", bt_rec_st: "狀態", bt_rec_done: "已結束", bt_rec_alloc: "分攤工時", bt_rec_prev: "接續 {no}",
   bt_nowo: "無工單", bt_kind_rework: "重工", bt_kind_touchup: "稍微整修", bt_kind_other: "其他",
 });
 Object.assign(window.I18N.vi, {
@@ -47,7 +47,7 @@ Object.assign(window.I18N.vi, {
   bt_started: "Đã bắt đầu {no}", bt_running: "Lô đang làm", bt_no_open: "Hiện không có lô nào đang làm",
   bt_pause: "⏸ Tạm dừng", bt_resume: "▶ Tiếp tục", bt_pause_all: "⏸ Dừng tất cả", bt_resume_all: "▶ Tiếp tục tất cả", bt_end: "✔ Kết thúc và nhập số lượng", bt_change: "＋／－ Lệnh", bt_members: "👥 Người",
   bt_paused: "Đang dừng", bt_run: "Đang làm", bt_elapsed: "Đã làm", bt_min: "phút", bt_grace: "🕐 Trong 5 phút đầu: lệnh quên thêm có thể bổ sung thẳng vào lô này",
-  bt_over12: "⚠ Quá 12 giờ chưa kết thúc", bt_ph0: "Gá khuôn・hiệu chỉnh", bt_ph1: "Gia công", bt_ph2: "Kiểm tra", bt_ph_now: "Đang tính giờ: {p}", bt_ph_next: "Xong, sang bước sau →",
+  bt_over12: "⚠ Quá 12 giờ chưa kết thúc", bt_ph0: "Gá khuôn・hiệu chỉnh", bt_ph1: "Gia công", bt_ph2: "Kiểm tra", bt_ph3: "Kiểm tra vật liệu", bt_ep_title3: "Đang ở bước「kiểm tra vật liệu」", bt_ep_next3: "Kiểm xong, bắt đầu gia công", jp_in_only: "Chỉ kiểm vật liệu, kết thúc", bt_ph_now: "Đang tính giờ: {p}", bt_ph_next: "Xong, sang bước sau →",
   bt_reason_title: "Đã tạm dừng. Lý do?", bt_reason_sub: "Đã dừng giúp bạn rồi, lý do có thể chọn bây giờ hoặc bỏ qua.", bt_skip: "Bỏ qua", bt_reason_other_ph: "Lý do khác",
   bt_end_title: "Kết thúc {no}: nhập số lượng", bt_chg_title: "Trước khi đổi lệnh, nhập số lượng đến lúc này", bt_multi_hint: "👥 Lô này có {n} người: nhập số lượng「phần của mỗi người」.",
   bt_proc: "SL gia công lô này", bt_ok_qty: "Hoàn thành (đạt)", bt_scrap: "Phế", bt_pct: "Tiến độ trạm này", bt_pct_pick: "Chọn", bt_pct_all: "Tiến độ trạm này　chọn một lần cho tất cả:", bt_pct_all_hint: "Sẽ áp dụng cho từng lệnh bên dưới, lệnh nào khác thì sửa riêng", bt_os_qty_send: "SL gửi đi", bt_os_qty_back: "SL đạt lấy về", bt_os_ng: "Không đạt", bt_due_back: "Ngày dự kiến về", bt_note: "Ghi chú",
@@ -58,7 +58,7 @@ Object.assign(window.I18N.vi, {
   bt_mem_h: "Người trong lô này", bt_mem_add: "Thêm người", bt_leave: "Tôi rời trước", bt_remove: "Đưa ra", bt_left: "Đã rời", bt_mem_added: "Đã thêm {n}", bt_mem_left: "Đã rời lô này",
   bt_seen: "Đã biết", bt_not_me: "Không phải tôi, rời lô", bt_seq_title: "{wo}「{st}」có {n} công đoạn", bt_seq_sub: "Lần này làm công đoạn nào?", bt_seq_done: "Đã làm {d}", bt_rw_title: "{wo} trạm này đã làm đủ", bt_rw_sub: "Nếu còn làm tiếp, hãy chọn loại:",
   bt_rec: "📋 Lịch sử lô", bt_rec_load: "Tra cứu", bt_rec_none: "Khoảng thời gian này không có lô", bt_rec_no: "Số lô", bt_rec_where: "Trạm／Máy", bt_rec_who: "Người", bt_rec_time: "Bắt đầu–Kết thúc",
-  bt_rec_work: "Giờ lô", bt_rec_labor: "Giờ công", bt_rec_ph: "Gá／Gia công／Kiểm", bt_rec_pz: "Dừng", bt_rec_st: "Trạng thái", bt_rec_done: "Đã kết thúc", bt_rec_alloc: "Giờ phân bổ", bt_rec_prev: "Nối tiếp {no}",
+  bt_rec_work: "Giờ lô", bt_rec_labor: "Giờ công", bt_rec_ph: "VL／Gá／Gia công／Kiểm", bt_rec_pz: "Dừng", bt_rec_st: "Trạng thái", bt_rec_done: "Đã kết thúc", bt_rec_alloc: "Giờ phân bổ", bt_rec_prev: "Nối tiếp {no}",
   bt_nowo: "Không lệnh", bt_kind_rework: "Làm lại", bt_kind_touchup: "Sửa nhẹ", bt_kind_other: "Khác",
 });
 
@@ -241,12 +241,19 @@ Object.assign(window.I18N.vi, {
       const pz = b.status === "paused";
       const mem = (b.members || []).filter((m) => !m.left_at).map((m) => esc(m.name)).join("、");
       const tripTag = b.trip === "os_send" ? ` <span class="badge warn">${t("bt_trip_send")}</span>` : b.trip === "os_back" ? ` <span class="badge warn">${t("bt_trip_back")}</span>` : "";
+      const has4 = (b.phase_minutes || []).length === 4;
+      const order = has4 ? [3, 0, 1, 2] : [0, 1, 2];
+      const next = order[order.indexOf(b.phase) + 1];
+      const five = B.hasPhase(b) && window.Learn && Learn.needsProg(b.station);
+      const wos = (b.items || []).map((i) => i.wo);
+      const segs = order.map((p) => `<button class="btn small ${b.phase === p ? "primary" : "ghost"}" data-act="phase" data-p="${p}">${t("bt_ph" + p)}<small>${r1((b.phase_minutes || [])[p])} ${t("bt_min")}</small></button>`);
+      if (five) segs.splice(has4 ? 1 : 0, 0, Learn.segButton(b, wos));
       const phase = B.hasPhase(b) ? `
-        <div class="bt-phase">
-          ${[0, 1, 2].map((p) => `<button class="btn small ${b.phase === p ? "primary" : "ghost"}" data-act="phase" data-p="${p}">${t("bt_ph" + p)}<small>${r1((b.phase_minutes || [])[p])} ${t("bt_min")}</small></button>`).join("")}
+        <div class="bt-phase${five ? " five" : ""}">
+          ${segs.join("")}
         </div>
         <div class="bt-phase-now">${t("bt_ph_now", { p: "<b>" + t("bt_ph" + b.phase) + "</b>" })}
-          ${b.phase < 2 ? `<button class="btn small" data-act="phase" data-p="${b.phase + 1}">${t("bt_ph_next")}</button>` : ""}</div>` : "";
+          ${next != null ? `<button class="btn small" data-act="phase" data-p="${next}">${t("bt_ph_next")}</button>` : ""}</div>` : "";
       return `
       <div class="job-card ${pz ? "paused" : ""}${b.over12h ? " over" : ""}" data-id="${b.id}">
         <div class="job-head">
@@ -258,6 +265,7 @@ Object.assign(window.I18N.vi, {
         <div class="bt-wos">${(b.items || []).map((i) => `<span class="bt-chip" title="${esc(i.product || "")}">${esc(B.woName(i.wo))}${i.kind && !b.trip ? " 🔁" : ""}</span>`).join("")}</div>
         <div class="job-timer" data-bt-timer="${b.id}">${t("bt_elapsed")} ${B.clock(B.liveMin(b))}</div>
         ${phase}
+        ${five && wos.length === 1 ? `<div class="job-sub" data-lastprog="${esc(wos[0])}"></div>` : ""}
         ${b.grace ? `<div class="muted" style="font-size:13px">${t("bt_grace")}</div>` : ""}
         <div class="job-btns">
           ${pz ? `<button class="btn small" data-act="resume">${t("bt_resume")}</button>` : `<button class="btn small ghost" data-act="pause">${t("bt_pause")}</button>`}
@@ -272,6 +280,7 @@ Object.assign(window.I18N.vi, {
     if (pa) pa.onclick = async () => { try { await B.rpc("batch_pause_all", { p_reason: null }); await B.load(); B.askReason(B.open.filter((b) => b.status === "paused").map((b) => b.id)); } catch (e) { B.fail(e); } };
     if (ra) ra.onclick = async () => { try { await B.rpc("batch_resume_all"); } catch (e) { B.fail(e); } B.load(); };
     qa(".job-card", ob).forEach((card) => qa("button", card).forEach((bn) => (bn.onclick = () => B.act(card.dataset.id, bn.dataset.act, bn))));
+    if (window.Learn) Learn.fillLast(ob);
   };
 
   B.act = async function (id, act, bn) {
@@ -280,8 +289,14 @@ Object.assign(window.I18N.vi, {
     try {
       if (act === "pause") { await B.rpc("batch_pause", { p_batch: id, p_reason: null }); await B.load(); return B.askReason([id]); }
       if (act === "resume") { await B.rpc("batch_resume", { p_batch: id }); return B.load(); }
-      if (act === "phase") { await B.rpc("batch_set_phase", { p_batch: id, p_phase: Number(bn.dataset.p) }); return B.load(); }
-      if (act === "end") return B.hasPhase(b) && b.phase === 0 ? B.askEndPhase(b) : B.openEnd(b);
+      if (act === "phase") {
+        await B.rpc("batch_set_phase", { p_batch: id, p_phase: Number(bn.dataset.p) });
+        await B.load();
+        if (Number(bn.dataset.p) !== 3 && window.Learn) Learn.askDoneFor((b.items || []).map((i) => i.wo), b.station);
+        return;
+      }
+      if (act === "prog") return Learn.batchProg(b);
+      if (act === "end") return B.hasPhase(b) && (b.phase === 0 || b.phase === 3) ? B.askEndPhase(b) : B.openEnd(b);
       if (act === "change") return B.openChange(b, []);
       if (act === "members") return B.openMembers(b);
     } catch (e) { B.fail(e); B.load(); }
@@ -339,7 +354,8 @@ Object.assign(window.I18N.vi, {
       const list = base.slice();   // 「開製程單＋品管單」已拆成「開製程單」「製作品檢單」
       (B.routeSt || []).filter((c) => !list.includes(c) && !B.isOS(c) && c !== "開製程單＋品管單").sort((a, b) => a.localeCompare(b, "zh-Hant")).forEach((c) => list.push(c));
       list.push("其他", "開會");
-      main = list.filter((c) => c !== "巡檢" || !!(window.Floor && Floor.canInsp)).map((c) => B.st(c));
+      // 學習、製作程式一次一個人一張單，不放在合併報工裡
+      main = list.filter((c) => !(window.Learn && Learn.is(c))).filter((c) => c !== "巡檢" || !!(window.Floor && Floor.canInsp)).map((c) => B.st(c));
     } else main = sts.filter((s) => !B.isOS(s.code));
     const rank = B.osRank || {};
     const osl = (B.boot.os_stations || []).slice().sort((a, b) => (rank[b] || 0) - (rank[a] || 0) || a.localeCompare(b, "zh-Hant")).map((c) => B.st(c));
@@ -659,11 +675,11 @@ Object.assign(window.I18N.vi, {
     jp_setup_only: "Chỉ gá máy, kết thúc", jp_setup_only_sub: "Không cần nhập số lượng", jp_setup_done: "Đã kết thúc (chỉ gá máy)" });
   B.askEndPhase = function (b) {
     const c = B.modal(`
-      <h3>${t("bt_ep_title")}</h3>
+      <h3>${t(b.phase === 3 ? "bt_ep_title3" : "bt_ep_title")}</h3>
       <p class="muted" style="font-size:14px;margin:0 0 12px">${esc(b.batch_no)}　${t("bt_ep_sub")}</p>
       <div class="rw-opts">
-        <button type="button" class="btn ghost rw-opt" data-go="next">▶ ${t("bt_ep_next")}<small>${t("bt_ep_next_sub")}</small></button>
-        ${!Number((b.phase_minutes || [])[1]) && !Number((b.phase_minutes || [])[2]) ? `<button type="button" class="btn ghost rw-opt" data-go="setup">🔧 ${t("jp_setup_only")}<small>${t("jp_setup_only_sub")}</small></button>` : ""}
+        <button type="button" class="btn ghost rw-opt" data-go="next">▶ ${t(b.phase === 3 ? "bt_ep_next3" : "bt_ep_next")}<small>${t("bt_ep_next_sub")}</small></button>
+        ${!Number((b.phase_minutes || [])[1]) && !Number((b.phase_minutes || [])[2]) ? `<button type="button" class="btn ghost rw-opt" data-go="setup">🔧 ${t(b.phase === 3 ? "jp_in_only" : "jp_setup_only")}<small>${t("jp_setup_only_sub")}</small></button>` : ""}
         <button type="button" class="btn ghost rw-opt" data-go="all">■ ${t("bt_ep_all")}<small>${t("bt_ep_all_sub")}</small></button>
       </div>
       <div style="height:14px"></div>
@@ -681,7 +697,10 @@ Object.assign(window.I18N.vi, {
         B.load();
       }
       if (go === "next") {
-        try { await B.rpc("batch_set_phase", { p_batch: b.id, p_phase: 1 }); toast(t("bt_ep_moved"), "ok"); } catch (e) { B.fail(e); }
+        try {
+          await B.rpc("batch_set_phase", { p_batch: b.id, p_phase: 1 }); toast(t("bt_ep_moved"), "ok");
+          if (window.Learn) Learn.askDoneFor((b.items || []).map((i) => i.wo), b.station);
+        } catch (e) { B.fail(e); }
         B.load();
       }
     }));
@@ -803,7 +822,7 @@ Object.assign(window.I18N.vi, {
           <td>${(b.members || []).map((m) => esc(m.name) + (done ? " " + r1(m.labor) : "")).join("<br>")}</td>
           <td>${md(b.start_at)} ${hm(b.start_at)}–${b.end_at ? hm(b.end_at) : ""}</td>
           <td>${r1(b.minutes)}</td><td>${done ? r1(b.labor_minutes) : ""}</td>
-          <td>${B.hasPhase(b) ? ph.map(r1).join("／") : ""}</td><td>${r1(b.paused_minutes)}</td>
+          <td>${B.hasPhase(b) ? (ph.length === 4 ? [ph[3], ph[0], ph[1], ph[2]] : ph).map(r1).join("／") : ""}</td><td>${r1(b.paused_minutes)}</td>
           <td>${done ? t("bt_rec_done") : `<span class="badge ${b.status === "paused" ? "warn" : "go"}">${t(b.status === "paused" ? "bt_paused" : "bt_run")}</span>${b.over12h ? " ⚠" : ""}${isOp ? `<br><button class="btn small" data-end="${k}" style="margin-top:4px">${t("bt_end")}</button>` : ""}`}</td>
         </tr>
         <tr class="bt-sub"><td colspan="9"><table class="bt-table inner">

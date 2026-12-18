@@ -34,7 +34,9 @@
     fl_abn_start: "⚠ 異常開始", fl_abn_end: "異常結束", fl_abn_now: "異常中", fl_abn_pick: "選異常類別",
     fl_abn_wo: "相關工單（必填）", fl_abn_note: "說明（必填）", fl_abn_wo_req: "請填相關工單", fl_abn_note_req: "請說明是什麼異常", fl_abn_go: "開始計時",
     fl_abn_started: "異常計時開始，進行中的報工已暫停", fl_abn_ended: "異常 {m}，報工已自動繼續",
-    fl_abn_paused: "已暫停 {n} 筆報工", fl_abn_end_q: "異常處理好了嗎？按確定後，剛才暫停的報工會自動繼續。",
+    fl_abn_paused: "已暫停 {n} 筆報工",
+    fl_abn_pause: "⏸ 暫停", fl_abn_resume: "▶ 繼續異常", fl_abn_held: "異常暫停中", fl_abn_why: "為什麼暫停？", fl_abn_held_hint: "暫停的時間不算異常。回來記得按「繼續異常」。",
+    fl_abn_p_meal: "吃飯／休息", fl_abn_p_off: "下班", fl_abn_p_meet: "開會／被叫去支援", fl_abn_p_other: "其他", fl_abn_p_text: "請寫原因", fl_abn_resumed: "異常繼續計時", fl_abn_end_q: "異常處理好了嗎？按確定後，剛才暫停的報工會自動繼續。",
     fl_c_quality: "品質異常", fl_c_insert: "插單", fl_c_break: "設備故障", fl_c_material: "待料", fl_c_drawing: "等圖面／等確認", fl_c_other: "其他",
     fl_insp_title: "巡檢", fl_insp_start: "▶ 開始巡檢", fl_insp_end: "■ 結束巡檢", fl_insp_now: "巡檢中",
     fl_insp_batch: "合併報工巡檢中（請在合併報工結束）", fl_my_red: "我的紅單：本月 {m} 張・累計 {n} 張", fl_red_cnt_m: "本月 {n} 張",
@@ -77,7 +79,9 @@
     fl_abn_start: "⚠ Bắt đầu bất thường", fl_abn_end: "Kết thúc bất thường", fl_abn_now: "Đang bất thường", fl_abn_pick: "Chọn loại bất thường",
     fl_abn_wo: "Lệnh SX liên quan (bắt buộc)", fl_abn_note: "Ghi chú (bắt buộc)", fl_abn_wo_req: "Hãy nhập lệnh SX liên quan", fl_abn_note_req: "Hãy ghi rõ bất thường gì", fl_abn_go: "Bắt đầu tính giờ",
     fl_abn_started: "Bắt đầu tính giờ bất thường, công việc đang làm đã tạm dừng", fl_abn_ended: "Bất thường {m}, công việc đã tự tiếp tục",
-    fl_abn_paused: "Đã tạm dừng {n} công việc", fl_abn_end_q: "Đã xử lý xong chưa? Bấm xác nhận, công việc vừa tạm dừng sẽ tự tiếp tục.",
+    fl_abn_paused: "Đã tạm dừng {n} công việc",
+    fl_abn_pause: "⏸ Tạm dừng", fl_abn_resume: "▶ Tiếp tục bất thường", fl_abn_held: "Bất thường đang tạm dừng", fl_abn_why: "Vì sao tạm dừng?", fl_abn_held_hint: "Thời gian tạm dừng không tính. Quay lại nhớ bấm «Tiếp tục bất thường».",
+    fl_abn_p_meal: "Ăn cơm / nghỉ", fl_abn_p_off: "Tan ca", fl_abn_p_meet: "Họp / đi hỗ trợ", fl_abn_p_other: "Khác", fl_abn_p_text: "Hãy ghi lý do", fl_abn_resumed: "Tiếp tục tính giờ bất thường", fl_abn_end_q: "Đã xử lý xong chưa? Bấm xác nhận, công việc vừa tạm dừng sẽ tự tiếp tục.",
     fl_c_quality: "Lỗi chất lượng", fl_c_insert: "Chen đơn", fl_c_break: "Hỏng máy", fl_c_material: "Chờ vật liệu", fl_c_drawing: "Chờ bản vẽ / xác nhận", fl_c_other: "Khác",
     fl_insp_title: "Tuần tra kiểm tra", fl_insp_start: "▶ Bắt đầu tuần tra", fl_insp_end: "■ Kết thúc tuần tra", fl_insp_now: "Đang tuần tra",
     fl_insp_batch: "Đang tuần tra trong báo công gộp (kết thúc ở đó)", fl_my_red: "Phiếu đỏ của tôi: tháng này {m}・tổng {n}", fl_red_cnt_m: "tháng này {n}",
@@ -319,11 +323,17 @@
     // 異常計時
     if (F.abn) {
       const a = F.abn;
+      // 資料庫有 v139 才有 paused_at 欄位；沒有就不顯示暫停鈕
+      const canPause = "paused_at" in a, held = !!a.paused_at;
       h += `<div class="fl-abn on">
-        <div class="fl-row"><b>⚠ ${t("fl_abn_now")}：${esc(F.catName(a.category))}</b>${a.work_order_no ? `<span class="fl-sub">${esc(a.work_order_no)}</span>` : ""}
+        <div class="fl-row"><b>${held ? "⏸ " + t("fl_abn_held") : "⚠ " + t("fl_abn_now")}：${esc(F.catName(a.category))}</b>${a.work_order_no ? `<span class="fl-sub">${esc(a.work_order_no)}</span>` : ""}
           <span class="fl-timer" data-fl-abn>…</span></div>
         ${a.note ? `<div class="fl-sub">${esc(a.note)}</div>` : ""}
-        <button class="btn primary" style="width:100%;margin-top:8px" data-act="abn-end">■ ${t("fl_abn_end")}</button>
+        ${held ? `<div class="fl-abn-held">${esc(a.pause_reason || "")}　${t("fl_abn_held_hint")}</div>
+        <button class="btn go" style="width:100%;margin-top:8px" data-act="abn-resume">${t("fl_abn_resume")}</button>` : ""}
+        <div style="display:flex;gap:8px;margin-top:8px">
+          ${canPause && !held ? `<button class="btn ghost" style="flex:1" data-act="abn-pause">${t("fl_abn_pause")}</button>` : ""}
+          <button class="btn ${held ? "ghost" : "primary"}" style="flex:2" data-act="abn-end">■ ${t("fl_abn_end")}</button></div>
       </div>`;
     } else {
       h += `<div class="fl-abn"><button class="btn danger small" data-act="abn-start">${t("fl_abn_start")}</button>
@@ -352,6 +362,8 @@
           else if (act === "appeal") await F.openAppeal(b.dataset.id);
           else if (act === "abn-start") F.openAbn();
           else if (act === "abn-end") await F.endAbn();
+          else if (act === "abn-pause") F.pauseAbn();
+          else if (act === "abn-resume") await F.resumeAbn();
         } finally { b.disabled = false; }
       };
     });
@@ -360,7 +372,7 @@
   F.tick = function () {
     if (!F.ready) return;
     const now = Date.now();
-    document.querySelectorAll("[data-fl-abn]").forEach((el) => { if (F.abn) el.textContent = "⏱ " + hms(now - new Date(F.abn.started_at).getTime()); });
+    document.querySelectorAll("[data-fl-abn]").forEach((el) => { if (F.abn) el.textContent = "⏱ " + hms((F.abn.paused_at ? new Date(F.abn.paused_at).getTime() : now) - new Date(F.abn.started_at).getTime() - Number(F.abn.paused_minutes || 0) * 60000); });
     const open = F.inspOpen();
     document.querySelectorAll("[data-fl-insp]").forEach((el) => { if (open) el.textContent = "⏱ " + hms(F.jobMs(open, now)); });
     const tot = F.inspTodayMs(now);
@@ -448,6 +460,34 @@
       toast(t("fl_abn_started") + (n ? "（" + t("fl_abn_paused", { n }) + "）" : ""), "ok");
       F.repaint(); F.refreshLists();
     };
+  };
+
+  // 暫停異常計時：吃飯、下班、開會…（原因存中文，主管看得懂）
+  F.pauseAbn = function () {
+    if (!F.abn) return;
+    const c = F.modal(`
+      <h3>⏸ ${t("fl_abn_why")}</h3>
+      ${[["meal", "吃飯／休息"], ["off", "下班"], ["meet", "開會／被叫去支援"]].map(([k, v]) => `<button class="btn ghost" style="width:100%;margin-top:8px;font-size:17px" data-why="${v}">${t("fl_abn_p_" + k)}</button>`).join("")}
+      <label style="margin-top:14px">${t("fl_abn_p_other")}</label><input type="text" id="flAbnWhy" maxlength="100" placeholder="${t("fl_abn_p_text")}">
+      <div class="fl-btns"><button class="btn ghost grow" data-no>${t("fl_cancel")}</button><button class="btn primary grow" data-other>${t("fl_abn_pause")}</button></div>`);
+    const go = async (why) => {
+      const { data, error } = await sb.rpc("abn_pause", { p_id: F.abn.id, p_reason: why });
+      if (error) return toast(errMsg(error), "err");
+      F.close(); F.abn = data; F.repaint();
+    };
+    c.querySelectorAll("[data-why]").forEach((b) => (b.onclick = () => go(b.dataset.why)));
+    c.querySelector("[data-no]").onclick = F.close;
+    c.querySelector("[data-other]").onclick = () => {
+      const why = c.querySelector("#flAbnWhy").value.trim();
+      if (!why) { c.querySelector("#flAbnWhy").focus(); return toast(t("fl_abn_p_text"), "err"); }
+      go(why);
+    };
+  };
+  F.resumeAbn = async function () {
+    if (!F.abn) return;
+    const { data, error } = await sb.rpc("abn_resume", { p_id: F.abn.id });
+    if (error) return toast(errMsg(error), "err");
+    F.abn = data; toast(t("fl_abn_resumed"), "ok"); F.repaint();
   };
 
   F.endAbn = async function () {
