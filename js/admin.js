@@ -1219,7 +1219,57 @@ Admin.exportJobs = async function () {
   const aoa = Admin.jobsExportAoa(rows, woSku, woNames, bx, ph);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), "報工紀錄");
+  await Admin.addRedSheets(wb);
   Admin._exportFinish(wb, rows, pauses);
+};
+
+// ---------- 匯出：月底統計異常用（申訴通過撤銷的紅單不算異常）----------
+// 紅單撤銷＝不算；申訴還沒審＝審核中（先不算）；其他（含「改了紀錄但紅單保留」、申訴不通過）＝算
+Admin.redCounts = (r) => (r.void_at ? "否" : r.appeal_at && !r.decided_at ? "審核中" : "是");
+Admin.redAoa = function (tickets, emps, why) {
+  const head = ["日期", "姓名", "組別", "紅單類型", "工單／日期", "工站", "原本的異常", "列入異常統計", "紅單結果", "員工申訴說明", "撤銷原因", "主管回覆", "審核人", "審核日期"];
+  const detail = [head], per = {};
+  const TYPES = ["報工不確實", "品檢不確實", "製作報廢", "作業缺失"];
+  tickets.forEach((r) => {
+    const e = emps[r.target_id] || {}, c = Admin.redCounts(r);
+    const result = r.void_at ? (r.appeal_at ? "申訴通過，已撤銷" : "已撤銷") : r.appeal_at && !r.decided_at ? "申訴審核中" : r.keep ? "申訴受理，紅單保留" : r.decided_at ? "申訴不通過" : "成立";
+    const said = r.appeal_at ? [r.appeal_reason ? why(r.appeal_reason) : "", r.appeal_note || ""].filter(Boolean).join("｜") : "";
+    detail.push([fmtDate(r.inspected_at || r.created_at), e.name || "", e.team || "", r.kind || "品檢不確實", r.work_order_no || "", r.station || "",
+      r.description || "", c, result, said, r.void_at ? r.void_reason || "" : "", r.reply || "",
+      (emps[r.decided_by] || {}).name || "", r.decided_at ? fmtDate(r.decided_at) : ""]);
+    const p = per[r.target_id] || (per[r.target_id] = { name: e.name || "", team: e.team || "", n: {}, total: 0, voided: 0, pending: 0 });
+    if (c === "是") { const k = r.kind || "品檢不確實"; p.n[k] = (p.n[k] || 0) + 1; p.total++; }
+    else if (c === "否") p.voided++; else p.pending++;
+  });
+  const sum = [["姓名", "組別", ...TYPES, "異常合計", "撤銷（不算）", "申訴審核中"]];
+  Object.values(per).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, "zh-Hant"))
+    .forEach((p) => sum.push([p.name, p.team, ...TYPES.map((k) => p.n[k] || 0), p.total, p.voided, p.pending]));
+  return { sum, detail };
+};
+Admin.addRedSheets = async function (wb) {
+  try {
+    const q = Admin.jobsQuery(), kw = String(q.kw || "").trim().toLowerCase();     // 跟報工紀錄同一套條件：有打關鍵字就不限日期
+    const tickets = [];
+    for (let off = 0; ; off += 1000) {
+      let sel = sb.from("red_tickets").select("*");
+      if (!kw) sel = sel.gte("inspected_at", q.from).lt("inspected_at", q.toNext);
+      const { data, error } = await sel.order("inspected_at").order("id").range(off, off + 999);
+      if (error) throw error;
+      tickets.push(...(data || []));
+      if ((data || []).length < 1000) break;
+    }
+    const { data: es, error } = await sb.from("employees").select("id,name,team");
+    if (error) throw error;
+    const emps = {};
+    (es || []).forEach((e) => (emps[e.id] = e));
+    const list = kw ? tickets.filter((r) => [(emps[r.target_id] || {}).name, r.work_order_no, r.station].some((v) => String(v || "").toLowerCase().includes(kw))) : tickets;
+    if (!list.length) return;
+    const x = Admin.redAoa(list, emps, (code) => t("fl_why_" + code));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(x.sum), "異常統計");
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(x.detail), "紅單與申訴");
+  } catch (e) {
+    toast("紅單與申訴頁沒有匯出成功：" + friendlyErr(e), "err");   // 報工紀錄照樣匯出
+  }
 };
 
 // 三段時間：單張讀 jobs 自己的欄位；合併報工把批次的三段照這一列的分攤工時比例分。沒分段的留空
@@ -1628,13 +1678,13 @@ Admin.renderOs = function () {
         <td>${r.late > 0 ? `<span class="badge" style="background:rgba(248,113,113,.2);color:#fca5a5">${t("os_late", { n: r.late })}</span>`
           : `<span class="badge go">${t("pg_ontrack")}</span>`}</td>
         <td>${esc(r.sentName)}</td>
-        <td><button class="btn small primary" data-os="back" data-wo="${esc(r.work_order_no)}" data-seq="${esc(r.seq)}">${t("os_do_back")}</button></td>
+        <td><button class="btn small primary" data-os="back" data-wo="${esc(r.work_order_no)}" data-seq="${esc(r.seq)}">${t("os_do_back")}</button>${Admin.osFixButtons(r)}</td>
       </tr>`).join("") + `</table>`;
   } else {
     rows.sort((a, b) => String(b.back_at || "").localeCompare(String(a.back_at || "")));
     box.innerHTML = `<table><tr><th>${t("wo_no")}</th><th>${t("os_vendor")}</th><th class="r">${t("os_sent_at")}</th>
       <th class="r">${t("os_back_at")}</th><th class="r">${t("os_days")}</th><th class="r">${t("os_qty_pair")}</th>
-      <th class="r">${t("sr_col_bad")}</th><th class="r">${t("os_vendor_yield")}</th><th>${t("os_back_by")}</th></tr>` +
+      <th class="r">${t("sr_col_bad")}</th><th class="r">${t("os_vendor_yield")}</th><th>${t("os_back_by")}</th><th></th></tr>` +
       rows.map((r) => {
         const ok = Number(r.back_qty) || 0, ng = Number(r.back_ng) || 0;
         const y = (ok + ng) ? Math.round(ok / (ok + ng) * 1000) / 10 : null;
@@ -1644,13 +1694,14 @@ Admin.renderOs = function () {
           <td class="r">${r.sent_qty != null ? r.sent_qty : "—"} / ${r.back_qty != null ? r.back_qty : "—"}</td>
           <td class="r"${ng ? ' style="color:var(--err)"' : ""}>${ng}</td>
           <td class="r">${y == null ? "—" : `<strong class="${y >= 95 ? "y-ok" : (y >= 85 ? "y-warn" : "y-bad")}">${y}%</strong>`}</td>
-          <td>${esc(r.backName)}</td></tr>`;
+          <td>${esc(r.backName)}</td><td style="white-space:nowrap">${Admin.osFixButtons(r)}</td></tr>`;
       }).join("") + `</table>`;
   }
 
   $$("#osTable button[data-os]").forEach((b) => {
     b.onclick = () => Admin.openOsModal(b.dataset.os, b.dataset.wo, b.dataset.seq);
   });
+  Admin.bindOsFix();
 };
 
 Admin.openOsModal = async function (mode, wo, seq) {
