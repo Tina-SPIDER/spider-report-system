@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SPIDER 通產工業｜委外看板</title>
+<style>
+  :root{--bg:#050b14;--card:#0b1628;--border:#1a2f4d;--text:#eef4ff;--muted:#93a7c4;--red:#ef4444;--amber:#f59e0b;--good:#34d399}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:"Microsoft JhengHei","PingFang TC",sans-serif;background:var(--bg);color:var(--text);font-size:15px;line-height:1.45;padding:14px 18px 40px}
+  header{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;margin-bottom:12px}
+  h1{font-size:26px;letter-spacing:.04em}
+  h2{font-size:17px;margin:20px 0 8px}
+  h2 small,.muted{color:var(--muted);font-weight:400;font-size:13px}
+  .demo{margin-left:auto;color:#fde68a;font-size:13px}
+  button{font:inherit;color:inherit;cursor:pointer}
+  .todo{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .box{border-radius:10px;padding:10px 14px;background:var(--card);border:1px solid var(--border)}
+  .box.r{background:#d50000;border-color:#d50000}
+  .box.y{background:#ffb300;border-color:#ffb300;color:#111}
+  .box h3{font-size:16px;display:flex;justify-content:space-between;align-items:baseline}
+  .box h3 b{font-size:32px;line-height:1}
+  .box li{list-style:none;border-top:1px solid rgba(255,255,255,.3);padding:4px 0;font-size:14px}
+  .box.y li{border-color:rgba(0,0,0,.25)}
+  .flow{display:grid;grid-template-columns:repeat(4,1fr);gap:22px}
+  .st{position:relative;text-align:left;background:var(--card);border:2px solid var(--border);border-radius:10px;padding:8px 14px}
+  .st:not(:last-child)::after{content:"▶";position:absolute;right:-19px;top:50%;transform:translateY(-50%);color:#475569;font-size:13px}
+  .st.on{border-color:#e2e8f0;background:#12233f}
+  .st b{font-size:30px;line-height:1.1}
+  .st span{display:block}
+  .st em{display:block;font-style:normal;font-size:13px;color:var(--muted)}
+  .st em.warn{color:#fca5a5;font-weight:700}
+  .scroll{overflow-x:auto}
+  table{width:100%;border-collapse:collapse;background:var(--card);min-width:720px}
+  th{color:var(--muted);font-weight:400;font-size:13px;text-align:left;padding:6px 10px}
+  td{padding:7px 10px;border-top:1px solid var(--border);vertical-align:middle}
+  td small{display:block;color:var(--muted);font-size:12px}
+  .r-t{color:#f87171;font-weight:700}.y-t{color:#fbbf24;font-weight:700}.g-t{color:var(--good)}
+  .tag{display:inline-block;border-radius:4px;padding:0 7px;font-size:13px;font-weight:700;white-space:nowrap}
+  .tag.r{background:#d50000}.tag.y{background:#ffb300;color:#111}.tag.g{background:#1d6b3a}
+  .btn{background:#08101e;border:1px solid #2b4f7e;border-radius:6px;padding:2px 10px;font-size:13px;white-space:nowrap}
+  input[type=date]{font:inherit;font-size:13px;background:#08101e;color:var(--text);border:1px solid #2b4f7e;border-radius:6px;color-scheme:dark}
+  .two{display:grid;grid-template-columns:1fr 1.5fr;gap:18px;align-items:start}
+  .week{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;align-items:end;height:150px;background:var(--card);padding:8px;border-radius:8px}
+  .week div{display:flex;flex-direction:column;justify-content:flex-end;height:100%;text-align:center;font-size:12px;color:var(--muted)}
+  .week i{display:block;background:#3b82f6;border-radius:3px 3px 0 0}
+  .week b{color:var(--text);font-size:14px}
+  /* 加大字、提高對比：現場一眼看得清楚 */
+  :root{--muted:#c9d6ec}
+  body{font-size:19px;line-height:1.5}
+  h1{font-size:34px}
+  h2{font-size:23px;margin:26px 0 10px}
+  h2 small,.muted,.demo{font-size:16px}
+  .box h3{font-size:22px}.box h3 b{font-size:42px}
+  .box li{font-size:19px;font-weight:700;padding:7px 0}
+  .st span{font-size:21px;font-weight:700}.st b{font-size:40px}.st em{font-size:17px}
+  th{font-size:16px;font-weight:700}
+  td{font-size:19px;padding:11px 10px}
+  td b{font-size:21px}
+  td small{font-size:16px}
+  tbody tr:nth-child(odd) td{background:#112240}
+  .tag{font-size:17px;padding:2px 10px}
+  .tag.b{background:#1f4e8c}.tag.n{background:#666}
+  .status{font-size:21px;padding:5px 12px;min-width:8.5em;text-align:center}
+  .btn,input[type=date]{font-size:16px}
+  .week{height:180px}.week div{font-size:16px}.week b{font-size:18px}
+  .who{display:block;font-size:19px}
+  table{min-width:1050px}
+  td:nth-child(-n+3){white-space:nowrap}
+  @media(max-width:860px){.todo,.two{grid-template-columns:1fr}.flow{grid-template-columns:1fr 1fr}.st::after{display:none}}
+  .hide{display:none!important}
+  .login{max-width:26em;margin:40px auto}
+  .login input{display:block;width:100%;margin:8px 0;padding:10px;font:inherit;background:#08101e;color:var(--text);border:1px solid var(--border);border-radius:6px}
+  header .btn{align-self:center}
+  details{margin-top:14px}summary{cursor:pointer;font-size:19px;color:#fbbf24;margin-bottom:8px}summary small{color:var(--muted);margin-left:10px;font-size:15px}
+  .st{color:inherit}
+</style>
+</head>
+<body>
+<header>
+  <h1>委外看板</h1>
+  <span class="muted" id="updated"></span>
+  <button class="btn hide" id="btnReload">重新整理</button>
+  <button class="btn hide" id="btnLogout">登出</button>
+  <span class="demo hide" id="demoNote">⚠ 示範資料（?demo）：廠商、工單、客戶都是假的</span>
+</header>
+
+<form class="box login hide" id="loginForm">
+  <h2>看板登入</h2>
+  <p class="muted">用報工系統帳號（主管或組長）。</p>
+  <input id="inAcc" placeholder="帳號" autocomplete="username" autocapitalize="none">
+  <input id="inPw" type="password" placeholder="密碼" autocomplete="current-password">
+  <button type="submit" class="btn">登入</button>
+  <div class="r-t" id="loginMsg"></div>
+</form>
+<p class="box hide" id="msg"></p>
+
+<main class="hide" id="main">
+  <h2>今天要處理的</h2>
+  <div class="todo" id="todo"></div>
+
+  <h2>卡在哪一段 <small>點一格看明細</small></h2>
+  <div class="flow" id="flow"></div>
+
+  <h2 id="listTitle"></h2>
+  <div class="scroll"><table id="list"></table></div>
+
+  <details id="unlogged"></details>
+
+  <div class="two">
+    <section>
+      <h2>未來 7 天回廠量 <small>逾期的算在今天，沒填日期的不算</small></h2>
+      <div class="week" id="week"></div>
+    </section>
+    <section>
+      <h2>廠商表現 <small>近 90 天，準時以「第一次答應的日期」算</small></h2>
+      <div class="scroll"><table id="vendors" style="min-width:420px"></table></div>
+    </section>
+  </div>
+  <p class="muted" style="margin-top:14px">緩衝天數＝廠內交期 － 預計回廠日 － 回廠後剩下的站數（一站抓一天，日曆天含假日）。還沒送出或沒填日期的，用該廠商近 90 天平均天數推算。</p>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/js/config.js?v=124"></script>
+<script src="/OS/rules.js?v=1"></script>
+<script src="/OS/demo.js?v=1"></script>
+<script src="/OS/board.js?v=1"></script>
+</body>
+</html>

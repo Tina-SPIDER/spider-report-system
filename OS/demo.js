@@ -1,0 +1,40 @@
+// 示範資料（網址加 ?demo）：廠商、工單、客戶都是假的。測試程式也用這份
+(function (root) {
+  function demo(today, R) {
+    const day = (n) => R.addDays(today, n);
+    const at = (n) => day(n) + "T08:00:00+08:00";
+    const orders = [], routes = [], jobs = [];
+    const order = (no, qty, due, extra) => orders.push({ work_order_no: no, customer: "示範客戶" + no.slice(-1), product_name: "示範品名 " + no, qty, due_date: day(due), ...extra });
+    const step = (no, seq, station, type, extra) => routes.push({ work_order_no: no, seq, station, station_type: type, ...extra });
+    const job = (no, station, qty, n, extra) => jobs.push({ work_order_no: no, station, qty, end_at: at(n), ...extra });
+    const simple = (no, qty, due, os, osExtra, prevQty, prevDay) => {
+      order(no, qty, due);
+      step(no, "010", "CNC車床", "工作站"); step(no, "020", os, "加工戶", osExtra); step(no, "030", "品包", "工作站");
+      if (prevQty) job(no, "CNC車床加工", prevQty, prevDay == null ? -3 : prevDay);
+    };
+    simple("90001", 200, 3, "甲熱處理", { sent_at: day(-7), due_back: day(-3) }, 200, -8);   // 逾期
+    simple("90002", 60, 9, "乙陽極", { sent_at: day(-3), due_back: day(0) }, 60);            // 今天要回
+    simple("90003", 80, 8, "丁電鍍", { sent_at: day(-10), due_back: null }, 80);             // 沒填
+    simple("90004", 40, 4, "丙線切割", {}, 40, -5);                                          // 可送未送 5 天
+    simple("90005", 100, 12, "乙陽極", {}, 85);                                              // 快要送
+    simple("90006", 100, 12, "乙陽極", {}, 50);                                              // 還早，不列
+    simple("90007", 90, 2, "丙線切割", { sent_at: day(-6), due_back: day(-1), back_at: day(-1) }, 90); // 回廠待加工
+    // 連續兩站委外：第一家沒回來，第二家不能算可送
+    order("90008", 30, 15);
+    step("90008", "010", "甲熱處理", "加工戶", { sent_at: day(-2), due_back: day(4) });
+    step("90008", "020", "丁電鍍", "加工戶");
+    step("90008", "030", "品包", "工作站");
+    // 已出貨：不列
+    order("90009", 10, -1, { shipped_at: day(-1) }); step("90009", "010", "乙陽極", "加工戶", { sent_at: day(-9) });
+    // 後面已經在做、委外沒登記
+    simple("90010", 20, 6, "甲熱處理", {}, 20); job("90010", "品包", 20, -1);
+
+    const history = [];
+    [["甲熱處理", 22, 7], ["乙陽極", 25, 2], ["丙線切割", 13, 2], ["丁電鍍", 3, 1]].forEach(([station, n, lateN]) => {
+      for (let i = 0; i < n; i++) history.push({ station, sent_at: day(-20), due_back: day(-16), back_at: day(i < lateN ? -14 : -16), back_qty: 100, back_ng: i ? 0 : 3 });
+    });
+    return { orders, routes, jobs, history };
+  }
+  if (typeof module !== "undefined" && module.exports) module.exports = demo;
+  else root.OSDemo = demo;
+})(this);
