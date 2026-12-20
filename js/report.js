@@ -534,7 +534,7 @@ Report.start = async function () {
     const text = await Learn.askStudy();
     return text == null ? undefined : Report.startNow(station, null, null, text);
   }
-  if (window.Learn && Learn.isProg(station)) return Report.startNow(station, null, null);
+  if (window.Learn && Learn.isProg(station)) return (await Learn.confirmAgain(Report.current.work_order_no, station)) ? Report.startNow(station, null, null) : undefined;
   // 委外站（加工戶）：不用選機台，改問是「送出」還是「取回」這一趟
   const _route = (Report._routes || []).find((r) => String(r.seq) === String(Report.pickedSeq()) && r.station === station)
     || (Report._routes || []).find((r) => r.station === station);
@@ -804,7 +804,7 @@ Report.renderRunning = function () {
         ${paused
           ? `<button class="btn small" data-act="resume">${t("resume")}</button>`
           : `<button class="btn small ghost" data-act="pause">${t("pause")}</button>`}
-        <button class="btn small primary" data-act="finish">${t("finish")}</button>
+        <button class="btn small primary" data-act="finish">${t(j.phase != null ? "bt_quit" : "finish")}</button>
       </div>
     </div>`;
   }).join("");
@@ -812,7 +812,7 @@ Report.renderRunning = function () {
   $$("#runningList .job-card").forEach((card) => {
     const id = card.dataset.id;
     card.querySelectorAll("button").forEach((b) => {
-      b.onclick = () => { if (b.dataset.act === "prog") Learn.startProg(b.dataset.wo, b.dataset.st); else if (b.dataset.act === "phase") Report.setPhase(id, Number(b.dataset.p)); else if (b.dataset.act === "drawing") Report.viewDrawing(b.dataset.draw, b.dataset.dtitle); else Report.action(id, b.dataset.act); };
+      b.onclick = () => { if (b.dataset.act === "prog") Learn.startProg(b.dataset.wo, b.dataset.st); else if (b.dataset.act === "phase") Report.switchPhase(id, Number(b.dataset.p)); else if (b.dataset.act === "drawing") Report.viewDrawing(b.dataset.draw, b.dataset.dtitle); else Report.action(id, b.dataset.act); };
     });
   });
   Report._flashId = null;   // 高亮只觸發一次
@@ -944,6 +944,30 @@ Report.loadLastProgress = async function (job) {
   Report._lastPct = Number(last.progress_pct);
   $("#finPgHint").textContent = t("pg_last", { n: last.progress_pct });
   Report.paintProgress();
+};
+
+// 換段前一定先問一次，免得點錯。回傳要換到哪一段；null＝不換
+// 段落：3 來料檢查、0 架模校正、1 實機加工、2 品檢。不用架模的站，從來料檢查可以直接換到實機加工
+Report.confirmPhase = function (from, to) {
+  if (from === to) return Promise.resolve(null);
+  const name = (p) => t("bt_ph" + p);
+  const opt = (p, key) => `<button type="button" class="btn ghost rw-opt" data-to="${p}">▶ ${t(key, { p: name(p) })}</button>`;
+  return new Promise((res) => {
+    const c = Batch.modal(`
+      <h3>${t("bt_sw_title")}</h3>
+      <p class="muted" style="font-size:16px;margin:0 0 12px">${t("bt_sw_now", { p: name(from) })}</p>
+      <div class="rw-opts">${opt(to, "bt_sw_go")}${from === 3 && to === 0 ? opt(1, "bt_sw_skip") : ""}</div>
+      <div style="height:14px"></div>
+      <button type="button" class="btn ghost" style="width:100%" data-to="">${t("bt_sw_no")}</button>`);
+    c.querySelectorAll("button[data-to]").forEach((b) => (b.onclick = () => { Batch.close(); res(b.dataset.to === "" ? null : Number(b.dataset.to)); }));
+  });
+};
+
+Report.switchPhase = async function (id, phase) {
+  const j = (Report.jobs || []).find((x) => x.id === id);
+  if (!j) return;
+  const to = await Report.confirmPhase(j.phase, phase);
+  if (to != null) await Report.setPhase(id, to);
 };
 
 Report.setPhase = async function (id, phase) {

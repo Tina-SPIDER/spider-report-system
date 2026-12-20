@@ -10,12 +10,14 @@ Object.assign(window.I18N.zh, {
   ln_need_teacher: "請選師傅", ln_start: "開始學習", ln_end_study: "結束學習？（只記時間，不用填數量）",
   ln_prog_btn: "💻 開始製作程式（電腦）", ln_prog_title: "結束製作程式", ln_file: "程式檔名／備註（選填）", ln_file_ph: "例：38607-OP1.NC 外徑粗車＋精車",
   ln_end: "結束", ln_cancel: "取消", ln_last_file: "上次程式檔", ln_prog_started: "已開始製作程式，機台那邊照常計時", ln_which_wo: "做哪一張工單的程式？", ln_tap_end: "點一下結束", ln_seg: "製作程式", ln_seg_on: "計時中", ln_seg_off: "點我開始", ln_prog_dup: "這張單的製作程式已經在計時了",
+  ln_again_title: "這張單做過製作程式了", ln_again_q: "確定要再開始一次嗎？", ln_again_yes: "對，再做一次", ln_again_no: "按錯了，不要開始",
 });
 Object.assign(window.I18N.vi, {
   ln_study_title: "Học trong khi làm", ln_teacher: "Học theo thợ nào (bắt buộc)", ln_pick: "Chọn", ln_what: "Nội dung học (không bắt buộc)", ln_what_ph: "VD: xem thợ gá đồ gá",
   ln_need_teacher: "Hãy chọn thợ", ln_start: "Bắt đầu học", ln_end_study: "Kết thúc học? (chỉ tính giờ, không cần số lượng)",
   ln_prog_btn: "💻 Bắt đầu viết chương trình (máy tính)", ln_prog_title: "Kết thúc viết chương trình", ln_file: "Tên file chương trình / ghi chú (không bắt buộc)", ln_file_ph: "VD: 38607-OP1.NC tiện thô + tinh",
   ln_end: "Kết thúc", ln_cancel: "Hủy", ln_last_file: "File chương trình lần trước", ln_prog_started: "Đã bắt đầu viết chương trình, máy vẫn tính giờ", ln_which_wo: "Viết chương trình cho lệnh nào?", ln_tap_end: "Bấm để kết thúc", ln_seg: "Viết CT", ln_seg_on: "Đang tính", ln_seg_off: "Bấm để bắt đầu", ln_prog_dup: "Chương trình của lệnh này đang tính giờ rồi",
+  ln_again_title: "Lệnh này đã viết chương trình rồi", ln_again_q: "Chắc chắn bắt đầu lại?", ln_again_yes: "Đúng, làm lại", ln_again_no: "Bấm nhầm, không bắt đầu",
 });
 
 (function () {
@@ -103,6 +105,26 @@ Object.assign(window.I18N.vi, {
     if (window.Batch && (Batch.open || []).some((b) => L.needsProg(b.station))) Batch.drawOpen();
   };
 
+  // 這張單這一種程式做過了：再開始前先問（免得點錯）。查不到紀錄就照常開始
+  L.confirmAgain = async function (wo, st) {
+    const { data, error } = await sb.rpc("wo_done_jobs", { p_wos: [wo] });
+    const done = error ? [] : (data || []).filter((j) => j.station === st);
+    if (!done.length) return true;
+    const last = done[done.length - 1];                       // 函式照結束時間排，最後一筆＝最近一次
+    const r = await sb.rpc("prog_last", { p_wo: wo });
+    const file = ((r.error ? [] : r.data) || []).find((x) => x.work_order_no === wo && x.station === st);
+    return new Promise((res) => {
+      const c = Batch.modal(`
+        <h3>💻 ${t("ln_again_title")}</h3>
+        <p style="margin:0 0 4px">${esc(wo)}　${esc(last.employee_name)} ${last.end_at ? fmtDate(last.end_at) : ""}</p>
+        ${file ? `<p class="muted" style="margin:0 0 4px">${t("ln_last_file")}：${esc(file.content)}</p>` : ""}
+        <p style="margin:8px 0 12px">${t("ln_again_q")}</p>
+        <div class="row"><button type="button" class="btn ghost grow" data-no>${t("ln_again_no")}</button><button type="button" class="btn primary grow" data-ok>${t("ln_again_yes")}</button></div>`);
+      c.querySelector("[data-no]").onclick = () => { Batch.close(); res(false); };
+      c.querySelector("[data-ok]").onclick = () => { Batch.close(); res(true); };
+    });
+  };
+
   L.startProg = async function (wo, machineStation) {
     const st = L.progStation(machineStation);
     const cur = running(wo, st);
@@ -110,6 +132,7 @@ Object.assign(window.I18N.vi, {
     if (L.starting) return;
     L.starting = true;
     try {
+    if (!(await L.confirmAgain(wo, st))) return;
     const { error } = await sb.rpc("start_job", { p_work_order_no: wo, p_station: st, p_machine: null });
     if (error) return toast(friendlyErr(error), "err");
     toast(t("ln_prog_started"), "ok");

@@ -21,7 +21,7 @@ Object.assign(window.I18N.zh, {
   bt_started: "已開始 {no}", bt_running: "進行中的批次", bt_no_open: "目前沒有進行中的批次",
   bt_pause: "⏸ 暫停", bt_resume: "▶ 繼續", bt_pause_all: "⏸ 全部暫停", bt_resume_all: "▶ 全部繼續", bt_end: "✔ 結束並填數量", bt_change: "＋／－ 工單", bt_members: "👥 人員",
   bt_paused: "暫停中", bt_run: "進行中", bt_elapsed: "已做", bt_min: "分", bt_grace: "🕐 剛開始 5 分鐘內：漏加的工單可以直接補進這一批",
-  bt_over12: "⚠ 超過 12 小時沒結束", bt_ph0: "架模校正", bt_ph1: "實機加工", bt_ph2: "品檢", bt_ph3: "來料檢查", bt_ep_title3: "現在還在「來料檢查」", bt_ep_next3: "檢查完，開始加工", jp_in_only: "只做來料檢查，結束報工", bt_ph_now: "現在計時：{p}", bt_ph_next: "做完了，下一段 →",
+  bt_over12: "⚠ 超過 12 小時沒結束", bt_ph0: "架模校正", bt_ph1: "實機加工", bt_ph2: "品檢", bt_ph3: "來料檢查", bt_ep_title3: "現在還在「來料檢查」", bt_ep_next3: "檢查完，開始加工", jp_in_only: "只做來料檢查，結束報工", bt_ph_now: "現在計時：{p}", bt_ph_next: "這張繼續做，換下一段 →", bt_quit: "收工（不做這張了）", bt_quit_batch: "收工（不做這批了）",
   bt_reason_title: "已經暫停了。原因是？", bt_reason_sub: "已經先幫您停下來，原因可以現在選，也可以略過。", bt_skip: "略過", bt_reason_other_ph: "其他原因",
   bt_end_title: "結束 {no}：填數量", bt_chg_title: "變更工單前，先填目前為止的數量", bt_multi_hint: "👥 這一批有 {n} 個人：數量請填「每個人自己的份」。",
   bt_proc: "本批加工數量", bt_ok_qty: "完成（良品）", bt_scrap: "報廢", bt_pct: "本站完成度", bt_pct_pick: "請選", bt_pct_all: "本站完成度　全部工單一次選：", bt_pct_all_hint: "選了會套用到下面每一張，個別不一樣的再單獨改", bt_os_qty_send: "送出顆數", bt_os_qty_back: "取回良品", bt_os_ng: "不良", bt_due_back: "預計回廠日", bt_note: "備註",
@@ -47,7 +47,7 @@ Object.assign(window.I18N.vi, {
   bt_started: "Đã bắt đầu {no}", bt_running: "Lô đang làm", bt_no_open: "Hiện không có lô nào đang làm",
   bt_pause: "⏸ Tạm dừng", bt_resume: "▶ Tiếp tục", bt_pause_all: "⏸ Dừng tất cả", bt_resume_all: "▶ Tiếp tục tất cả", bt_end: "✔ Kết thúc và nhập số lượng", bt_change: "＋／－ Lệnh", bt_members: "👥 Người",
   bt_paused: "Đang dừng", bt_run: "Đang làm", bt_elapsed: "Đã làm", bt_min: "phút", bt_grace: "🕐 Trong 5 phút đầu: lệnh quên thêm có thể bổ sung thẳng vào lô này",
-  bt_over12: "⚠ Quá 12 giờ chưa kết thúc", bt_ph0: "Gá khuôn・hiệu chỉnh", bt_ph1: "Gia công", bt_ph2: "Kiểm tra", bt_ph3: "Kiểm tra vật liệu", bt_ep_title3: "Đang ở bước「kiểm tra vật liệu」", bt_ep_next3: "Kiểm xong, bắt đầu gia công", jp_in_only: "Chỉ kiểm vật liệu, kết thúc", bt_ph_now: "Đang tính giờ: {p}", bt_ph_next: "Xong, sang bước sau →",
+  bt_over12: "⚠ Quá 12 giờ chưa kết thúc", bt_ph0: "Gá khuôn・hiệu chỉnh", bt_ph1: "Gia công", bt_ph2: "Kiểm tra", bt_ph3: "Kiểm tra vật liệu", bt_ep_title3: "Đang ở bước「kiểm tra vật liệu」", bt_ep_next3: "Kiểm xong, bắt đầu gia công", jp_in_only: "Chỉ kiểm vật liệu, kết thúc", bt_ph_now: "Đang tính giờ: {p}", bt_ph_next: "Vẫn làm lệnh này, sang bước sau →", bt_quit: "Nghỉ tay (không làm lệnh này nữa)", bt_quit_batch: "Nghỉ tay (không làm lô này nữa)",
   bt_reason_title: "Đã tạm dừng. Lý do?", bt_reason_sub: "Đã dừng giúp bạn rồi, lý do có thể chọn bây giờ hoặc bỏ qua.", bt_skip: "Bỏ qua", bt_reason_other_ph: "Lý do khác",
   bt_end_title: "Kết thúc {no}: nhập số lượng", bt_chg_title: "Trước khi đổi lệnh, nhập số lượng đến lúc này", bt_multi_hint: "👥 Lô này có {n} người: nhập số lượng「phần của mỗi người」.",
   bt_proc: "SL gia công lô này", bt_ok_qty: "Hoàn thành (đạt)", bt_scrap: "Phế", bt_pct: "Tiến độ trạm này", bt_pct_pick: "Chọn", bt_pct_all: "Tiến độ trạm này　chọn một lần cho tất cả:", bt_pct_all_hint: "Sẽ áp dụng cho từng lệnh bên dưới, lệnh nào khác thì sửa riêng", bt_os_qty_send: "SL gửi đi", bt_os_qty_back: "SL đạt lấy về", bt_os_ng: "Không đạt", bt_due_back: "Ngày dự kiến về", bt_note: "Ghi chú",
@@ -271,7 +271,7 @@ Object.assign(window.I18N.vi, {
           ${pz ? `<button class="btn small" data-act="resume">${t("bt_resume")}</button>` : `<button class="btn small ghost" data-act="pause">${t("bt_pause")}</button>`}
           <button class="btn small ghost" data-act="change">${t("bt_change")}</button>
           <button class="btn small ghost" data-act="members">${t("bt_members")}</button>
-          <button class="btn small primary" data-act="end">${t("bt_end")}</button>
+          <button class="btn small primary" data-act="end">${t(B.hasPhase(b) ? "bt_quit_batch" : "bt_end")}</button>
         </div>
       </div>`;
     }).join("");
@@ -290,9 +290,11 @@ Object.assign(window.I18N.vi, {
       if (act === "pause") { await B.rpc("batch_pause", { p_batch: id, p_reason: null }); await B.load(); return B.askReason([id]); }
       if (act === "resume") { await B.rpc("batch_resume", { p_batch: id }); return B.load(); }
       if (act === "phase") {
-        await B.rpc("batch_set_phase", { p_batch: id, p_phase: Number(bn.dataset.p) });
+        const to = await Report.confirmPhase(b.phase, Number(bn.dataset.p));
+        if (to == null) return;
+        await B.rpc("batch_set_phase", { p_batch: id, p_phase: to });
         await B.load();
-        if (Number(bn.dataset.p) !== 3 && window.Learn) Learn.askDoneFor((b.items || []).map((i) => i.wo), b.station);
+        if (to !== 3 && window.Learn) Learn.askDoneFor((b.items || []).map((i) => i.wo), b.station);
         return;
       }
       if (act === "prog") return Learn.batchProg(b);
@@ -662,12 +664,12 @@ Object.assign(window.I18N.vi, {
   Object.assign(window.I18N.zh, {
     bt_ep_title: "現在還在「架模校正」", bt_ep_sub: "你是要結束哪一個？",
     bt_ep_next: "架機做完，開始加工", bt_ep_next_sub: "繼續計時，換成「實機加工」",
-    bt_ep_all: "整批都做完了", bt_ep_all_sub: "填數量、結束這一批", bt_ep_cancel: "取消", bt_ep_moved: "已換成「實機加工」，繼續計時中",
+    bt_ep_all: "整批都做完了", bt_ep_all_sub: "填數量、結束這一批", bt_ep_cancel: "取消", bt_ep_moved: "已換成「實機加工」，繼續計時中", bt_sw_title: "確定要換段嗎？", bt_sw_now: "現在是「{p}」", bt_sw_go: "換到「{p}」", bt_sw_skip: "不用架模，直接「{p}」", bt_sw_no: "按錯了，不要換",
   });
   Object.assign(window.I18N.vi, {
     bt_ep_title: "Hiện vẫn đang «Gá khuôn – hiệu chỉnh»", bt_ep_sub: "Bạn muốn kết thúc phần nào?",
     bt_ep_next: "Gá máy xong, bắt đầu gia công", bt_ep_next_sub: "Tiếp tục tính giờ, chuyển sang «Gia công»",
-    bt_ep_all: "Cả lô đã làm xong", bt_ep_all_sub: "Nhập số lượng, kết thúc lô này", bt_ep_cancel: "Hủy", bt_ep_moved: "Đã chuyển sang «Gia công», vẫn đang tính giờ",
+    bt_ep_all: "Cả lô đã làm xong", bt_ep_all_sub: "Nhập số lượng, kết thúc lô này", bt_ep_cancel: "Hủy", bt_ep_moved: "Đã chuyển sang «Gia công», vẫn đang tính giờ", bt_sw_title: "Chắc chắn đổi bước?", bt_sw_now: "Đang ở «{p}»", bt_sw_go: "Chuyển sang «{p}»", bt_sw_skip: "Không cần gá khuôn, sang «{p}»", bt_sw_no: "Bấm nhầm, không đổi",
   });
   Object.assign(window.I18N.zh, { jp_ep_all: "整張都做完了", jp_ep_all_sub: "填數量、結束這張",
     jp_setup_only: "只做架機，結束報工", jp_setup_only_sub: "不用填數量", jp_setup_done: "已結束（只做架機）" });

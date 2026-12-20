@@ -387,7 +387,7 @@ Home.paintRunning = function () {
         ${paused
           ? `<button class="btn small" data-act="resume">${t("resume")}</button>`
           : `<button class="btn small ghost" data-act="pause">${t("pause")}</button>`}
-        <button class="btn small primary" data-act="finish">${t("finish")}</button>
+        <button class="btn small primary" data-act="finish">${t(j.phase != null ? "bt_quit" : "finish")}</button>
       </div>
     </div>`;
   }).join("");
