@@ -2,6 +2,10 @@
   "rewrites": [
     { "source": "/qc", "destination": "/QC/index.html" },
     { "source": "/os", "destination": "/OS/index.html" },
-    { "source": "/tv", "destination": "/TV/index.html" }
+    { "source": "/tv", "destination": "/TV/index.html" },
+    { "source": "/Tvtest", "destination": "/tvtest/index.html" },
+    { "source": "/TVtest", "destination": "/tvtest/index.html" },
+    { "source": "/TVTEST", "destination": "/tvtest/index.html" },
+    { "source": "/TVTest", "destination": "/tvtest/index.html" }
   ]
 }
