@@ -8,6 +8,8 @@
     (function () {
       var ok = ['tech-blue', 'charcoal', 'warm-slate', 'soft-light', 'forest-dark', 'titanium', 'spider', 'oat', 'mint'], t;
       try { t = new URLSearchParams(location.search).get('theme') || localStorage.getItem('tvTestTheme'); } catch (e) { }
+      var n = /^\/t([1-9])\/?$/i.exec(location.pathname);   // 短網址 /t1～/t9 直接指定配色
+      if (n) t = ok[n[1] - 1];
       if (ok.indexOf(t) < 0) t = 'tech-blue';
       window.setTheme = function (v) {
         var h = document.documentElement; h.dataset.theme = v; h.dataset.mode = v === 'soft-light' || v === 'oat' || v === 'mint' ? 'light' : 'dark';
