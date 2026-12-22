@@ -1,5 +1,5 @@
 // ============================================================
-//  協助生產管理（Tina 2026-12-15）：指定人員一鍵開始／結束，不用工單、不用機台，只記時間。
+//  協助生產管理（Tina 2026-12-15）：指定人員一鍵開始／結束，工單可打可不打（沒打就記成站名）、不用機台，只記時間。
 //  做法跟巡檢卡一樣；只掛在 Floor／Report 外面，不改原本的檔案。
 // ============================================================
 (function () {
@@ -9,15 +9,15 @@
 
   Object.assign(window.I18N.zh, {
     pm_title: "協助生產管理", pm_start: "▶ 開始協助生產管理", pm_end: "■ 結束協助生產管理", pm_now: "計時中",
-    pm_today: "今天累計 {t}", pm_none: "今天還沒有紀錄", pm_ok: "開始計時：協助生產管理", pm_done: "結束，這次 {t}",
+    pm_today: "今天累計 {t}", pm_none: "今天還沒有紀錄", pm_ok: "開始計時：協助生產管理", pm_done: "結束，這次 {t}", pm_wo: "工單號碼（可以不填）", pm_for: "這次的工單：{w}",
   });
   Object.assign(window.I18N.vi, {
     pm_title: "Hỗ trợ quản lý sản xuất", pm_start: "▶ Bắt đầu hỗ trợ quản lý SX", pm_end: "■ Kết thúc hỗ trợ quản lý SX", pm_now: "Đang tính giờ",
-    pm_today: "Hôm nay tổng {t}", pm_none: "Hôm nay chưa có", pm_ok: "Bắt đầu tính giờ: hỗ trợ quản lý SX", pm_done: "Đã kết thúc, lần này {t}",
+    pm_today: "Hôm nay tổng {t}", pm_none: "Hôm nay chưa có", pm_ok: "Bắt đầu tính giờ: hỗ trợ quản lý SX", pm_done: "Đã kết thúc, lần này {t}", pm_wo: "Số lệnh (có thể để trống)", pm_for: "Lệnh lần này: {w}",
   });
 
   PM.mine = () => !!(window.App && App.ME && PM.IDS.includes(App.ME.id));
-  PM.is = (j) => !!j && j.station === PM.NAME && j.work_order_no === PM.NAME && !j.batch_id;
+  PM.is = (j) => !!j && j.station === PM.NAME && !j.batch_id;
   PM.open = () => PM.jobs.find((j) => (j.status === "running" || j.status === "paused") && PM.is(j)) || null;
   PM.ms = (j, now) => {
     if (j.status === "done") return Number(j.work_minutes || 0) * 60000;
@@ -43,7 +43,9 @@
     return `<div class="card fl-card fl-insp">
       <div class="fl-row"><h3 style="margin:0">🗂 ${t("pm_title")}</h3>
         ${open ? `<span class="badge go">${t("pm_now")}</span><span class="fl-timer" data-pm-timer></span>` : ""}</div>
+      ${open && open.work_order_no !== PM.NAME ? `<div class="fl-sub" data-pm-for></div>` : ""}
       <div class="fl-sub" data-pm-today></div>
+      ${open ? "" : `<input data-pm-wo maxlength="40" autocomplete="off" placeholder="${t("pm_wo")}" style="width:100%;margin-bottom:8px">`}
       <div class="fl-btns">${open ? `<button class="btn primary grow" data-pm="end">${t("pm_end")}</button>`
                                   : `<button class="btn go grow" data-pm="start">${t("pm_start")}</button>`}</div>
     </div>`;
@@ -58,7 +60,11 @@
       if (!el) { el = document.createElement("div"); el.id = view + "Pm"; }
       const anchor = PM.open() ? top : bottom;
       if (el.nextElementSibling !== anchor) anchor.parentNode.insertBefore(el, anchor);
-      el.innerHTML = PM.mine() ? PM.html() : "";
+      const html = PM.mine() ? PM.html() : "";
+      if (el._h !== html) { el._h = html; el.innerHTML = html; }   // 內容沒變就不重畫，打到一半的字不會跳掉
+      const inp = el.querySelector("[data-pm-wo]"), forEl = el.querySelector("[data-pm-for]");
+      if (inp) { if (inp.value !== (PM.draft || "")) inp.value = PM.draft || ""; inp.oninput = () => { PM.draft = inp.value; }; }
+      if (forEl) forEl.textContent = t("pm_for", { w: PM.open().work_order_no });
       el.querySelectorAll("[data-pm]").forEach((b) => (b.onclick = () => (b.dataset.pm === "start" ? PM.start() : PM.end(PM.open()?.id))));
     });
     PM.tick();
@@ -79,8 +85,9 @@
     try {
       await PM.load();
       if (PM.open()) return;                       // 已經在計時（例如另一支手機按的）
-      const { error } = await sb.rpc("start_job", { p_work_order_no: PM.NAME, p_station: PM.NAME, p_machine: null });
+      const { error } = await sb.rpc("start_job", { p_work_order_no: (PM.draft || "").trim() || PM.NAME, p_station: PM.NAME, p_machine: null });
       if (error) return toast(error.message, "err");
+      PM.draft = "";
       toast(t("pm_ok"), "ok");
       await after();
     } finally { PM.busy = false; }
@@ -104,7 +111,7 @@
     if (refresh) Floor.refresh = async function () { const r = await refresh.apply(this, arguments); PM.load(); return r; };
     if (repaint) Floor.repaint = function () {
       const r = repaint.apply(this, arguments);
-      if (window.App && App.ME && PM.who !== App.ME.id) { PM.who = App.ME.id; PM.jobs = []; PM.load(); } else PM.paint();   // 登入或換人先抓一次
+      if (window.App && App.ME && PM.who !== App.ME.id) { PM.who = App.ME.id; PM.jobs = []; PM.draft = ""; PM.load(); } else PM.paint();   // 登入或換人先抓一次
       return r;
     };
   }

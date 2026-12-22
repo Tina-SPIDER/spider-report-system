@@ -106,6 +106,7 @@ Appeals.render = async function () {
     let list = js || [];
     if (seq && list.some((j) => j.route_seq === seq)) list = list.filter((j) => j.route_seq === seq);
     related[r.id] = list.slice(0, 5).reverse();
+    if (window.Floor && Floor.addAbn) await Floor.addAbn(related[r.id], r.employee_id);
   }));
   const relIds = [...new Set(Object.values(related).flat().map((j) => j.id))];
   if (relIds.length) { const { data: ps } = await sb.from("job_pauses").select("job_id,created_at,resumed_at,reason").in("job_id", relIds); (ps || []).forEach((x) => (relPause[x.job_id] = relPause[x.job_id] || []).push(x)); }
@@ -120,7 +121,7 @@ Appeals.render = async function () {
         `<div style="color:#f0b24d">⏸ ${hhmm(new Date(x.created_at))} 暫停（${esc(x.reason || "")}）${x.resumed_at ? "→ " + hhmm(new Date(x.resumed_at)) + " 繼續" : "→ 之後沒有按繼續"}</div>`).join("");
       return `<div style="border:1px solid ${j.id === r.job_id ? "#f0b24d" : "rgba(127,127,127,.3)"};border-radius:8px;padding:6px 10px;margin-top:4px;font-size:14px${j.status === "void" ? ";opacity:.55;text-decoration:line-through" : ""}">
         <div><b>${md(a)}　${hhmm(a)} → ${b ? (md(b) === md(a) ? "" : md(b) + " ") + hhmm(b) : "進行中"}</b>　${esc(j.station || "")}${j.id === r.job_id ? '　<span style="color:#f0b24d">◀ 他申請的這筆</span>' : ""}</div>
-        <div class="muted">${j.status === "done" ? "算工時 " + Math.round(j.work_minutes || 0) + " 分鐘　完成 " + esc(j.qty ?? 0) + "　報廢 " + esc(j.scrap_qty ?? 0) : ""}${j.note ? "　備註：" + esc(j.note) : ""}</div>${pauses}</div>`;
+        <div class="muted">${j.status === "done" ? "算工時 " + Math.round(j.work_minutes || 0) + " 分鐘　完成 " + esc(j.qty ?? 0) + "　報廢 " + esc(j.scrap_qty ?? 0) : ""}${j.note ? "　備註：" + esc(j.note) : ""}</div>${pauses}${window.Floor && Floor.abnHtml ? Floor.abnHtml(j) : ""}</div>`;
     }).join("") || '<div style="font-size:13px;margin-top:4px">找不到任何紀錄</div>'}</div>`;
   };
   // v138 合併審核：同一天／同一筆的紅單放在同一張卡，一次審完

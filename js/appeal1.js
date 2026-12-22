@@ -60,6 +60,10 @@
       sb.from("red_tickets").select("*").eq("target_id", App.ME.id).is("void_at", null).gte("created_at", since.toISOString()),
       sb.from("my_issues").select("*").eq("employee_id", App.ME.id),
     ]);
+    const custOf = {};   // 每一筆後面帶客戶名稱，員工比較認得出是哪一件
+    const nos = [...new Set((jr.data || []).map((j) => j.work_order_no))];
+    if (nos.length) { const { data: wos } = await sb.from("work_orders").select("work_order_no,customer").in("work_order_no", nos); (wos || []).forEach((w) => (custOf[w.work_order_no] = w.customer)); }
+    const cust = (no) => (custOf[no] ? "　" + esc(custOf[no]) : "");
     const jobs = jr.data || [], reds = rr.data || [], issues = (ir.data || []).filter((x) => x.kind !== "完成度未填");
     const canRed = (r) => r && !r.appeal_at && window.Floor && new Date(new Date().setHours(0, 0, 0, 0)) <= Floor.deadline(r);
     const days = [...new Set([...jobs.map((j) => ymd(j.start_at)), ...reds.map(redDay), ...issues.map((x) => String(x.work_date))])].sort().reverse();
@@ -75,7 +79,7 @@
     if (window.Floor) Floor.close();
     const pickBtn = (on, attr, html) => `<button type="button" class="btn ghost" ${attr} style="display:block;width:100%;text-align:left;margin-top:6px;font-size:15px;${on ? "border-color:#60a5fa;background:#1e3a5f" : ""}">${html}</button>`;
     const issueOf = (j) => issues.find((x) => String(x.key || "").split("|")[1] === j.id);
-    const jobLine = (j) => `<b>${esc(j.work_order_no)}</b>　${esc(j.station || "")}　${clock(j.start_at)} → ${j.end_at ? clock(j.end_at) : tx("run")}${j.qty != null ? "　" + esc(j.qty) : ""}`;
+    const jobLine = (j) => `<b>${esc(j.work_order_no)}</b>${cust(j.work_order_no)}　${esc(j.station || "")}　${clock(j.start_at)} → ${j.end_at ? clock(j.end_at) : tx("run")}${j.qty != null ? "　" + esc(j.qty) : ""}`;
 
     const draw = () => {
       const dayJobs = jobs.filter((j) => ymd(j.start_at) === f.day), dayReds = reds.filter((r) => redDay(r) === f.day);
@@ -104,7 +108,7 @@
         const hand = ["edit", "void", "add"].includes(f.reason);        // 這三種用「申請更正」的完整表單
         h += `<div style="font-weight:700;margin-top:14px">${tx("s3")}</div>
           <select id="a1Reason" style="${inp};margin-top:6px"><option value="">${tx("pick")}</option>${list.map((k) => `<option value="${k}"${f.reason === k ? " selected" : ""}>${tx(k)}</option>`).join("")}</select>
-          ${needJob ? `<label style="display:block;font-size:13px;opacity:.7;margin-top:8px">${tx("which")}<select id="a1Job" style="${inp}"><option value="">${tx("pick")}</option>${dayJobs.map((j) => `<option value="${esc(j.id)}"${f.job === j.id ? " selected" : ""}>${esc(j.work_order_no)}　${clock(j.start_at)} → ${j.end_at ? clock(j.end_at) : tx("run")}</option>`).join("")}</select></label>` : ""}
+          ${needJob ? `<label style="display:block;font-size:13px;opacity:.7;margin-top:8px">${tx("which")}<select id="a1Job" style="${inp}"><option value="">${tx("pick")}</option>${dayJobs.map((j) => `<option value="${esc(j.id)}"${f.job === j.id ? " selected" : ""}>${esc(j.work_order_no)}${cust(j.work_order_no)}　${clock(j.start_at)} → ${j.end_at ? clock(j.end_at) : tx("run")}</option>`).join("")}</select></label>` : ""}
           ${f.reason === "end" ? `<label style="display:block;font-size:13px;opacity:.7;margin-top:8px">${tx("time")}<input type="datetime-local" id="a1Time" value="${f.time || f.day + "T17:00"}" style="${inp}"></label>` : ""}
           ${f.reason && !hand ? `<label style="display:block;font-size:13px;opacity:.7;margin-top:8px">${tx("note")}<textarea id="a1Note" style="${inp};min-height:70px;font-family:inherit">${esc(f.note)}</textarea></label>` : ""}`;
       }

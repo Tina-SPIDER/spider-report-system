@@ -64,7 +64,7 @@
     fl_d_forgot: "忘記按結束", fl_d_lunch: "午休沒按暫停", fl_d_dinner: "晚餐沒按暫停", fl_d_absent: "整天沒有報工", fl_d_tiny: "只報 0–3 分鐘 {n} 筆",
     fl_d_late: "超過 21:00 才按結束", fl_d_short: "當天只報 {h} 小時（不足 7 小時）", fl_d_scrap: "報廢 {n}（完成 {q}）", fl_d_selfcheck: "前一站沒做自主檢（下一站「{s}」開工時回報）",
     fl_x_day: "當天報工 {n} 筆・有報工 {h} 小時（扣午休、晚餐）", fl_x_job: "相關報工", fl_x_none: "當天沒有任何報工", fl_x_nojob: "找不到相關報工", fl_x_err: "明細讀取失敗，請關閉後再開一次",
-    fl_x_gap: "沒報工 {a}–{b}（{m} 分鐘）", fl_x_min: "{m} 分鐘", fl_x_qty: "完成 {q}・報廢 {s}", fl_x_pause: "暫停 {m} 分", fl_x_note: "備註：{n}", fl_x_work: "內容：{n}",
+    fl_x_gap: "沒報工 {a}–{b}（{m} 分鐘）", fl_x_min: "{m} 分鐘", fl_x_qty: "完成 {q}・報廢 {s}", fl_x_pause: "暫停 {m} 分", fl_x_abn: "異常：{c}　{a} → {b}（{m} 分）", fl_x_note: "備註：{n}", fl_x_work: "內容：{n}",
     fl_x_running: "進行中", fl_x_void: "已作廢", fl_x_batch: "合併報工", fl_x_tiny: "0–3 分", fl_x_late: "超過 21:00", fl_x_scrap: "有報廢",
     fl_x_all: "看整天（{n} 筆）", fl_x_w_tiny: "{n} 筆只做 0–3 分鐘（其中 {z} 筆完成 0）", fl_x_w_redo: "其中 {n} 筆後來同一張單有重做",
     fl_x_w_short: "只報 {h} 小時，還差 {m} 分鐘才滿 7 小時", fl_x_w_after: "{a} 之後沒有任何報工", fl_x_w_gap: "最長的空檔：{a}–{b}（{m} 分鐘）沒報工",
@@ -109,7 +109,7 @@
     fl_d_forgot: "Quên bấm kết thúc", fl_d_lunch: "Không tạm dừng giờ nghỉ trưa", fl_d_dinner: "Không tạm dừng giờ ăn tối", fl_d_absent: "Cả ngày không báo công", fl_d_tiny: "Báo công 0–3 phút: {n} lần",
     fl_d_late: "Bấm kết thúc sau 21:00", fl_d_short: "Cả ngày chỉ báo {h} giờ (chưa đủ 7 giờ)", fl_d_scrap: "Phế {n} (hoàn thành {q})", fl_d_selfcheck: "Công đoạn trước không tự kiểm (công đoạn sau «{s}» báo)",
     fl_x_day: "Báo công trong ngày: {n} lần・có báo công {h} giờ (đã trừ nghỉ trưa, ăn tối)", fl_x_job: "Báo công liên quan", fl_x_none: "Cả ngày không có báo công", fl_x_nojob: "Không tìm thấy báo công liên quan", fl_x_err: "Không tải được chi tiết, hãy đóng rồi mở lại",
-    fl_x_gap: "Không báo công {a}–{b} ({m} phút)", fl_x_min: "{m} phút", fl_x_qty: "Hoàn thành {q}・phế {s}", fl_x_pause: "tạm dừng {m} phút", fl_x_note: "Ghi chú: {n}", fl_x_work: "Nội dung: {n}",
+    fl_x_gap: "Không báo công {a}–{b} ({m} phút)", fl_x_min: "{m} phút", fl_x_qty: "Hoàn thành {q}・phế {s}", fl_x_pause: "tạm dừng {m} phút", fl_x_abn: "Bất thường: {c}　{a} → {b} ({m} phút)", fl_x_note: "Ghi chú: {n}", fl_x_work: "Nội dung: {n}",
     fl_x_running: "đang làm", fl_x_void: "đã hủy", fl_x_batch: "báo công gộp", fl_x_tiny: "0–3 phút", fl_x_late: "sau 21:00", fl_x_scrap: "có phế",
     fl_x_all: "Xem cả ngày ({n} lần)", fl_x_w_tiny: "{n} lần chỉ làm 0–3 phút ({z} lần hoàn thành 0)", fl_x_w_redo: "{n} lần sau đó có làm lại cùng lệnh",
     fl_x_w_short: "Chỉ báo {h} giờ, còn thiếu {m} phút mới đủ 7 giờ", fl_x_w_after: "Sau {a} không có báo công nào", fl_x_w_gap: "Khoảng trống dài nhất: {a}–{b} ({m} phút) không báo công",
@@ -592,8 +592,21 @@
     } else if (ref.startsWith("scrap:")) q = q.eq("id", ref.slice(6));
     else q = q.eq("work_order_no", r.work_order_no);
     const { data, error } = await q.order("start_at").limit(100);
-    return error ? null : data || [];
+    if (error) return null;
+    await F.addAbn(data || [], r.target_id);
+    return data || [];
   };
+  // 把「異常計時」掛到它暫停過的報工上（j.abn），主管審紅單／申訴時才看得到為什麼暫停
+  F.addAbn = async function (jobs, empId) {
+    if (!jobs.length) return;
+    const since = jobs.reduce((a, j) => (j.start_at < a ? j.start_at : a), jobs[0].start_at);
+    const { data } = await sb.from("work_abnormals").select("*").eq("employee_id", empId).gte("started_at", since).order("started_at").limit(200);
+    jobs.forEach((j) => { j.abn = (data || []).filter((a) => (a.paused_jobs || []).includes(j.id) || (j.batch_id && (a.paused_batches || []).includes(j.batch_id))); });
+  };
+  F.abnHtml = (j) => (j.abn || []).map((a) => {
+    const s = new Date(a.started_at), e = a.ended_at ? new Date(a.ended_at) : null;
+    return `<div class="fl-x-info" style="color:#f0b24d;opacity:1">⚠ ${esc(t("fl_x_abn", { c: a.category, a: clock(s), b: e ? clock(e) : t("fl_x_running"), m: Math.round(e ? Number(a.minutes || 0) : (Date.now() - s) / 60000) }))}${a.note ? "｜" + esc(a.note) : ""}</div>`;
+  }).join("");
   const clock = (d) => `${p2(d.getHours())}:${p2(d.getMinutes())}`;
   // 這筆報工的分鐘數（合併報工用實際時間，跟開單判斷一樣）
   const jobMin = (j) => (j.status !== "done" ? null
@@ -603,7 +616,7 @@
     const out = [];
     (Array.isArray(r.codes) ? r.codes : []).forEach((c) => {
       if (["forgot", "lunch", "dinner"].includes(c.c) && c.wo === j.work_order_no && (!c.s || c.s === j.station)) out.push(t("fl_d_" + c.c));
-      if (c.c === "tiny" && j.status === "done" && !["巡檢", "協助生產管理"].includes(j.station) && jobMin(j) <= 3) out.push(t("fl_x_tiny"));
+      if (c.c === "tiny" && j.status === "done" && !["巡檢", "協助生產管理"].includes(j.station) && jobMin(j) <= 3 && !(j.abn || []).some((a) => a.category === "品質異常")) out.push(t("fl_x_tiny"));
       if (c.c === "late" && (j.end_at ? new Date(j.end_at) : new Date()) - day > 21 * 3600000) out.push(t("fl_x_late"));
       if (c.c === "scrap" && Number(j.scrap_qty) > 0) out.push(t("fl_x_scrap"));
     });
@@ -669,12 +682,13 @@
       const row = (extra) => `<div class="fl-x-job${flags.length ? " bad" : ""}${isVoid ? " void" : ""}">
         <div><b>${esc(j.work_order_no)}</b>　${esc(j.station || "")} ${tags}</div>
         <div class="fl-x-info">${info}</div>
+        ${F.abnHtml(j)}
         ${j.note ? `<div class="fl-x-info">${esc(t("fl_x_note", { n: j.note }))}</div>` : ""}
         ${j.work_content && j.work_content !== j.station ? `<div class="fl-x-info">${esc(t("fl_x_work", { n: j.work_content }))}</div>` : ""}
         ${extra || ""}
       </div>`;
       all += row();
-      if (!flags.length) return;
+      if (!flags.length) { if ((j.abn || []).length && min !== null && min <= 3) bad += row(); return; }   // 按過異常的短報工：不算太短，但列出來給主管看
       flagged.push(j);
       let extra = "";
       if (flags.includes(t("fl_x_tiny"))) {

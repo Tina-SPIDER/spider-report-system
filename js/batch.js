@@ -14,7 +14,7 @@ Object.assign(window.I18N.zh, {
   bt_station: "工作站", bt_g_work: "現場工站", bt_g_rd: "RD／文書", bt_g_os: "委外廠商", bt_pick: "請選擇",
   bt_trip_send: "🚚 送出去", bt_trip_back: "📥 拿回來", bt_machine: "使用機台", bt_machine_new: "其他（自己輸入）", bt_machine_ph: "請輸入機台或工具名稱",
   bt_busy: "{who} 使用中", bt_mine: "我有一批開著", bt_content: "作業內容", bt_content_ph: "請輸入這次在做什麼（必填）",
-  bt_wos: "工單（可多選）", bt_search_ph: "打工單號碼／品名／客戶，點一下加入（Enter 加第一筆）", bt_no_hit: "找不到符合的工單", bt_use_free: "直接用「{q}」當工單號碼",
+  bt_wos: "工單（可多選）", bt_search_ph: "打工單號碼／品名／客戶，點一下加入（Enter 加第一筆）", bt_no_hit: "找不到符合的工單", bt_use_free: "直接用「{q}」當工單號碼", bt_use_cust: "➕ 用客戶名稱加入：{q}（{n} 筆）",
   bt_picked: "已選 {n} 張", bt_none_picked: "還沒選工單", bt_nowo_ok: "這一站可以不選工單", bt_pack: "📦 帶入全部還在外面的工單",
   bt_qty: "數量", bt_done: "已做", bt_out: "在外", bt_not_route: "不在途程", bt_shipped: "已出貨",
   bt_people: "一起做的人（選了對方就不用自己再報）", bt_start: "▶ 開始這一批", bt_need_station: "請先選工作站", bt_need_machine: "請選使用機台", bt_need_wo: "請至少選 1 張工單", bt_need_content: "請輸入作業內容",
@@ -40,7 +40,7 @@ Object.assign(window.I18N.vi, {
   bt_station: "Trạm", bt_g_work: "Trạm sản xuất", bt_g_rd: "RD／Giấy tờ", bt_g_os: "Nhà gia công ngoài", bt_pick: "Chọn",
   bt_trip_send: "🚚 Gửi đi", bt_trip_back: "📥 Lấy về", bt_machine: "Máy sử dụng", bt_machine_new: "Khác (tự nhập)", bt_machine_ph: "Nhập tên máy hoặc dụng cụ",
   bt_busy: "{who} đang dùng", bt_mine: "Tôi đang có một lô", bt_content: "Nội dung công việc", bt_content_ph: "Nhập việc đang làm (bắt buộc)",
-  bt_wos: "Lệnh sản xuất (chọn nhiều)", bt_search_ph: "Gõ số lệnh／tên hàng／khách, bấm để thêm (Enter thêm dòng đầu)", bt_no_hit: "Không tìm thấy lệnh phù hợp", bt_use_free: "Dùng「{q}」làm số lệnh",
+  bt_wos: "Lệnh sản xuất (chọn nhiều)", bt_search_ph: "Gõ số lệnh／tên hàng／khách, bấm để thêm (Enter thêm dòng đầu)", bt_no_hit: "Không tìm thấy lệnh phù hợp", bt_use_free: "Dùng「{q}」làm số lệnh", bt_use_cust: "➕ Thêm theo tên khách: {q} ({n})",
   bt_picked: "Đã chọn {n} lệnh", bt_none_picked: "Chưa chọn lệnh", bt_nowo_ok: "Trạm này có thể không chọn lệnh", bt_pack: "📦 Thêm tất cả lệnh còn ở ngoài",
   bt_qty: "SL", bt_done: "Đã làm", bt_out: "Ở ngoài", bt_not_route: "Không trong quy trình", bt_shipped: "Đã xuất",
   bt_people: "Người làm chung (đã chọn thì người đó không cần tự báo)", bt_start: "▶ Bắt đầu lô này", bt_need_station: "Hãy chọn trạm", bt_need_machine: "Hãy chọn máy", bt_need_wo: "Chọn ít nhất 1 lệnh", bt_need_content: "Hãy nhập nội dung công việc",
@@ -412,14 +412,24 @@ Object.assign(window.I18N.vi, {
   // 搜尋框：打字就查，點一下加入；Enter 加第一筆。沒有符合的可以直接用打的字當工單號碼（跟舊流程一樣允許自由輸入）
   B.bindSearch = function (input, hitsBox, ctx, onPick) {
     let tm = null, seq = 0, hits = [];
+    // 報價沒有工單號：直接打客戶名稱，多家用頓號、逗號或句點隔開（同仁習慣打「.」），各算一筆
+    const custNames = (qv) => [...new Set(qv.split(/[、,，;；.．。]+/).map((x) => x.trim()).filter(Boolean))];
+    const addCust = async (names) => {
+      input.value = ""; hits = []; hitsBox.innerHTML = ""; input._first = null; clearTimeout(tm); seq++;
+      for (const wo of names) await onPick({ wo, product: "", wo_qty: null, done: 0, in_route: false });
+      input.focus();
+    };
     const draw = (qv) => {
-      const c = ctx();
+      const c = ctx(), names = c.station === "報價" ? custNames(qv) : [];
+      const cust = names.length ? `<button type="button" class="btn primary" data-cust="1" style="width:100%;margin-bottom:6px">${t("bt_use_cust", { q: esc(names.join("、")), n: names.length })}</button>` : "";
       const list = hits.filter((h) => !c.picked.includes(h.wo));
-      hitsBox.innerHTML = list.map((h, i) => `
+      hitsBox.innerHTML = cust + list.map((h, i) => `
         <div class="bt-hit" data-i="${i}">
           <div><strong>${esc(h.wo)}</strong> <span class="muted">${esc(h.customer || "")}${h.product ? " · " + esc(h.product) : ""}</span></div>
           <div class="muted" style="font-size:13px">${t("bt_qty")} ${h.wo_qty == null ? "-" : h.wo_qty}${c.trip ? "・" + t("bt_out") + " " + Number(h.out || 0) : "・" + t("bt_done") + " " + Number(h.done || 0)}${h.in_route ? "" : ` <span class="badge mute">${t("bt_not_route")}</span>`}${h.shipped ? ` <span class="badge mute">${t("bt_shipped")}</span>` : ""}</div>
-        </div>`).join("") + (qv && !list.length && !c.trip ? `<div class="muted" style="padding:6px 2px">${t("bt_no_hit")} <button type="button" class="btn small ghost" data-free="1">${t("bt_use_free", { q: esc(qv) })}</button></div>` : qv && !list.length ? `<div class="muted" style="padding:6px 2px">${t("bt_no_hit")}</div>` : "");
+        </div>`).join("") + (qv && !list.length && !c.trip && !cust ? `<div class="muted" style="padding:6px 2px">${t("bt_no_hit")} <button type="button" class="btn small ghost" data-free="1">${t("bt_use_free", { q: esc(qv) })}</button></div>` : qv && !list.length && !cust ? `<div class="muted" style="padding:6px 2px">${t("bt_no_hit")}</div>` : "");
+      const cb = q1("[data-cust]", hitsBox);
+      if (cb) cb.onclick = () => addCust(names);
       qa(".bt-hit", hitsBox).forEach((el) => (el.onclick = () => { onPick(list[Number(el.dataset.i)]); input.value = ""; hits = []; hitsBox.innerHTML = ""; input.focus(); }));
       const fr = q1("[data-free]", hitsBox);
       if (fr) fr.onclick = () => { onPick({ wo: qv, product: "", wo_qty: null, done: 0, in_route: false }); input.value = ""; hitsBox.innerHTML = ""; input.focus(); };
@@ -431,7 +441,7 @@ Object.assign(window.I18N.vi, {
       try { const r = await B.rpc("batch_search_wos", { p_station: c.station, p_q: qv, p_trip: c.trip }); if (my !== seq) return; hits = r || []; await B.fixRoute(hits, c.station); if (my !== seq) return; draw(qv); } catch (e) { B.fail(e); }
     };
     input.oninput = () => { clearTimeout(tm); tm = setTimeout(run, 220); };
-    input.onkeydown = (ev) => { if (ev.key === "Enter") { ev.preventDefault(); if (input._first) { onPick(input._first); input.value = ""; hits = []; hitsBox.innerHTML = ""; input._first = null; } } };
+    input.onkeydown = (ev) => { if (ev.key === "Enter") { ev.preventDefault(); const nm = ctx().station === "報價" ? custNames(input.value) : []; if (nm.length) return addCust(nm); if (input._first) { onPick(input._first); input.value = ""; hits = []; hitsBox.innerHTML = ""; input._first = null; } } };
   };
 
   // 這一站已經做滿的工單 → 問是稍微整修／重工／其他（委外、文書類不問）
