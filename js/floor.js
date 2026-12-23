@@ -459,6 +459,7 @@
       const n = ((data && data.paused_jobs) || []).length + ((data && data.paused_batches) || []).length;
       toast(t("fl_abn_started") + (n ? "（" + t("fl_abn_paused", { n }) + "）" : ""), "ok");
       F.repaint(); F.refreshLists();
+      if (window.Rework) Rework.ask(data);     // 品質異常＝重工：問是哪一站的問題
     };
   };
 
@@ -611,12 +612,14 @@
   // 這筆報工的分鐘數（合併報工用實際時間，跟開單判斷一樣）
   const jobMin = (j) => (j.status !== "done" ? null
     : j.batch_id ? (new Date(j.end_at) - new Date(j.start_at)) / 60000 : Number(j.work_minutes || 0));
+  // 只做來料檢查：做幾分鐘都不算太短（跟資料庫 v144 一樣）
+  const incomingOnly = (j) => Number(j.incoming_minutes) > 0 && !(Number(j.setup_minutes) || Number(j.run_minutes) || Number(j.inspect_minutes));
   function jobFlags(r, j, day) {
     if (j.status === "void") return [];
     const out = [];
     (Array.isArray(r.codes) ? r.codes : []).forEach((c) => {
       if (["forgot", "lunch", "dinner"].includes(c.c) && c.wo === j.work_order_no && (!c.s || c.s === j.station)) out.push(t("fl_d_" + c.c));
-      if (c.c === "tiny" && j.status === "done" && !["巡檢", "協助生產管理"].includes(j.station) && jobMin(j) <= 3 && !(j.abn || []).some((a) => a.category === "品質異常")) out.push(t("fl_x_tiny"));
+      if (c.c === "tiny" && j.status === "done" && !["巡檢", "協助生產管理"].includes(j.station) && jobMin(j) <= 3 && !(j.abn || []).some((a) => a.category === "品質異常") && !incomingOnly(j)) out.push(t("fl_x_tiny"));
       if (c.c === "late" && (j.end_at ? new Date(j.end_at) : new Date()) - day > 21 * 3600000) out.push(t("fl_x_late"));
       if (c.c === "scrap" && Number(j.scrap_qty) > 0) out.push(t("fl_x_scrap"));
     });
