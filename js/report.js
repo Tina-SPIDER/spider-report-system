@@ -71,8 +71,20 @@ Report.render = async function () {
   Report.timer = setInterval(Report.tick, 1000);
 };
 
+const beforeToday = (j) => new Date(j.start_at).toDateString() !== new Date().toDateString();
+
+// 頁面開著過夜：隔天回到畫面時，昨天以前還沒結束的再提醒一次
+document.addEventListener("visibilitychange", async () => {
+  if (document.hidden || !window.App || !App.ME || App.activeView !== "report") return;
+  if (!Report.remindedOn || Report.remindedOn === new Date().toDateString()) return;
+  Report.remindedOn = new Date().toDateString();
+  await Report.loadRunning();
+  if ((Report.jobs || []).some(beforeToday) || (Report.oldBatch || []).length) Report.showReminder();
+});
+
 Report.showReminder = function () {
-  const list = Report.jobs || [];
+  Report.remindedOn = new Date().toDateString();
+  const list = (Report.jobs || []).concat(Report.oldBatch || []);
   if (!list.length) return;
   const stMap = {};
   (Report.stations || []).forEach((s) => (stMap[s.code] = s));
@@ -85,12 +97,15 @@ Report.showReminder = function () {
     const _wo = (Report.woMap || {})[j.work_order_no] || {};
     const woLine = (_wo.customer || _wo.product_name)
       ? `<div class="job-sub">${_wo.customer || ""}${_wo.product_name ? " · " + _wo.product_name : ""}</div>` : "";
+    const d = new Date(j.start_at), vi = App.ME && App.ME.lang === "vi";
+    const old = beforeToday(j)
+      ? `<div class="job-sub" style="color:#ff7a87;font-weight:700">${d.getMonth() + 1}/${d.getDate()} ${vi ? "đến giờ chưa kết thúc, hãy bấm kết thúc khi làm xong" : "開始，到現在還沒結束；做完請按結束"}${j.batch_id ? (vi ? "（báo công gộp）" : "（合併報工）") : ""}</div>` : "";
     const wc = j.work_content ? `<div class="job-sub">📝 ${j.work_content}</div>` : "";
     return `<div class="job-card ${paused ? "paused" : ""}">
       <div class="job-head"><strong>${j.work_order_no}</strong>
         <span class="badge ${paused ? "warn" : "go"}">${paused ? t("status_paused") : t("status_running")}</span></div>
       ${woLine}
-      <div class="job-sub">${stName}</div>${wc}</div>`;
+      <div class="job-sub">${stName}</div>${wc}${old}</div>`;
   }).join("");
   $("#remindModal").classList.remove("hide");
   $("#btnRemindClose").onclick = () => $("#remindModal").classList.add("hide");
@@ -714,6 +729,8 @@ Report.loadRunning = async function () {
   if (error) return toast(friendlyErr(error), "err");
   // 合併報工（批次）開的報工由上面「合併報工」那一塊統一操作，這裡不重複列
   Report.jobs = (data || []).filter((j) => !j.batch_id);
+  // 合併報工昨天以前還沒結束的，提醒時也要列
+  Report.oldBatch = (data || []).filter((j) => j.batch_id && beforeToday(j));
   // 取進行中工單的客戶/品名
   Report.woMap = {};
   Report.routeDraw = {};
