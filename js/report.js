@@ -1250,8 +1250,8 @@ Report.confirmFinish = App.once("endJob", "#btnFinConfirm", async function () {
 // ---------- 下班收工／繼續昨天的（2026-12-25） ----------
 // 下班按一下＝正常結束（填今天的數量和完成度）；隔天按「繼續」開一筆新的，時間分天算
 Report.CD_MARK = "【收工】";
-Object.assign(window.I18N.zh, { cd_btn: "下班收工", cd_title: "🌙 下班收工（填今天做的）", cd_resume_h: "收工了、還沒做完", cd_resume: "繼續做" });
-Object.assign(window.I18N.vi, { cd_btn: "Tan ca", cd_title: "🌙 Tan ca (nhập phần làm hôm nay)", cd_resume_h: "Đã tan ca, chưa làm xong", cd_resume: "Làm tiếp" });
+Object.assign(window.I18N.zh, { cd_btn: "下班收工（明天可繼續）", cd_title: "🌙 下班收工（填今天做的）", cd_resume_h: "收工了、還沒做完", cd_resume: "繼續做" });
+Object.assign(window.I18N.vi, { cd_btn: "Tan ca (mai làm tiếp)", cd_title: "🌙 Tan ca (nhập phần làm hôm nay)", cd_resume_h: "Đã tan ca, chưa làm xong", cd_resume: "Làm tiếp" });
 
 Report.canCloseDay = (j) => j.station !== "巡檢" && j.station !== "協助生產管理" && !/^os_/.test(j.job_kind || "") && !(window.Learn && Learn.is(j.station));
 
