@@ -954,7 +954,10 @@ window.SelfCheck = {
     const mine = SelfCheck.names(station), rs = routes.slice().sort((a, b) => String(a.seq).localeCompare(String(b.seq)));
     let p = null;
     const i = seq ? rs.findIndex((r) => String(r.seq) === String(seq)) : rs.findIndex((r) => mine.includes(r.station));
-    if (i >= 0) { if (i === 0) return null; p = { station: rs[i - 1].station, seq: rs[i - 1].seq, type: rs[i - 1].station_type }; }
+    if (i >= 0) {
+      // 備料通常不在途程裡：第一站之前如果有人備料，就問備料有沒有自主檢
+      if (i === 0) { const b = done.find((x) => x.station === "備料"); if (!b || mine.includes("備料")) return null; return { station: "備料", seq: "", type: "", who: b.name || (await SelfCheck.empName(b.employee_id)) }; }
+      p = { station: rs[i - 1].station, seq: rs[i - 1].seq, type: rs[i - 1].station_type }; }
     else { const j = done.find((x) => !mine.includes(x.station)); if (!j) return null; p = { station: j.station, seq: "", type: "" }; }   // 不在途程裡：看這張單最後做完的是哪一站
     if (SelfCheck.isDesk(p.station)) return null;
     if (p.type === "加工戶") { p.who = ""; return p; }
@@ -976,7 +979,7 @@ window.SelfCheck = {
   // items: [{wo, seq}]。回傳可以開始的工單號碼陣列；全部退回或取消 → null
   async gate(items, station, routes, trip) {
     const E = SelfCheck.esc, all = items.map((x) => x.wo);
-    if (!items.length || !window.sb || !sb.from || SelfCheck.isDesk(station)) return all;
+    if (!items.length || !window.sb || !sb.from || SelfCheck.isDesk(station) || station === "備料") return all;
     let need;
     try {
       const ps = await Promise.all(items.map((it) => SelfCheck.prev(it.wo, station, it.seq, items.length === 1 ? routes : null, trip)));

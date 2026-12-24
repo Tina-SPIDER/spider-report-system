@@ -159,7 +159,7 @@ Report.machineList = function () {
 };
 
 // 不用機台的手工／文書站（Tina 2026-12-10）：不選機台，合併報工也不分「架模校正／實機加工／品檢」
-Report.NO_MACHINE = ["開工作單", "開製程單", "製作品檢單", "報價", "開製程單＋品管單", "品包", "巡檢", "噴砂", "乙炔加工", "組裝", "工作中學習", "製作程式-CNC車床", "製作程式-CNC銑床", "製作程式-CNC研磨", "製作程式-線切割"];
+Report.NO_MACHINE = ["開工作單", "開製程單", "製作品檢單", "報價", "開製程單＋品管單", "品包", "巡檢", "噴砂", "乙炔加工", "組裝", "備料", "工作中學習", "製作程式-CNC車床", "製作程式-CNC銑床", "製作程式-CNC研磨", "製作程式-線切割"];
 Report.noMachine = function (station) {
   if (!station) return false;
   const st = window.Batch && Batch.canon ? Batch.canon(station) : station;
@@ -175,7 +175,7 @@ Report.toggleMachine = function () {
 // 臨時工單的站別清單（使用者指定的固定順序，含畫圖／開單等前段作業）
 Report.TEMP_STATIONS = [
   "畫圖-客戶給圖畫圖", "畫圖-客戶給樣品", "畫圖-從頭到尾設計", "開工作單", "開製程單", "製作品檢單", "報價",
-  "傳統車床", "傳統車床-免對前斜專用機", "傳統車床-5度專用機", "乙炔加工",
+  "備料", "傳統車床", "傳統車床-免對前斜專用機", "傳統車床-5度專用機", "乙炔加工",
   "傳統銑床", "CNC車床加工", "CNC銑床加工", "CNC研磨加工",
   "細孔放電加工", "線切割", "成型放電", "無心研磨", "同心研磨",
   "噴砂", "拋光", "鑽床加工", "平面研磨", "圓筒磨床",
@@ -185,12 +185,16 @@ Report.TEMP_STATIONS = [
 // 選單用的站別：「巡檢」只給巡檢員和主管
 Report.stationList = () => Report.TEMP_STATIONS.filter((n) => n !== "巡檢" || !!(window.Floor && Floor.canInsp));
 
+// 製作程式站：工單途程裡有那種機台才列（沒有 CNC 車床就不出現車床程式）
+Report.progOk = (n) => !(window.Learn && Learn.isProg(n)) ||
+  (Report._routes || []).some((r) => r.station_type !== "加工戶" && !/外包/.test(r.station) && Learn.needsProg(r.station) && Learn.progStation(r.station) === n);
+
 // 「新增站名」的第二層下拉：跟臨時工單共用同一份固定站別清單
 Report.fillNewStationSel = function () {
   const sel = $("#selNewStation");
   if (!sel) return;
   const opts = ['<option value="">' + t("select_station") + "</option>"];
-  Report.stationList().forEach((name) => {
+  Report.stationList().filter(Report.progOk).forEach((name) => {
     const v = String(name).replace(/"/g, "&quot;");
     opts.push(`<option value="${v}">${name}</option>`);
   });
@@ -275,13 +279,15 @@ Report.queryWo = async function () {
     .select("*").eq("work_order_no", data.work_order_no).order("seq");
   Report._routes = routes || [];
   const opts = ['<option value="">' + t("select_station") + "</option>"];
+  // 備料通常是第一站，途程裡沒有也直接列出來
+  if (!Report._routes.some((r) => r.station === "備料")) opts.push('<option value="備料">備料</option>');
   Report._routes.forEach((r) => {
     const v = String(r.station).replace(/"/g, "&quot;");
     // 代碼跟著選項走：同站名有好幾道時，才分得出他選的是哪一道
     opts.push(`<option value="${v}" data-seq="${String(r.seq).replace(/"/g, "&quot;")}">${r.seq} ${r.station}${r.closed_at ? "　🔒" : ""}</option>`);
   });
   // 學習、製作程式不在途程裡，直接列出來（料還沒到也能先做程式）
-  Report.TEMP_STATIONS.filter((n) => window.Learn && Learn.is(n) && !Report._routes.some((r) => r.station === n))
+  Report.TEMP_STATIONS.filter((n) => window.Learn && Learn.is(n) && Report.progOk(n) && !Report._routes.some((r) => r.station === n))
     .forEach((n) => opts.push(`<option value="${n}">${n}</option>`));
   opts.push(`<option value="__new__">${t("new_station")}</option>`);
   const sel = $("#selStation");
