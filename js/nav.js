@@ -14,7 +14,8 @@ Nav.GROUPS = [
     { view: "todo", label: "nav_todo" },
   ] },
   // roles 沒寫＝所有人；有寫＝只有列出的角色。三種角色：員工／組長／主管。
-  // 指派、報工紀錄、異常處理、四個看板大家都看得到（員工唯讀，操作鈕不會出現）；
+  // 指派、報工紀錄、異常處理、工單進度、委外、負荷大家都看得到（員工唯讀，操作鈕不會出現）；
+  // 即時看板、機台使用率、站別回報要全廠資料才準，只給主管；
   // 錢和人（給分、鎖定、出貨、交期、員工、下載）留給主管。
   { key: "floor", icon: "🛠️", label: "grp_floor", items: [
     { view: "report", label: "nav_report" },
@@ -26,9 +27,9 @@ Nav.GROUPS = [
     { view: "admin", atab: "incident", label: "admin_incident_review" },   // 員工唯讀
   ] },
   { key: "watch", icon: "📊", label: "grp_watch", items: [
-    { view: "admin", atab: "dashboard", label: "admin_dash" },
-    { view: "admin", atab: "machine", label: "machine_usage" },
-    { view: "admin", atab: "streport", label: "admin_streport" },
+    { view: "admin", atab: "dashboard", label: "admin_dash", roles: ["主管"] },
+    { view: "admin", atab: "machine", label: "machine_usage", roles: ["主管"] },
+    { view: "admin", atab: "streport", label: "admin_streport", roles: ["主管"] },
     { view: "admin", atab: "os", label: "admin_os" },
     { view: "admin", atab: "progress", label: "admin_progress" },
     { view: "admin", atab: "load", label: "admin_load" },

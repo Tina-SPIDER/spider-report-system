@@ -9,8 +9,10 @@ App.activeView = "home";
 window.$ = (sel, root) => (root || document).querySelector(sel);
 window.$$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
 
-const JOB_ERR = ["job_dup", "already_done", "qty_negative", "qty_over_wo", "qty_over_station", "rework_void", "rw_qty"];
+const JOB_ERR = ["job_dup", "already_done", "qty_negative", "qty_over_wo", "qty_over_station", "rework_void", "rw_qty", "account_disabled"];
 Object.assign(window.I18N.zh, {
+  err_account_disabled: "這個帳號已經停用，請找主管", err_profile: "找不到這個帳號的員工資料，請找主管",
+  off_title: "連線失敗", off_sub: "網路不穩，還沒連上系統。你沒有被登出，連上後會自動繼續。", off_retry: "重試", off_login: "改用其他帳號登入",
   err_rework_void: "這張重工單已經作廢，不能再開工", err_rw_qty: "重做顆數要大於 0，而且不能超過原單數量",
   err_qty_lookup: "網路不穩，查不到這一站已經做了幾顆，請再按一次",
   err_job_dup: "這一站你已經在做了，請到下面「進行中」繼續或結束", err_already_done: "這一筆已經結束了",
@@ -18,6 +20,8 @@ Object.assign(window.I18N.zh, {
   err_qty_over_station: "這一站累計數量會超過工單數量，請再確認",
 });
 Object.assign(window.I18N.vi, {
+  err_account_disabled: "Tài khoản này đã bị ngừng sử dụng, hãy gặp quản lý", err_profile: "Không tìm thấy dữ liệu nhân viên của tài khoản này, hãy gặp quản lý",
+  off_title: "Mất kết nối", off_sub: "Mạng không ổn định, chưa kết nối được hệ thống. Bạn chưa bị đăng xuất, khi có mạng sẽ tự tiếp tục.", off_retry: "Thử lại", off_login: "Đăng nhập tài khoản khác",
   err_rework_void: "Lệnh làm lại này đã bị hủy, không thể bắt đầu", err_rw_qty: "Số lượng làm lại phải lớn hơn 0 và không vượt số lượng lệnh gốc",
   err_qty_lookup: "Mạng không ổn định, chưa tra được số lượng đã làm của công đoạn này, hãy bấm lại",
   err_job_dup: "Bạn đang làm công đoạn này rồi, hãy tiếp tục hoặc kết thúc ở mục «Đơn đang làm» bên dưới", err_already_done: "Lần báo công này đã kết thúc rồi",
@@ -73,6 +77,7 @@ window.friendlyErr = function (e) {
   const m = ((e && e.message) ? e.message : String(e || "")).toLowerCase();
   if (m.includes("invalid login")) return t("err_login");
   const code = JOB_ERR.find((k) => m.includes(k));       // 資料庫擋下重複報工、數量超過（v147）
+  if (code === "account_disabled" && App.ME) setTimeout(App.logout, 1500);       // 用到一半被停用：說明原因後登出
   if (code) return t("err_" + code);
   if (m.includes("failed to fetch") || m.includes("networkerror") || m.includes("load failed") || m.includes("fetch")) return t("err_network");
   if (m.includes("jwt") || m.includes("expired") || m.includes("not_authenticated") || m.includes("session")) return t("err_expired");
@@ -85,6 +90,9 @@ window.rpcErr = function (e) {
   if (e && JOB_ERR.some((k) => String(e.message || "").toLowerCase().includes(k))) return friendlyErr(e);
   return (e && e.code === "P0001" && e.message) ? e.message : friendlyErr(e);
 };
+
+// 使用者打的字要放進畫面前一律過這個，當成純文字
+window.esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 window.toast = function (msg, type) {
   const box = $("#toast");
@@ -181,12 +189,33 @@ App.init = async function () {
   });
 
   // 已登入？
-  const { data: { session } } = await sb.auth.getSession();
-  if (session) await App.loadProfile();
-  else App.showLogin();
+  await App.loadProfile();
+};
+
+// 連不上網路：留在原地等，不要把人登出。連上就自動繼續
+App.showOffline = function () {
+  let v = $("#offlineView");
+  if (!v) {
+    v = document.createElement("div");
+    v.id = "offlineView";
+    v.className = "card";
+    v.style.cssText = "max-width:420px;margin:40px auto;text-align:center";
+    $("#loginView").after(v);
+    window.addEventListener("online", () => { if (!v.classList.contains("hide")) App.loadProfile(); });
+    setInterval(() => { if (!v.classList.contains("hide")) App.loadProfile(); }, 15000);
+  }
+  v.innerHTML = `<h2>📶 ${t("off_title")}</h2><p>${t("off_sub")}</p>
+    <button type="button" class="btn primary" data-retry style="width:100%;font-size:18px;padding:14px">${t("off_retry")}</button>
+    <button type="button" class="btn ghost" data-out style="width:100%;margin-top:10px">${t("off_login")}</button>`;
+  v.querySelector("[data-retry]").onclick = (e) => { e.target.disabled = true; App.loadProfile(); };
+  v.querySelector("[data-out]").onclick = App.logout;
+  v.classList.remove("hide");
+  $("#loginView").classList.add("hide");
+  $("#appView").classList.add("hide");
 };
 
 App.showLogin = function () {
+  if ($("#offlineView")) $("#offlineView").classList.add("hide");
   $("#loginView").classList.remove("hide");
   $("#appView").classList.add("hide");
   $("#btnLogout").classList.add("hide");
@@ -195,21 +224,37 @@ App.showLogin = function () {
 
 App.login = async function (account, password) {
   if (!account || !password) return toast(t("err"), "err");
+  await App._out;                                 // 上一個人的登出還沒跑完就先等，免得把新的登入清掉
   const email = `${account}@report.local`;
   const { error } = await sb.auth.signInWithPassword({ email, password });
   if (error) return toast(friendlyErr(error), "err");
   await App.loadProfile();
 };
 
+App.SESSION_KEY = "spider-report-auth";      // 跟 config.js 的 storageKey 一樣
 App.loadProfile = async function () {
-  const { data: { user } } = await sb.auth.getUser();
-  if (!user) return App.showLogin();
-  const { data, error } = await sb.from("employees").select("*").eq("id", user.id).single();
-  if (error || !data) {
-    toast(t("err") + ": profile", "err");
-    await sb.auth.signOut();
-    return App.showLogin();
-  }
+  if (App._busy.profile) return;
+  App._busy.profile = true;
+  let data = null, bad = null;
+  // 斷線時連線元件會自己重試半分鐘才放棄；等 4 秒還沒好就先說明，不要讓人對著登入畫面
+  const slow = setTimeout(() => { if (localStorage.getItem(App.SESSION_KEY)) App.showOffline(); }, 4000);
+  try {
+    const { data: s } = await sb.auth.getSession();
+    // 沒拿到登入狀態、但這台還記得登入過＝只是連不上，不是被登出
+    if (!s.session) return localStorage.getItem(App.SESSION_KEY) ? App.showOffline() : App.showLogin();
+    const r = await sb.from("employees").select("*").eq("id", s.session.user.id).maybeSingle();
+    data = r.data;
+    if (r.error) {
+      const m = String(r.error.message || "") + " " + String(r.error.code || "");
+      if (/ACCOUNT_DISABLED/i.test(m)) bad = "err_account_disabled";
+      else if (/jwt|PGRST30[0-3]/i.test(m)) bad = "err_expired";
+      else return App.showOffline();
+    } else if (!data) bad = "err_profile";
+    else if (data.active === false) bad = "err_account_disabled";
+  } catch (e) { return App.showOffline(); }
+  finally { App._busy.profile = false; clearTimeout(slow); }
+  if (bad) { toast(t(bad), "err"); return App.logout(); }
+  if ($("#offlineView")) $("#offlineView").classList.add("hide");
   App.ME = data;
   if (data.lang) setLang(data.lang);
 
@@ -234,12 +279,15 @@ App.loadProfile = async function () {
 };
 
 App.logout = async function () {
-  await sb.auth.signOut();
   App.ME = null;
   if (window.Notify) Notify.stop();
   if (window.Floor) Floor.stop();
   document.body.classList.remove("nav-open");
   App.showLogin();
+  // 斷線時伺服器收不到登出，這台一定要自己忘記，免得下一個人開到別人的帳號
+  App._out = sb.auth.signOut().catch((e) => ({ error: e }));
+  const r = await App._out;
+  if (r && r.error) localStorage.removeItem(App.SESSION_KEY);
 };
 
 // 切換分頁
@@ -336,6 +384,9 @@ App.qtyGuard = function (wo, qty, scrap, total, warn, room) {
   if (scrap > qty) return confirm(t("qg_ask", p));
   return true;
 };
+
+// 員工直接讀 jobs 只看得到自己的，算進度會少算 → 改用 doneJobs（所有人的）；主管照舊直接讀
+App.isBoss = () => !!(App.ME && App.ME.role === "主管");
 
 // 這些工單「所有人」做完的報工（jobs 只讀得到自己的，進度要走資料庫函式 v130；還沒裝就退回直接讀）。
 App.doneJobs = async function (nos) {

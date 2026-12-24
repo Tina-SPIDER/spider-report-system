@@ -7,8 +7,9 @@ window.Admin = { tab: "dashboard" };
 // 員工也能「看」指派、紀錄、異常、四個看板——但只能看，操作按鈕不會出現。
 Admin.TABS = {
   "主管": null,   // null＝全部
-  "組長": ["dashboard", "machine", "streport", "os", "progress", "load", "assign", "jobs", "incident", "scoreplan"],
-  "員工": ["dashboard", "machine", "streport", "os", "progress", "load", "assign", "jobs", "incident"],
+  // 即時看板、機台使用率、站別回報要讀全廠的報工，員工只讀得到自己的 → 數字一定是錯的，不給看
+  "組長": ["progress", "os", "load", "assign", "jobs", "incident", "scoreplan"],
+  "員工": ["progress", "os", "load", "assign", "jobs", "incident"],
 };
 Admin.canTab = function (tab) {
   if (!App.ME || !(App.ME.role in Admin.TABS)) return false;
@@ -18,7 +19,7 @@ Admin.canTab = function (tab) {
 
 Admin.render = function () {
   if (!App.ME || !(App.ME.role in Admin.TABS)) return;
-  if (!Admin.canTab(Admin.tab)) Admin.tab = "dashboard";
+  if (!Admin.canTab(Admin.tab)) Admin.tab = (Admin.TABS[App.ME.role] || ["dashboard"])[0];
   // 離開看板就停掉自動更新
   if (Admin.dashTimer) { clearInterval(Admin.dashTimer); Admin.dashTimer = null; }
   $$("#adminTabs button").forEach((b) => {
@@ -103,10 +104,18 @@ Admin.loadLoad = async function () {
   const avail = perDay * days;
   const sKey = fmtDate(s), eKey = fmtDate(e);
 
-  const [{ data: emps }, { data: assigns }] = await Promise.all([
+  // 指派和進行中走資料庫函式（v149）：員工直接讀只有自己的，數字會錯。主管在函式還沒裝時照舊直接讀
+  const [{ data: emps }, ld] = await Promise.all([
     sb.from("employees").select("id,name,team").eq("active", true).in("role", ["員工", "組長"]).order("name"),
-    sb.from("assignments").select("employee_id,work_order_no,station,due_date"),
+    sb.rpc("load_data"),
   ]);
+  let assigns, runJobs;
+  if (!ld.error && ld.data) { assigns = ld.data.assigns; runJobs = ld.data.running; }
+  else if (!App.isBoss()) return toast(friendlyErr(ld.error), "err");
+  else [assigns, runJobs] = (await Promise.all([
+    sb.from("assignments").select("employee_id,work_order_no,station,due_date"),
+    sb.from("jobs").select("work_order_no,station,machine,start_at,status,employee_id").in("status", ["running", "paused"]),
+  ])).map((r) => r.data);
   const staff = emps || [];
   // 期間內或沒排日期的指派都算進來（沒排日期＝隨時可能要做）
   const gone = await App.shippedSet((assigns || []).map((a) => a.work_order_no));
@@ -115,8 +124,6 @@ Admin.loadLoad = async function () {
 
   // 進行中的報工要全抓，不能只看「有被指派的工單」——
   // 員工自己輸入工單號開工的很常見，只看指派會漏掉
-  const { data: runJobs } = await sb.from("jobs")
-    .select("work_order_no,station,machine,start_at,status,employee_id").in("status", ["running", "paused"]);
   const running = runJobs || [];
   const allNos = [...new Set(nos.concat(running.map((j) => j.work_order_no)))];
 
@@ -126,9 +133,10 @@ Admin.loadLoad = async function () {
     try { r = await Promise.all([
       App.fetchIn(allNos, (part) => sb.from("work_orders").select("work_order_no,sku,qty,customer,product_name,due_date").in("work_order_no", part).order("work_order_no")),
       App.fetchIn(allNos, (part) => sb.from("work_order_routes").select("work_order_no,seq,station,station_type,std_minutes").in("work_order_no", part).order("work_order_no").order("seq")),
-      App.fetchIn(allNos, (part) => sb.from("jobs").select("work_order_no,station,qty,work_minutes,alloc_minutes,status,employee_id").eq("status", "done").in("work_order_no", part).order("id")),
+      App.doneJobs(allNos),
     ]); } catch (err) { return toast(friendlyErr(err), "err"); }
     [wos, routes, jobs] = r;
+    if (jobs.failed) return toast(t("err_network"), "err");      // 沒抓齊就不要算出錯的數字
   }
   const woMap = {}; wos.forEach((w) => (woMap[w.work_order_no] = w));
   const routeMap = {}; routes.forEach((r) => { (routeMap[r.work_order_no] = routeMap[r.work_order_no] || []).push(r); });
@@ -240,7 +248,7 @@ Admin.loadLoad = async function () {
       ? `<button class="ld-link" data-emp="${r.id}" data-kind="run">${r.runs.length}</button>` : "";
     const openBtn = r.cnt
       ? `<button class="ld-link" data-emp="${r.id}" data-kind="open">${r.cnt}</button>` : "";
-    return `<tr><td>${r.name}</td><td>${r.team || ""}</td>
+    return `<tr><td>${esc(r.name)}</td><td>${esc(r.team)}</td>
       <td class="r">${runBtn}</td><td class="r">${openBtn}</td>
       <td class="r">${r.mins || ""}</td><td class="r">${avail}</td>
       <td class="r" style="white-space:nowrap">${pctCell}</td><td>${bar}</td></tr>
@@ -251,7 +259,6 @@ Admin.loadLoad = async function () {
        <td class="r"><strong>${Math.round(unMins)}</strong></td><td colspan="3">${t("ld_unassigned_hint", { n: unNos.length })}</td></tr>` : "";
   $("#ldTable").innerHTML = `<table>${head}${body}${unRow}</table>`;
 
-  const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   // 交期：過了今天標紅、7 天內標琥珀，一眼看出哪張最急
   const today = fmtDate(new Date());
   const soon = fmtDate(new Date(Date.now() + 7 * 86400000));
@@ -351,7 +358,6 @@ Admin.loadGrade = async function () {
 
   const box = $("#gdTable");
   if (!rows.length) { box.innerHTML = `<p class="muted">${t("no_data")}</p>`; return; }
-  const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const head = `<tr><th>${t("wo_no")}</th><th>${t("sku")}</th><th>${t("product")}</th>
     <th>${t("gd_material")}</th><th>${t("customer")}</th><th class="r">${t("wo_qty")}</th>
     <th class="r">${t("gd_total")}</th><th>${t("actions")}</th></tr>`;
@@ -518,12 +524,12 @@ Admin.paintShip = function (rows, ready, isShipped) {
       : rd ? `<span class="badge warn">${t("ship_ready")}</span>`
       : `<span class="badge mute">${t("ship_making")}</span>`;
     const act = w.shipped_at
-      ? `<button class="btn small danger" data-unship="${w.work_order_no}">${t("ship_cancel")}</button>`
+      ? `<button class="btn small danger" data-unship="${esc(w.work_order_no)}">${t("ship_cancel")}</button>`
       : `<span class="row" style="gap:6px;flex-wrap:nowrap">
-           <input type="date" class="cell" value="${doneAt || today}" data-shd="${w.work_order_no}" style="width:150px">
-           <button class="btn small go" data-ship="${w.work_order_no}">${t("ship_confirm")}</button></span>`;
-    return `<tr><td>${w.work_order_no}</td><td>${w.customer || ""}</td><td>${w.product_name || ""}</td>
-      <td class="r">${w.qty != null ? w.qty : ""}</td><td>${orig}</td><td>${changed}</td><td>${rd ? rd.station : ""}</td><td>${doneAt}</td>
+           <input type="date" class="cell" value="${doneAt || today}" data-shd="${esc(w.work_order_no)}" style="width:150px">
+           <button class="btn small go" data-ship="${esc(w.work_order_no)}">${t("ship_confirm")}</button></span>`;
+    return `<tr><td>${esc(w.work_order_no)}</td><td>${esc(w.customer)}</td><td>${esc(w.product_name)}</td>
+      <td class="r">${w.qty != null ? w.qty : ""}</td><td>${orig}</td><td>${changed}</td><td>${rd ? esc(rd.station) : ""}</td><td>${doneAt}</td>
       <td>${badge}</td><td>${act}</td></tr>`;
   }).join("");
   box.innerHTML = `<table>${head}${body}</table>`;
@@ -694,7 +700,7 @@ Admin.loadMachine = async function () {
   const pick = $("#mcPick");
   const keep = pick.value;
   pick.innerHTML = `<option value="">${by === "machine" ? t("mc_all_machine") : t("mc_all_station")}</option>` +
-    names.map((n) => `<option value="${String(n).replace(/"/g, "&quot;")}">${n}</option>`).join("");
+    names.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join("");
   if (keep && names.includes(keep)) pick.value = keep;
   if (pick.value) rows = rows.filter((r) => r.name === pick.value);
 
@@ -728,12 +734,12 @@ Admin.loadMachine = async function () {
     const q = out > 0 ? (x.good / out * 100) : null;
     const reason = (Admin._mcReasons || {})[x.name + "|" + x.day];
     return `<tr>
-      <td>${x.name}</td><td>${x.day}</td>
+      <td>${esc(x.name)}</td><td>${x.day}</td>
       <td class="r">${plan}</td>
       <td class="r">${Math.round(down)}</td><td class="r muted">${Math.round(x.paused)}</td>
       <td class="r">${Math.round(x.run)}</td>
       <td class="r">${x.good}</td><td class="r">${x.bad}</td><td class="r">${out}</td>
-      <td>${reason ? `<span class="badge warn">${reason}</span>` : `<span class="muted">—</span>`}</td>
+      <td>${reason ? `<span class="badge warn">${esc(reason)}</span>` : `<span class="muted">—</span>`}</td>
       ${pctCell(a)}${pctCell(null)}${pctCell(q)}${pctCell(null)}</tr>`;
   }).join("");
   $("#machineTable").innerHTML = `<table>${head}${body}</table>`;
@@ -855,8 +861,8 @@ Admin.loadDashboard = async function () {
       const over = !paused && mins > 480;   // 逾時 8 小時
       const tag = paused ? ` <span class="badge warn">${t("status_paused")}</span>`
         : (over ? ` <span class="badge err">⚠ ${t("overtime")}</span>` : "");
-      return `<tr class="${over ? "warn-row" : ""}"><td>${(j.employees || {}).name || ""}${tag}</td><td>${j.machine || "-"}</td><td>${wo.customer || ""}</td>
-        <td>${j.work_order_no}</td><td>${wo.product_name || ""}</td><td>${j.station}</td>
+      return `<tr class="${over ? "warn-row" : ""}"><td>${esc((j.employees || {}).name)}${tag}</td><td>${esc(j.machine || "-")}</td><td>${esc(wo.customer)}</td>
+        <td>${esc(j.work_order_no)}</td><td>${esc(wo.product_name)}</td><td>${esc(j.station)}</td>
         <td class="r">${rnd(mins)}</td></tr>`;
     }).join("");
     $("#dashNow").innerHTML = `<table>${head}${body}</table>`;
@@ -870,7 +876,7 @@ Admin.loadDashboard = async function () {
       <th class="r">${t("dash_min")}</th><th class="r">${t("qty")}</th><th class="r">${t("scrap")}</th><th class="r">${t("yield")}</th></tr>`;
     const body = doneRows.map((r) => {
       const y = yTxt(r.qty, r.scrap);
-      return `<tr><td>${r.name}</td><td>${r.team}</td><td class="r">${r.done}</td>
+      return `<tr><td>${esc(r.name)}</td><td>${esc(r.team)}</td><td class="r">${r.done}</td>
         <td class="r">${rnd(r.doneMin)}</td><td class="r">${r.qty}</td><td class="r">${r.scrap}</td><td class="r">${y}</td></tr>`;
     }).join("");
     $("#dashTable").innerHTML = `<table>${head}${body}</table>`;
@@ -890,7 +896,7 @@ Admin.loadDashboard = async function () {
       const cls = reported ? "" : "warn-row";
       const badge = reported ? `<span class="badge go">${t("reported")}</span>` : `<span class="badge err">${t("not_reported")}</span>`;
       const live = r.active > 0 ? " ●" : "";
-      return `<tr class="${cls}"><td>${r.name}${live}</td><td>${r.team}</td>
+      return `<tr class="${cls}"><td>${esc(r.name)}${live}</td><td>${esc(r.team)}</td>
         <td class="r">${rnd(r.doneMin + r.activeMin)}</td><td>${badge}</td></tr>`;
     }).join("");
     $("#dashAttend").innerHTML = `<table>${head}${body}</table>`;
@@ -1016,14 +1022,14 @@ Admin.loadJobs = async function () {
       ? `<span class="badge err"${ys > yq ? ' title="報廢比完成數量多，請確認有沒有填錯"' : ""}>${ys > yq ? "⚠ " : ""}${yp.toFixed(1)}</span>` : "100.0";
     const stamp = (v) => v ? `${fmtDate(v)}<br><span class="muted" style="font-size:14px">${fmtTime(v)}</span>` : "";
     return `<tr${isVoid ? ' data-void="1"' : ""}>
-      <td>${emp.name || ""}</td><td>${emp.team || ""}</td>
-      <td>${j.work_order_no}</td><td>${j.station}</td><td>${j.work_content || ""}</td>
+      <td>${esc(emp.name)}</td><td>${esc(emp.team)}</td>
+      <td>${esc(j.work_order_no)}</td><td>${esc(j.station)}</td><td>${esc(j.work_content)}</td>
       <td style="white-space:nowrap">${stamp(j.start_at)}</td><td style="white-space:nowrap">${stamp(j.end_at)}</td>
       <td class="r">${pm ? pm : ""}</td><td class="r">${wm}</td>
       <td class="r">${j.qty != null ? j.qty : ""}</td><td class="r">${j.scrap_qty != null ? j.scrap_qty : ""}</td>
       <td class="r">${yCell}</td>
       <td class="r">${Admin.pgCell(j.progress_pct)}</td>
-      <td>${j.note || ""}</td><td${isVoid && j.void_reason ? ` title="${String(j.void_reason).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;")}"` : ""}>${stMap[j.status] || j.status}</td>
+      <td>${esc(j.note)}</td><td${isVoid && j.void_reason ? ` title="${String(j.void_reason).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;")}"` : ""}>${stMap[j.status] || j.status}</td>
       ${canAsk ? `<td style="white-space:nowrap">${isVoid ? `<span class="muted">${t("status_void")}</span>` : j.employee_id !== App.ME.id ? "" : pendJobs.has(j.id) ? `<span class="badge warn">${mt("c_pend")}</span>` : `<button class="btn small ghost" data-act="ask" data-id="${j.id}">${mt("c_btn")}</button>`}</td>` : ""}
       ${Admin.canEditJobs() ? `<td style="white-space:nowrap">
         ${isVoid ? `<button class="btn small" data-act="unvoid" data-id="${j.id}">${t("act_unvoid")}</button>` : `<button class="btn small ghost" data-act="edit" data-id="${j.id}">${t("act_edit")}</button>
@@ -1535,7 +1541,7 @@ Admin.loadAudit = async function () {
   const sel = $("#auEmp");
   const keep = sel.value;
   sel.innerHTML = `<option value="">${t("au_all_emp")}</option>` +
-    emps.map((e) => `<option value="${e.id}">${e.name}${e.team ? "（" + e.team + "）" : ""}</option>`).join("");
+    emps.map((e) => `<option value="${e.id}">${esc(e.name)}${e.team ? "（" + esc(e.team) + "）" : ""}</option>`).join("");
   if ([...sel.options].some((o) => o.value === keep)) sel.value = keep;
 
   Admin.renderAudit();
@@ -1544,7 +1550,6 @@ Admin.loadAudit = async function () {
 Admin.renderAudit = function () {
   const a = Admin.auditView();
   if (!a) return;
-  const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const none = `<p class="muted" style="margin:0">${t("au_none")}</p>`;
 
   const t1 = a.under.length ? `<div style="overflow-x:auto"><table>
@@ -1633,7 +1638,8 @@ Admin.loadOs = async function () {
     const part = nos.slice(i, i + 100);
     const [{ data: rs }, { data: js }] = await Promise.all([
       sb.from("work_order_routes").select("work_order_no,seq,station,station_type").in("work_order_no", part),
-      sb.from("jobs").select("work_order_no,station,qty,status").in("work_order_no", part).eq("status", "done"),
+      App.isBoss() ? sb.from("jobs").select("work_order_no,station,qty,status").in("work_order_no", part).eq("status", "done")
+        : App.doneJobs(part).then((data) => ({ data })),
     ]);
     allRoutes.push(...(rs || []));
     jobs.push(...(js || []));
@@ -1675,7 +1681,6 @@ Admin.loadOs = async function () {
 };
 
 Admin.renderOs = function () {
-  const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const list = Admin._os || [];
   const out = list.filter((r) => r.state === "out");
   const todo = list.filter((r) => r.state === "todo");
@@ -1777,7 +1782,7 @@ Admin.openOsModal = async function (mode, wo, seq) {
     const { data: emps } = await sb.from("employees").select("id,name,team")
       .eq("active", true).in("role", ["員工", "組長"]).order("name");
     $("#osEmp").innerHTML = (emps || []).map((e) =>
-      `<option value="${e.id}"${e.id === r.os_assigned_to ? " selected" : ""}>${e.name}${e.team ? "（" + e.team + "）" : ""}</option>`).join("");
+      `<option value="${e.id}"${e.id === r.os_assigned_to ? " selected" : ""}>${esc(e.name)}${e.team ? "（" + esc(e.team) + "）" : ""}</option>`).join("");
   }
   $("#btnOsConfirm").onclick = Admin.confirmOs;
   $("#osModal").classList.remove("hide");
@@ -1936,7 +1941,7 @@ Admin.buildStReport = function () {
   sel.innerHTML = `<option value="">${t(byEmp ? "sr_all_e" : byWo ? "sr_all_w" : byMach ? "sr_all_m" : "sr_all", { n: Admin._srData.length })}</option>` +
     Admin._srData.map((g) => {
       const v = String(g.station).replace(/"/g, "&quot;");
-      return `<option value="${v}">${g.station}</option>`;
+      return `<option value="${v}">${esc(g.station)}</option>`;
     }).join("");
   if ([...sel.options].some((o) => o.value === keep)) sel.value = keep;
   Admin.renderStReport();
@@ -1950,7 +1955,6 @@ Admin.pgCell = function (pct) {
 };
 
 Admin.renderStReport = function () {
-  const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const rng = Admin.srRange();
   const pick = $("#srStation").value;
   const groups = (Admin._srData || []).filter((g) => !pick || g.station === pick);
@@ -2065,7 +2069,6 @@ Admin.exportStExcel = function () {
 
 // A4 列印：白底正式報表，一組一頁——跟著目前選的視角走（站別／機台／員工）
 Admin.buildStA4Html = function () {
-  const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const rng = Admin.srRange();
   const day = rng.file;
   const mode = $("#srView").value;
@@ -2196,7 +2199,6 @@ Admin.exportStImg = async function () {
 
 // ---------- 員工待辦（主管檢視） ----------
 Admin.loadTodos = async function () {
-  const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const { data, error } = await sb.from("todos")
     .select("content,priority,progress,due_date,created_at,employees(name,team)")
     .order("created_at", { ascending: false }).limit(500);
@@ -2207,7 +2209,7 @@ Admin.loadTodos = async function () {
   const head = `<tr><th>${t("date")}</th><th>${t("name")}</th><th>${t("team")}</th><th>${t("priority")}</th><th>${t("nav_todo")}</th><th>${t("todo_due")}</th><th class="r">${t("progress_col")}</th></tr>`;
   const body = rows.map((r) => {
     const e = r.employees || {}; const pg = Number(r.progress) || 0;
-    return `<tr><td>${fmtDate(r.created_at)}</td><td>${e.name || ""}</td><td>${e.team || ""}</td>
+    return `<tr><td>${fmtDate(r.created_at)}</td><td>${esc(e.name)}</td><td>${esc(e.team)}</td>
       <td><span class="badge" style="background:${priColor(r.priority)}">${r.priority}</span></td>
       <td style="${pg >= 100 ? "text-decoration:line-through;opacity:.5" : ""}">${esc(r.content)}</td>
       <td>${r.due_date || "-"}</td><td class="r">${pg}%</td></tr>`;
@@ -2243,7 +2245,7 @@ Admin.loadMachMgr = async function () {
   const head = `<tr><th>${t("machine")}</th><th style="text-align:center">${t("active")}</th><th>${t("actions")}</th></tr>`;
   const body = rows.map((m) => `
     <tr data-code="${String(m.code).replace(/"/g, "&quot;")}">
-      <td>${m.name}</td>
+      <td>${esc(m.name)}</td>
       <td style="text-align:center"><input type="checkbox" data-act ${m.active ? "checked" : ""}></td>
       <td><button class="btn small danger" data-del>${t("act_delete")}</button></td>
     </tr>`).join("");
@@ -2274,7 +2276,6 @@ Admin.loadSelfcheck = async function () {
   if (!box) { box = document.createElement("div"); box.id = "scVoidBox"; table.parentNode.insertBefore(box, table); }
   box.innerHTML = "";
   if (!App.ME || App.ME.role !== "主管") return;
-  const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const since = new Date(Date.now() - 31 * 864e5).toISOString();
   const { data, error } = await sb.from("selfcheck_rejects")
     .select("id,work_order_no,station,prev_station,prev_employee_id,reported_by,created_at")
@@ -2303,7 +2304,6 @@ Admin.loadSelfcheck = async function () {
 // ---------- 異常回報（主管檢視） ----------
 Admin.loadIncidents = async function () {
   Admin.loadSelfcheck();
-  const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const { data, error } = await sb.from("incidents")
     .select("id,category,content,status,created_at,employees(name,team)")
     .order("created_at", { ascending: false }).limit(500);
@@ -2316,7 +2316,7 @@ Admin.loadIncidents = async function () {
   const body = rows.map((r) => {
     const e = r.employees || {};
     const done = r.status === "已處理";
-    return `<tr><td>${fmtDate(r.created_at)}</td><td>${e.name || ""}</td><td>${esc(r.category)}</td>
+    return `<tr><td>${fmtDate(r.created_at)}</td><td>${esc(e.name)}</td><td>${esc(r.category)}</td>
       <td style="white-space:pre-wrap">${esc(r.content)}</td>
       <td>${done ? '<span class="badge go">已處理</span>' : '<span class="badge warn">待處理</span>'}</td>
       ${op ? `<td style="white-space:nowrap">
@@ -2347,7 +2347,7 @@ Admin.initAssign = async function () {
   const form = $("#asFormCard");
   if (form) form.classList.toggle("hide", !Admin.canOperate());
   const emps = await sb.from("employees").select("id,name,team").eq("active", true).in("role", ["員工", "組長"]).order("name");
-  $("#asEmp").innerHTML = (emps.data || []).map((e) => `<option value="${e.id}">${e.name}${e.team ? " (" + e.team + ")" : ""}</option>`).join("");
+  $("#asEmp").innerHTML = (emps.data || []).map((e) => `<option value="${e.id}">${esc(e.name)}${e.team ? " (" + esc(e.team) + ")" : ""}</option>`).join("");
   $("#asStation").innerHTML = `<option value="">${t("any_station")}</option>`;
   // 輸入工單號後，站別下拉只列該工單的製程站
   $("#asWo").onchange = Admin.loadAssignStations;
@@ -2438,7 +2438,7 @@ Admin.loadAssignStations = async function () {
       : e.src === "actual" ? `<span class="badge go">${t("as_src_actual", { n: e.n })}</span>`
       : `<span class="badge mute">${t("as_src_erp")}</span>`;
     return `<tr${r.station_type === "加工戶" ? ' style="opacity:.55"' : ""}>
-      <td>${r.seq}</td><td>${r.station}</td>
+      <td>${r.seq}</td><td>${esc(r.station)}</td>
       <td class="r">${e ? e.per : "—"}</td>
       ${hasQty ? `<td class="r">${e ? Math.round(e.per * qty) : "—"}</td>` : ""}
       <td>${src}</td></tr>`;
@@ -2499,6 +2499,10 @@ Admin.loadAssignList = async function () {
         woDone[wk] = (woDone[wk] || 0) + (Number(j.qty) || 0);
       } else { running[k] = true; woRun[wk] = true; }
     });
+    if (!App.isBoss()) {                       // 整張單的進度要算所有人的，不能只算自己的
+      Object.keys(woDone).forEach((k) => delete woDone[k]);
+      (await App.doneJobs(nos)).forEach((j) => { const wk = j.work_order_no + "|" + (j.station || ""); woDone[wk] = (woDone[wk] || 0) + (Number(j.qty) || 0); });
+    }
   }
   const stateOf = (a) => {
     const w = woMap[a.work_order_no] || {};
@@ -2542,30 +2546,30 @@ Admin.loadAssignList = async function () {
   const body = rows.map((a) => {
     const e = a.employees || {}; const w = woMap[a.work_order_no] || {};
     if (!op) {
-      return `<tr data-aid="${a.id}"><td>${e.name || ""}</td><td>${e.team || ""}</td><td>${a.work_order_no}</td>
-      <td>${w.customer || ""}</td><td>${w.product_name || ""}</td>
-      <td>${a.station || t("any_station")}</td>
+      return `<tr data-aid="${a.id}"><td>${esc(e.name)}</td><td>${esc(e.team)}</td><td>${esc(a.work_order_no)}</td>
+      <td>${esc(w.customer)}</td><td>${esc(w.product_name)}</td>
+      <td>${esc(a.station || t("any_station"))}</td>
       <td>${a.due_date || ""}</td>
       <td style="white-space:nowrap">${Admin.assignBadge(a._p)}</td>
-      <td>${empMap[a.assigned_by] || ""}</td></tr>`;
+      <td>${esc(empMap[a.assigned_by])}</td></tr>`;
     }
     // 站別、製作日期改成可直接編輯（改了就存）
     const opts = [`<option value=""${a.station ? "" : " selected"}>${t("any_station")}</option>`]
       .concat((routeMap[a.work_order_no] || []).map((r) => {
         const v = String(r.station).replace(/"/g, "&quot;");
-        return `<option value="${v}"${r.station === a.station ? " selected" : ""}>${r.seq} ${r.station}</option>`;
+        return `<option value="${v}"${r.station === a.station ? " selected" : ""}>${r.seq} ${esc(r.station)}</option>`;
       }));
     // 指派時該工單還沒匯入路線的話，至少把原本的站別留住，不要被下拉洗掉
     if (a.station && !(routeMap[a.work_order_no] || []).some((r) => r.station === a.station)) {
       const v = String(a.station).replace(/"/g, "&quot;");
-      opts.push(`<option value="${v}" selected>${a.station}</option>`);
+      opts.push(`<option value="${v}" selected>${esc(a.station)}</option>`);
     }
-    return `<tr data-aid="${a.id}"><td>${e.name || ""}</td><td>${e.team || ""}</td><td>${a.work_order_no}</td>
-      <td>${w.customer || ""}</td><td>${w.product_name || ""}</td>
+    return `<tr data-aid="${a.id}"><td>${esc(e.name)}</td><td>${esc(e.team)}</td><td>${esc(a.work_order_no)}</td>
+      <td>${esc(w.customer)}</td><td>${esc(w.product_name)}</td>
       <td><select class="cell" data-af="station" style="min-width:130px">${opts.join("")}</select></td>
       <td><input type="date" class="cell" data-af="due_date" value="${a.due_date || ""}" style="min-width:140px"></td>
       <td style="white-space:nowrap">${Admin.assignBadge(a._p)}</td>
-      <td>${empMap[a.assigned_by] || ""}</td>
+      <td>${esc(empMap[a.assigned_by])}</td>
       <td><button class="btn small danger" data-del="${a.id}">${t("act_delete")}</button></td></tr>`;
   }).join("");
   $("#assignTable").innerHTML = `<table>${head}${body}</table>`;
@@ -2610,7 +2614,7 @@ Admin.loadProgress = async function () {
   $("#pgInfo").innerHTML = `<p class="muted">${t("found_n", { n: list.length })}</p>`;
   const head = `<tr><th>${t("wo_no")}</th><th>${t("customer")}</th><th>${t("product")}</th><th></th></tr>`;
   const body = list.map((w) =>
-    `<tr><td>${w.work_order_no}</td><td>${w.customer || ""}</td><td>${w.product_name || ""}</td>
+    `<tr><td>${esc(w.work_order_no)}</td><td>${esc(w.customer)}</td><td>${esc(w.product_name)}</td>
      <td><button class="btn small ghost" data-view="${String(w.work_order_no).replace(/"/g, "&quot;")}">${t("act_view")}</button></td></tr>`
   ).join("");
   $("#pgTable").innerHTML = `<table>${head}${body}</table>`;
@@ -2672,8 +2676,8 @@ Admin.showProgressDetail = async function (wo) {
   }
   $("#pgInfo").innerHTML = `<div class="pg-head">
     <div class="wo-info" style="margin:0">
-      <span class="k">${t("customer")}</span><span>${w.customer || ""}</span>
-      <span class="k">${t("product")}</span><span>${w.product_name || ""}</span>
+      <span class="k">${t("customer")}</span><span>${esc(w.customer)}</span>
+      <span class="k">${t("product")}</span><span>${esc(w.product_name)}</span>
       ${hasTotal ? `<span class="k">${t("wo_qty")}</span><span><strong>${total}</strong></span>` : ""}
       <span class="k">${t("ld_due")}</span><span><strong>${due || "—"}</strong>${w.due_changed_at ? `　<small class="muted">${t("ship_due_new")} ${w.due_date}</small>` : ""}${w.shipped_at ? `　<small class="muted">${t("ship_done")} ${w.shipped_at}</small>` : ""}</span>
       <span class="k">${t("progress_pct")}</span><span><strong>${doneCount}/${inhouse.length}（${pct}%）</strong></span>
@@ -2719,8 +2723,8 @@ Admin.showProgressDetail = async function (wo) {
     const closeCell = !canClose ? "" : `<td>${outsourced ? "" : r.closed_at
       ? (App.ME.role === "主管" ? `<button class="btn small ghost" data-route="reopen" data-wo="${wq}" data-seq="${sq}">${t("fl_reopen")}</button>` : "")
       : `<button class="btn small ghost" data-route="close" data-wo="${wq}" data-seq="${sq}" data-st="${stq}">🔒</button>`}</td>`;
-    return `<tr class="${cls}"><td>${r.seq}</td><td>${r.station}</td><td>${badge}</td>
-      <td class="r">${qtyCell}</td><td>${who}</td><td class="r" style="white-space:nowrap">${minCell}</td><td>${last}</td>${closeCell}</tr>`;
+    return `<tr class="${cls}"><td>${r.seq}</td><td>${esc(r.station)}</td><td>${badge}</td>
+      <td class="r">${qtyCell}</td><td>${esc(who)}</td><td class="r" style="white-space:nowrap">${minCell}</td><td>${last}</td>${closeCell}</tr>`;
   }).join("");
   $("#pgTable").innerHTML = `<table>${head}${body}</table>`;
   if (canClose) Floor.bindRoute($("#pgTable"), () => Admin.showProgressDetail(wo));
@@ -2734,7 +2738,6 @@ Admin.loadWoIncidents = async function (wo) {
   const card = $("#pgIncCard"), box = $("#pgIncidents");
   if (!card) return;
   card.classList.remove("hide");
-  const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const safe = String(wo).replace(/[,()*%]/g, "");
   const { data, error } = await sb.from("incidents")
     .select("category,content,status,created_at,employees(name,team)")
@@ -2744,7 +2747,7 @@ Admin.loadWoIncidents = async function (wo) {
   const rows = data || [];
   if (!rows.length) {
     box.innerHTML = `<p class="muted">${t("pg_no_inc")}</p>
-      <p class="muted" style="font-size:13px">${t("pg_inc_note", { wo })}</p>`;
+      <p class="muted" style="font-size:13px">${t("pg_inc_note", { wo: esc(wo) })}</p>`;
     return;
   }
   box.innerHTML = rows.map((r) => {
@@ -2756,10 +2759,12 @@ Admin.loadWoIncidents = async function (wo) {
       <div class="job-sub" style="white-space:pre-wrap;color:var(--txt)">${esc(r.content)}</div>
       <div class="job-sub">${esc(e.name)}${e.team ? `（${esc(e.team)}）` : ""} · ${fmtDate(r.created_at)} ${fmtTime(r.created_at)}</div>
     </div>`;
-  }).join("") + `<p class="muted" style="font-size:13px;margin:8px 0 0">${t("pg_inc_note", { wo })}</p>`;
+  }).join("") + `<p class="muted" style="font-size:13px;margin:8px 0 0">${t("pg_inc_note", { wo: esc(wo) })}</p>`;
 };
 
 // ---------- 員工管理 ----------
+Object.assign(window.I18N.zh, { emp_off_self: "不能停用自己的帳號", emp_off_ask: "停用「{n}」？\n\n停用後不能登入，正在用的畫面也會被登出；以前的報工紀錄都會保留。之後可以再打勾恢復。" });
+Object.assign(window.I18N.vi, { emp_off_self: "Không thể ngừng tài khoản của chính mình", emp_off_ask: "Ngừng tài khoản «{n}»?\n\nSau khi ngừng sẽ không đăng nhập được, màn hình đang dùng cũng bị đăng xuất; dữ liệu cũ vẫn giữ. Có thể đánh dấu lại để khôi phục." });
 Admin.loadEmployees = async function () {
   const { data, error } = await sb.from("employees").select("*").order("created_at");
   if (error) return toast(t("err") + ": " + error.message, "err");
@@ -2770,12 +2775,12 @@ Admin.loadEmployees = async function () {
     <th>${t("active")}</th><th>${t("actions")}</th></tr>`;
   const body = rows.map((e) => `
     <tr data-id="${e.id}">
-      <td>${e.account}</td>
-      <td><input class="cell" data-f="name" value="${e.name || ""}"></td>
-      <td><input class="cell" data-f="team" value="${e.team || ""}"></td>
+      <td>${esc(e.account)}</td>
+      <td><input class="cell" data-f="name" value="${esc(e.name)}"></td>
+      <td><input class="cell" data-f="team" value="${esc(e.team)}"></td>
       <td><select class="cell" data-f="role">
         <option value="員工" ${e.role === "員工" ? "selected" : ""}>${t("employee")}</option>
-        <option value="組長" ${e.role === "組長" ? "selected" : ""}>${t("leader")}</option>
+        ${e.role === "組長" ? `<option value="組長" selected>${t("leader")}</option>` : ""}
         <option value="主管" ${e.role === "主管" ? "selected" : ""}>${t("manager")}</option>
       </select></td>
       <td><select class="cell" data-f="lang">
@@ -2817,8 +2822,12 @@ Admin.loadEmployees = async function () {
       const id = tr.dataset.id;
       const f = inp.dataset.f;
       const val = inp.type === "checkbox" ? inp.checked : inp.value;
+      if (f === "active" && !val) {
+        if (id === App.ME.id) { inp.checked = true; return toast(t("emp_off_self"), "err"); }
+        if (!confirm(t("emp_off_ask", { n: tr.querySelector('[data-f="name"]').value }))) { inp.checked = true; return; }
+      }
       const { error } = await sb.from("employees").update({ [f]: val }).eq("id", id);
-      if (error) toast(t("err") + ": " + error.message, "err");
+      if (error) { toast(friendlyErr(error), "err"); Admin.loadEmployees(); }
       else toast(t("saved"), "ok");
     };
   });
@@ -3173,7 +3182,7 @@ Admin.loadOverview = async function () {
   if (rows.length === 0) { $("#ovTable").innerHTML = `<p class="muted">${t("no_data")}</p>`; return; }
   const head = `<tr><th>#</th><th>${t("name")}</th><th>${t("team")}</th><th class="r">${t("month_score")}</th></tr>`;
   const body = rows.map((r, i) =>
-    `<tr><td>${i + 1}</td><td>${r.name}</td><td>${r.team || ""}</td><td class="r">${Number(r.total).toFixed(2)}</td></tr>`
+    `<tr><td>${i + 1}</td><td>${esc(r.name)}</td><td>${esc(r.team)}</td><td class="r">${Number(r.total).toFixed(2)}</td></tr>`
   ).join("");
   $("#ovTable").innerHTML = `<table>${head}${body}</table>`;
 };

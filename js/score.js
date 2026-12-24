@@ -25,7 +25,7 @@ Score.renderTeam = async function () {
   // 自己班組橫幅
   $("#myTeamBanner").innerHTML = myTeam
     ? `<div style="font-size:14px;color:var(--muted)">${t("your_team")}</div>
-       <div style="font-size:28px;font-weight:800;color:var(--primary)">${myTeam}</div>`
+       <div style="font-size:28px;font-weight:800;color:var(--primary)">${esc(myTeam)}</div>`
     : `<div class="muted">${t("your_team")}: -</div>`;
 
   const { data, error } = await sb.rpc("team_scores", { p_year: y, p_month: m, p_today: today });
@@ -39,7 +39,7 @@ Score.renderTeam = async function () {
   const body = rows.map((r) => {
     const mine = r.team === myTeam;
     return `<tr class="${mine ? "me-row" : ""}">
-      <td>${r.team}${mine ? " ◀" : ""}</td>
+      <td>${esc(r.team)}${mine ? " ◀" : ""}</td>
       <td class="r">${Number(r.today).toFixed(2)}</td>
       <td class="r">${Number(r.month).toFixed(2)}</td></tr>`;
   }).join("");

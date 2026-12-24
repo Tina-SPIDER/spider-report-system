@@ -96,16 +96,16 @@ Report.showReminder = function () {
     const paused = j.status === "paused";
     const _wo = (Report.woMap || {})[j.work_order_no] || {};
     const woLine = (_wo.customer || _wo.product_name)
-      ? `<div class="job-sub">${_wo.customer || ""}${_wo.product_name ? " · " + _wo.product_name : ""}</div>` : "";
+      ? `<div class="job-sub">${esc(_wo.customer)}${_wo.product_name ? " · " + esc(_wo.product_name) : ""}</div>` : "";
     const d = new Date(j.start_at), vi = App.ME && App.ME.lang === "vi";
     const old = beforeToday(j)
       ? `<div class="job-sub" style="color:#ff7a87;font-weight:700">${d.getMonth() + 1}/${d.getDate()} ${vi ? "đến giờ chưa kết thúc, hãy bấm kết thúc khi làm xong" : "開始，到現在還沒結束；做完請按結束"}${j.batch_id ? (vi ? "（báo công gộp）" : "（合併報工）") : ""}</div>` : "";
-    const wc = j.work_content ? `<div class="job-sub">📝 ${j.work_content}</div>` : "";
+    const wc = j.work_content ? `<div class="job-sub">📝 ${esc(j.work_content)}</div>` : "";
     return `<div class="job-card ${paused ? "paused" : ""}">
-      <div class="job-head"><strong>${j.work_order_no}</strong>
+      <div class="job-head"><strong>${esc(j.work_order_no)}</strong>
         <span class="badge ${paused ? "warn" : "go"}">${paused ? t("status_paused") : t("status_running")}</span></div>
       ${woLine}
-      <div class="job-sub">${stName}</div>${wc}${old}</div>`;
+      <div class="job-sub">${esc(stName)}</div>${wc}${old}</div>`;
   }).join("");
   $("#remindModal").classList.remove("hide");
   $("#btnRemindClose").onclick = () => $("#remindModal").classList.add("hide");
@@ -196,7 +196,7 @@ Report.fillNewStationSel = function () {
   const opts = ['<option value="">' + t("select_station") + "</option>"];
   Report.stationList().filter(Report.progOk).forEach((name) => {
     const v = String(name).replace(/"/g, "&quot;");
-    opts.push(`<option value="${v}">${name}</option>`);
+    opts.push(`<option value="${v}">${esc(name)}</option>`);
   });
   sel.innerHTML = opts.join("");
   sel.onchange = () => Report.toggleMachine();
@@ -216,7 +216,7 @@ Report.setupTemp = function (no) {
   const opts = ['<option value="">' + t("select_station") + "</option>"];
   Report.stationList().forEach((name) => {
     const v = String(name).replace(/"/g, "&quot;");
-    opts.push(`<option value="${v}">${name}</option>`);
+    opts.push(`<option value="${v}">${esc(name)}</option>`);
   });
   const sel = $("#selStation");
   sel.innerHTML = opts.join("");
@@ -229,7 +229,7 @@ Report.setupTemp = function (no) {
   const mopts = ['<option value="">' + t("select_machine") + "</option>"];
   Report.machineList().forEach((m) => {
     const v = String(m.code).replace(/"/g, "&quot;");
-    mopts.push(`<option value="${v}">${m.name}</option>`);
+    mopts.push(`<option value="${v}">${esc(m.name)}</option>`);
   });
   mopts.push(`<option value="__new__">${t("new_machine")}</option>`);
   const msel = $("#selMachine");
@@ -260,7 +260,7 @@ Report.queryWo = async function () {
     $("#woInfo").classList.add("hide");
     $("#woNotFound").classList.remove("hide");
     $("#woNotFound").innerHTML = `<div class="job-card" style="border-left-color:var(--warn)">
-      <div class="job-head"><strong>${t("wo_nf_title", { no: no.replace(/</g, "&lt;") })}</strong></div>
+      <div class="job-head"><strong>${t("wo_nf_title", { no: esc(no) })}</strong></div>
       <div class="job-sub">${t("wo_nf_hint")}</div>
       <div class="job-btns"><button id="btnTempStart" class="btn small go">⚡ ${t("wo_nf_btn")}</button></div></div>`;
     $("#btnTempStart").onclick = () => Report.setupTemp(no);
@@ -288,7 +288,7 @@ Report.queryWo = async function () {
   Report._routes.forEach((r) => {
     const v = String(r.station).replace(/"/g, "&quot;");
     // 代碼跟著選項走：同站名有好幾道時，才分得出他選的是哪一道
-    opts.push(`<option value="${v}" data-seq="${String(r.seq).replace(/"/g, "&quot;")}">${r.seq} ${r.station}${r.closed_at ? "　🔒" : ""}</option>`);
+    opts.push(`<option value="${v}" data-seq="${String(r.seq).replace(/"/g, "&quot;")}">${r.seq} ${esc(r.station)}${r.closed_at ? "　🔒" : ""}</option>`);
   });
   // 學習、製作程式不在途程裡，直接列出來（料還沒到也能先做程式）
   Report.TEMP_STATIONS.filter((n) => window.Learn && Learn.is(n) && Report.progOk(n) && !Report._routes.some((r) => r.station === n))
@@ -313,7 +313,7 @@ Report.queryWo = async function () {
   const mopts = ['<option value="">' + t("select_machine") + "</option>"];
   Report.machineList().forEach((m) => {
     const v = String(m.code).replace(/"/g, "&quot;");
-    mopts.push(`<option value="${v}">${m.name}</option>`);
+    mopts.push(`<option value="${v}">${esc(m.name)}</option>`);
   });
   mopts.push(`<option value="__new__">${t("new_machine")}</option>`);
   const msel = $("#selMachine");
@@ -730,13 +730,13 @@ Report.loadAssignments = async function () {
     const w = map[a.work_order_no] || {};
     const wo = String(a.work_order_no).replace(/"/g, "&quot;");
     const st = a.station ? String(a.station).replace(/"/g, "&quot;") : "";
-    const stTag = a.station ? ` · 🔧 ${a.station}` : "";
+    const stTag = a.station ? ` · 🔧 ${esc(a.station)}` : "";
     const dateTag = a.due_date ? `<span class="badge go">📅 ${a.due_date}</span>` : "";
-    const assigner = a.assigned_by && aMap[a.assigned_by] ? ` · ${t("assigner")}: ${aMap[a.assigned_by]}` : "";
+    const assigner = a.assigned_by && aMap[a.assigned_by] ? ` · ${t("assigner")}: ${esc(aMap[a.assigned_by])}` : "";
     return `<div class="job-card" style="border-left-color:var(--primary)">
-      <div class="job-head"><strong>${a.work_order_no}</strong>
+      <div class="job-head"><strong>${esc(a.work_order_no)}</strong>
         <button class="btn small primary" data-wo="${wo}" data-st="${st}">${t("act_report")}</button></div>
-      <div class="job-sub">${w.customer || ""} ${w.product_name || ""}${stTag}</div>
+      <div class="job-sub">${esc(w.customer)} ${esc(w.product_name)}${stTag}</div>
       ${dateTag || assigner ? `<div class="job-sub">${dateTag}${assigner}</div>` : ""}</div>`;
   }).join("") + (doneCount
     ? `<p class="muted" style="font-size:14px;margin:8px 0 0">${t("as_done_hidden", { n: doneCount })}</p>` : "");
@@ -802,8 +802,8 @@ Report.renderRunning = function () {
     const paused = j.status === "paused";
     const _wo = (Report.woMap || {})[j.work_order_no] || {};
     const woLine = (_wo.customer || _wo.product_name)
-      ? `<div class="job-sub">${_wo.customer || ""}${_wo.product_name ? " · " + _wo.product_name : ""}</div>` : "";
-    const wc = j.work_content ? `<div class="job-sub">📝 ${j.work_content}</div>` : "";
+      ? `<div class="job-sub">${esc(_wo.customer)}${_wo.product_name ? " · " + esc(_wo.product_name) : ""}</div>` : "";
+    const wc = j.work_content ? `<div class="job-sub">📝 ${esc(j.work_content)}</div>` : "";
     // 逾時警示（進行中超過 8 小時，多半忘了結束）
     const mins = (Date.now() - new Date(j.start_at).getTime()) / 60000 - Number(j.paused_minutes || 0);
     const over = j.status !== "paused" && mins > 480;
@@ -840,15 +840,15 @@ Report.renderRunning = function () {
     return `
     <div class="job-card ${paused ? "paused" : ""}${over ? " over" : ""}${flash}" data-id="${j.id}">
       <div class="job-head">
-        <strong>${j.work_order_no}</strong>
+        <strong>${esc(j.work_order_no)}</strong>
         <span class="badge ${paused ? "warn" : "go"}">${paused ? t("status_paused") : t("status_running")}</span>${kindTag}${overTag}
       </div>
       ${woLine}
-      <div class="job-sub">${stName}</div>
+      <div class="job-sub">${esc(stName)}</div>
       ${wc}
       ${phaseBox}
-      ${window.Learn && Learn.needsProg(j.station) ? `<div class="job-sub" data-lastprog="${j.work_order_no}"></div>
-      ${j.phase == null ? `<button class="btn small ghost ln-prog" data-act="prog" data-wo="${j.work_order_no}" data-st="${j.station}">${t("ln_prog_btn")}（${Learn.progStation(j.station).split("-")[1]}）</button>` : ""}` : ""}
+      ${window.Learn && Learn.needsProg(j.station) ? `<div class="job-sub" data-lastprog="${esc(j.work_order_no)}"></div>
+      ${j.phase == null ? `<button class="btn small ghost ln-prog" data-act="prog" data-wo="${esc(j.work_order_no)}" data-st="${esc(j.station)}">${t("ln_prog_btn")}（${Learn.progStation(j.station).split("-")[1]}）</button>` : ""}` : ""}
       <div class="job-timer" data-timer>${t("elapsed")}: …</div>
       <div class="job-btns">
         ${drawBtn}
@@ -1039,7 +1039,7 @@ Report.askEndPhase = function (j) {
   const setupOnly = !Number(j.run_minutes) && !Number(j.inspect_minutes);
   const c = Batch.modal(`
     <h3>${t(j.phase === 3 ? "bt_ep_title3" : "bt_ep_title")}</h3>
-    <p class="muted" style="font-size:14px;margin:0 0 12px">${j.work_order_no}　${t("bt_ep_sub")}</p>
+    <p class="muted" style="font-size:14px;margin:0 0 12px">${esc(j.work_order_no)}　${t("bt_ep_sub")}</p>
     <div class="rw-opts">
       <button type="button" class="btn ghost rw-opt" data-go="next">▶ ${t(j.phase === 3 ? "bt_ep_next3" : "bt_ep_next")}<small>${t("bt_ep_next_sub")}</small></button>
       ${setupOnly ? `<button type="button" class="btn ghost rw-opt" data-go="setup">🔧 ${t(j.phase === 3 ? "jp_in_only" : "jp_setup_only")}<small>${t("jp_setup_only_sub")}</small></button>` : ""}

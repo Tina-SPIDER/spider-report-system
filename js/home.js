@@ -235,7 +235,7 @@ Home.calcLoad = async function (empIds) {
   const [{ data: wos }, { data: routes }, { data: jobs }] = await Promise.all([
     sb.from("work_orders").select("work_order_no,sku,qty,customer,product_name").in("work_order_no", nos),
     sb.from("work_order_routes").select("work_order_no,station,station_type,std_minutes").in("work_order_no", nos),
-    App.fetchIn(nos, (part) => sb.from("jobs").select("work_order_no,station,qty,work_minutes,alloc_minutes,status").eq("status", "done").in("work_order_no", part).order("id")).then((data) => ({ data }), () => ({ data: [] })),
+    !App.isBoss() ? App.doneJobs(nos).then((data) => ({ data })) : App.fetchIn(nos, (part) => sb.from("jobs").select("work_order_no,station,qty,work_minutes,alloc_minutes,status").eq("status", "done").in("work_order_no", part).order("id")).then((data) => ({ data }), () => ({ data: [] })),
   ]);
   const woMap = {}; (wos || []).forEach((w) => (woMap[w.work_order_no] = w));
   const routeMap = {}, stdOf = {};
