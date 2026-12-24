@@ -26,7 +26,7 @@ window.NowBoard = (() => {
     const d = new Date(now), m = d.getHours() * 60 + d.getMinutes();
     return m >= 720 && m < 780 ? '午休' : m >= 1080 && m < 1110 ? '晚餐' : '';
   }
-  const hm = (ms) => { const m = Math.max(0, Math.floor(ms / 60000)); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
+  const hm = (ms) => { const m = Math.max(0, Math.floor(ms / 60000)); const h = Math.floor(m / 60), r = m % 60; return h ? `${h} 小時${r ? ` ${r} 分` : ''}` : `${r} 分`; };
 
   function cards(now) {
     const by = {}; (B.running || []).forEach((j) => (by[j.emp] = by[j.emp] || []).push(j));
@@ -81,16 +81,24 @@ window.NowBoard = (() => {
 
   const style = document.createElement('style');
   style.textContent = `
-    .nw{height:100%;display:grid;gap:.5em;background:#222;padding:.5em;font-size:min(1.12vw,2vh);min-height:0}
+    .nw{height:100%;display:grid;gap:.5em;background:var(--nw-bg,var(--bg,#c3e0d3));padding:.5em;font-size:min(1.12vw,2vh);min-height:0}
     .nw.rows4{font-size:min(1vw,1.55vh)} .nw.rows5{font-size:min(.9vw,1.25vh)}
-    .nw-c{display:flex;flex-direction:column;overflow:hidden;min-height:0;background:#555;color:#fff;--sub:#ddd;--rule:#777}
-    .nw-c.run{background:#1d6b3a;--sub:#cfe8d8;--rule:#4a8f64}
-    .nw-c.pause{background:#ffb300;color:#111;--sub:#5a4300;--rule:#d99800}
-    .nw-c.pm{background:#1f4e8c;--sub:#d4e3f7;--rule:#4a77b0}
-    .nw-c.abn{background:#d50000;--sub:#ffd9d9;--rule:#ff6b6b;border:.28em solid #d50000;animation:nwBlink 1.2s steps(1) infinite}
+    .nw-c{display:flex;flex-direction:column;overflow:hidden;min-height:0;background:var(--card,#fff);color:var(--text,#1b2b26);--sub:var(--muted,#556b63);--rule:var(--border,#dde5e2);--h:var(--card-inner,#dfe6e3);border:.16em solid var(--h)}
+    .nw-c.run{background:var(--nw-run-bg,#e3f7ec);color:#10331f;--sub:#3d6b51;--rule:#c4e8d3;--h:var(--nw-run-h,#a8e3c1)}
+    :root[data-mode="dark"] .nw-c.run{color:var(--text);--sub:var(--muted);--rule:var(--border)}
+    .nw-c.pause{background:var(--nw-pause-bg,#fff6d6);color:#3d2c00;--sub:#6b5408;--rule:#f3e2a0;--h:var(--nw-pause-h,#ffd54a)}
+    :root[data-mode="dark"] .nw-c.pause{color:var(--text);--sub:var(--muted);--rule:var(--border)}
+    .nw-c.pm{background:var(--nw-pm-bg,#e6f0fd);color:#11294d;--sub:#3f5c85;--rule:#c8ddf7;--h:var(--nw-pm-h,#b4d2f8)}
+    :root[data-mode="dark"] .nw-c.pm{color:var(--text);--sub:var(--muted);--rule:var(--border)}
+    /* 異常要遠遠就看到：整張大紅、黃框閃爍 */
+    .nw-c.abn{background:#d50000;color:#fff;--sub:#fff;--rule:#ff6b6b;--h:#8f0000;border:.45em solid #8f0000;animation:nwBlink 1.2s steps(1) infinite}
     @keyframes nwBlink{50%{border-color:#ffea00}}
-    .nw-h{display:flex;justify-content:space-between;align-items:center;gap:.5em;padding:.2em .6em;background:rgba(0,0,0,.25);font-weight:700;font-size:1.1em;white-space:nowrap}
+    .nw-h{display:flex;justify-content:space-between;align-items:center;gap:.5em;padding:.2em .6em;background:var(--h);font-weight:700;font-size:1.1em;white-space:nowrap}
     .nw-h .n{font-size:1.35em}.nw-h small{font-size:.55em;margin-left:.5em;font-weight:400}
+    /* 整張卡片就是燈號：綠＝工作中、黃＝暫停、紅＝異常（上面那段）、灰＝未報工／休息 */
+    :root .nw .nw-c.run,:root .nw .nw-c.pm{background:#137A3A;color:#fff;--sub:#D3F5DF;--rule:rgba(255,255,255,.25);--h:#0B5527;border-color:#22C55E}
+    :root .nw .nw-c.pause{background:#FACC15;color:#1F1600;--sub:#4A3800;--rule:rgba(0,0,0,.2);--h:#E0AD00;border-color:#E0AD00}
+    :root .nw .nw-c.idle{background:#3A465C;color:#fff;--sub:#D5DCE8;--rule:rgba(255,255,255,.2);--h:#2A3446;border-color:#56647E}
     .nw-b{flex:1;min-height:0;padding:.3em .6em;display:flex;flex-direction:column}
     .nw-r{display:flex;gap:.6em;border-bottom:1px solid var(--rule);padding:.08em 0;line-height:1.3}
     .nw-r i{font-style:normal;color:var(--sub);width:3em;flex:none;font-size:.85em;padding-top:.1em}

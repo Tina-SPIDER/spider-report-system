@@ -12,7 +12,7 @@
    ============================================================ */
 (function (root) {
   const LUNCH = [720, 780], DINNER = [1080, 1110], OT_START = 1020, OT_END = 1230, LATEST = 1260, FULL_MIN = 420;
-  const TARGET = { yield: 99, deliv: 80 };
+  const TARGET = { yield: 95, deliv: 80 };
   const ov = (a, b, r) => Math.max(0, Math.min(b, r[1]) - Math.max(a, r[0]));
   const floorHalf = (h) => Math.floor(h * 2 + 1e-9) / 2;
   const d10 = (x) => String(x).slice(0, 10);
@@ -61,11 +61,11 @@
   // 四個期間：今天／昨天（前一個上班日）／上週／上上週（週一～週日）
   function periods(P) {
     const t = P.today, wd = (P.workdays || []).filter((d) => d <= t);
-    const prev = wd.filter((d) => d < t).pop() || addD(t, -1);
+    const prev = wd.filter((d) => d < t && isWorkday(P, d)).pop() || addD(t, -1);   // 週末有人加班不算「前一工作日」
     const m0 = monday(t), w1 = addD(m0, -7), w2 = addD(m0, -14);
     return [
       { key: 'today', label: '今天', short: '今天', sub: `${md(t)}（${wk(t)}）`, from: t, to: t, day: true },
-      { key: 'prev', label: prev === addD(t, -1) ? '昨天' : '前一工作日', short: '昨天', sub: `${md(prev)}（${wk(prev)}）`, from: prev, to: prev, day: true },
+      { key: 'prev', label: prev === addD(t, -1) ? '昨天' : '前一工作日', short: prev === addD(t, -1) ? '昨天' : `週${'日一二三四五六'[parse(prev).getDay()]}`, sub: `${md(prev)}（${wk(prev)}）`, from: prev, to: prev, day: true },
       { key: 'w1', label: '上週', short: '上週', sub: `${md(w1)}–${md(addD(w1, 6))}`, from: w1, to: addD(w1, 6) },
       { key: 'w2', label: '上上週', short: '上上週', sub: `${md(w2)}–${md(addD(w2, 6))}`, from: w2, to: addD(w2, 6) },
     ];
