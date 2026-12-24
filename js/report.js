@@ -1268,7 +1268,7 @@ Report.loadResume = async function () {
   let box = $("#resumeList");
   if (!box) { box = document.createElement("div"); box.id = "resumeList"; $("#runningList").before(box); }
   const since = new Date(Date.now() - 7 * 864e5).toISOString();
-  const { data, error } = await sb.from("jobs").select("work_order_no,station,machine,route_seq,status,work_content,progress_pct,start_at")
+  const { data, error } = await sb.from("jobs").select("work_order_no,station,machine,route_seq,status,work_content,note,batch_id,progress_pct,start_at")
     .eq("employee_id", App.ME.id).neq("status", "void").gte("start_at", since).order("start_at", { ascending: false });
   if (error) return;
   const seen = new Set(), list = [];
@@ -1276,11 +1276,16 @@ Report.loadResume = async function () {
     const k = j.work_order_no + "|" + j.station + "|" + (j.route_seq || "");
     if (seen.has(k)) return;
     seen.add(k);
-    if (j.status === "done" && String(j.work_content || "").startsWith(Report.CD_MARK)) list.push(j);
+    if (j.status !== "done") return;
+    const mark = String((j.batch_id ? j.note : j.work_content) || "").startsWith(Report.CD_MARK);
+    if (!mark || (j.batch_id && j.progress_pct === 100)) return;
+    const same = j.batch_id && list.find((x) => x.batch_id === j.batch_id);   // 合併報工：同一批併成一張卡
+    if (same) return same.items.push(j);
+    list.push(Object.assign(j, { items: [j] }));
   });
   box.innerHTML = !list.length ? "" : `<p class="muted" style="margin:0 0 6px">${t("cd_resume_h")}</p>` + list.map((j, i) => `
     <div class="job-card paused">
-      <div class="job-head"><strong>${esc(j.work_order_no)}</strong>${j.progress_pct != null ? `<span class="badge mute">${j.progress_pct}%</span>` : ""}</div>
+      <div class="job-head"><strong>${esc(j.items.map((x) => x.work_order_no).join("、"))}</strong>${j.items.length === 1 && j.progress_pct != null ? `<span class="badge mute">${j.progress_pct}%</span>` : ""}</div>
       <div class="job-sub">${esc(window.stName(j.station))}${j.machine ? " · 🛠 " + esc(j.machine) : ""}</div>
       <div class="job-btns"><button class="btn small primary" data-resume="${i}">▶ ${t("cd_resume")}</button></div>
     </div>`).join("");
@@ -1289,6 +1294,7 @@ Report.loadResume = async function () {
 
 // 幫他把工單、工站、機台帶好，再走平常的「開始」（自主檢、數量檢查照舊）
 Report.resumeDay = async function (j) {
+  if (j.batch_id) return Report.resumeBatch(j);
   $("#inWoNo").value = j.work_order_no;
   await Report.queryWo();
   const sel = $("#selStation"), opts = [...sel.options];
@@ -1305,3 +1311,23 @@ Report.resumeDay = async function (j) {
   if (m) mc.value = m.value;
   await Report.start();
 };
+
+// 合併報工繼續做：同樣的工單、工站、機台開一批（只有自己，同事按「加入」）
+Report.resumeBatch = App.once("resumeBatch", null, async function (j) {
+  const seqs = {};
+  j.items.forEach((x) => { if (x.route_seq) seqs[x.work_order_no] = String(x.route_seq); });
+  let wos = j.items.map((x) => x.work_order_no);
+  if (window.SelfCheck && window.Batch && !Batch.mode(j.station)) {
+    const ok = await SelfCheck.gate(wos.map((w) => ({ wo: w, seq: seqs[w] || null })), j.station, null, null);
+    if (!ok) return;
+    wos = wos.filter((w) => ok.includes(w));
+    if (!wos.length) return;
+  }
+  const { data, error } = await sb.rpc("batch_start", {
+    p_station: j.station, p_machine: j.machine || null, p_wos: wos, p_members: [],
+    p_trip: null, p_content: null, p_kinds: {}, p_seqs: seqs, p_phase: 0,
+  });
+  if (error) return toast(Batch.msg(error).text, "err");
+  toast(t("bt_started", { no: data.batch_no }), "ok");
+  await Batch.refreshMachines(); await Batch.load(); await Report.loadRunning();
+});

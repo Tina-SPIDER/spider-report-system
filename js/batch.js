@@ -272,6 +272,7 @@ Object.assign(window.I18N.vi, {
           <button class="btn small ghost" data-act="change">${t("bt_change")}</button>
           <button class="btn small ghost" data-act="members">${t("bt_members")}</button>
           <button class="btn small primary" data-act="end">${t(B.hasPhase(b) ? "bt_quit_batch" : "bt_end")}</button>
+          ${B.canCloseDay(b) ? `<button class="btn small ghost" data-act="closeday">🌙 ${t("cd_btn")}</button>` : ""}
         </div>
       </div>`;
     }).join("");
@@ -298,6 +299,7 @@ Object.assign(window.I18N.vi, {
         return;
       }
       if (act === "prog") return Learn.batchProg(b);
+      if (act === "closeday") return B.openCloseDay(b);
       if (act === "end") return B.hasPhase(b) && (b.phase === 0 || b.phase === 3) ? B.askEndPhase(b) : B.openEnd(b);
       if (act === "change") return B.openChange(b, []);
       if (act === "members") return B.openMembers(b);
@@ -565,7 +567,7 @@ Object.assign(window.I18N.vi, {
       v = Math.max(0, Math.round(v * 100) / 100); used += v; return v;
     });
   };
-  B.qtyForm = async function (b, title, okLabel, onOk) {
+  B.qtyForm = async function (b, title, okLabel, onOk, closing) {
     const os = !!b.trip, n = (b.members || []).filter((m) => !m.left_at).length;
     // 資料庫升到 v135 才有這個函式：有＝填整批總數、系統分；沒有＝照舊填每人自己的份
     let ppl = null;
@@ -580,7 +582,7 @@ Object.assign(window.I18N.vi, {
         <div class="bt-pctbtns">${[100, 90, 80, 70, 60, 50, 40, 30, 20, 10].map((p) => `<button type="button" class="btn small ghost" data-pctall="${p}">${p}%</button>`).join("")}</div>
         <div class="muted" style="font-size:13px">${t("bt_pct_all_hint")}</div></div>` : ""}
       ${(b.items || []).map((i, k) => {
-        const d = B.defProc(b, i);
+        const d = closing ? 0 : B.defProc(b, i);       // 下班收工：填今天做的，預設 0
         return `<div class="bt-item" data-k="${k}">
           <div><strong>${esc(B.woName(i.wo))}</strong>${i.seq && !os ? ` <span class="badge mute">${esc(i.seq)}</span>` : ""} <span class="muted" style="font-size:13px">${esc(i.product || "")}</span></div>
           <div class="muted" style="font-size:13px">${os ? t("bt_wo_out", { o: Number(i.out || 0) }) + (i.wo_qty != null ? "・" + t("bt_qty") + " " + i.wo_qty : "") : (i.wo_qty != null ? t("bt_wo_total", { q: i.wo_qty, d: Number(i.done || 0) }) : "")}</div>
@@ -588,7 +590,7 @@ Object.assign(window.I18N.vi, {
             ${os ? `
               <label>${t(b.trip === "os_send" ? "bt_os_qty_send" : "bt_os_qty_back")}<input type="number" inputmode="decimal" min="0" data-f="qty" value="${d}"></label>
               ${b.trip === "os_back" ? `<label>${t("bt_os_ng")}<input type="number" inputmode="decimal" min="0" data-f="ng" value="0"></label>` : ""}` : `
-              <label>${t(ppl ? "bt_proc_all" : "bt_proc")} *<input type="number" inputmode="decimal" min="0" data-f="proc" value="${d}"></label>
+              <label${closing ? ' class="hide"' : ""}>${t(ppl ? "bt_proc_all" : "bt_proc")} *<input type="number" inputmode="decimal" min="0" data-f="proc" value="${d}"></label>
               <label>${t(ppl ? "bt_ok_all" : "bt_ok_qty")}<input type="number" inputmode="decimal" min="0" data-f="qty" value="${d}"></label>
               <label>${t(ppl ? "bt_scrap_all" : "bt_scrap")}<input type="number" inputmode="decimal" min="0" data-f="scrap" value="0"></label>
               <label>${t("bt_pct")} *<select data-f="pct">${pcts.map((p) => `<option value="${p}">${p === "" ? t("bt_pct_pick") : p + "%"}</option>`).join("")}</select></label>`}
@@ -649,8 +651,8 @@ Object.assign(window.I18N.vi, {
           }
           items.push(it);
         } else {
-          const pr = num(v("proc")), qy = num(v("qty")) || 0, sc = num(v("scrap")) || 0;
-          if (!pr || pr <= 0) err = err || t("bt_err_proc", { wo: i.wo });
+          const qy = num(v("qty")) || 0, sc = num(v("scrap")) || 0, pr = closing ? qy + sc : num(v("proc"));
+          if (!closing && (!pr || pr <= 0)) err = err || t("bt_err_proc", { wo: i.wo });
           else if (qy + sc > pr) err = err || t("bt_err_sum", { wo: i.wo });
           else if (v("pct") === "") err = err || t("bt_err_pct", { wo: i.wo });   // 完成度必填（跟單張報工一樣）
           items.push({ wo: i.wo, proc: pr, qty: qy, scrap: sc, pct: v("pct") === "" ? null : Number(v("pct")) });
@@ -728,6 +730,17 @@ Object.assign(window.I18N.vi, {
         B.load();
       }
     }));
+  };
+
+  // 下班收工：整批一起收。今天做幾顆填幾顆（可以 0），隔天按「繼續做」
+  B.canCloseDay = (b) => !b.trip && b.station !== "巡檢" && b.station !== "協助生產管理" && !(window.Learn && Learn.is(b.station));
+  B.openCloseDay = function (b) {
+    B.qtyForm(b, t("cd_title"), t("cd_btn"), async (items, due, note) => {
+      const r = await B.rpc("batch_close_day", { p_batch: b.id, p_items: items, p_note: Report.CD_MARK + (note || "") });
+      toast(t("bt_ended", { no: r.batch_no, m: r1(r.work_minutes) }), "ok");
+      await B.refreshMachines(); await B.load();
+      if (window.Report && Report.loadRunning) Report.loadRunning();
+    }, true);
   };
 
   B.openEnd = function (b) {
