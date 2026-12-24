@@ -36,11 +36,13 @@
       ${(list || []).map((s) => `<label style="${opt}"><input type="checkbox" data-st="${esc(s.station)}" style="${chk}"><span><b>${esc(s.station)}</b><div class="muted" style="font-size:13px">${esc(s.people.map((p) => p.name).join("、"))}　${esc(s.day)}</div></span></label>`).join("")}
       <label style="${opt}"><input type="checkbox" data-unsure style="${chk}"><span>${tx("unsure")}</span></label>
       ${canR ? qtyBox(max) : ""}
+      <div data-photo></div>
       <div data-err style="color:#ff7a87;margin-top:8px"></div>
       <button type="button" class="btn go" data-send="go" style="width:100%;margin-top:10px;font-size:19px;padding:14px">${tx("send")}</button>
       <button type="button" class="btn ghost" data-send="later" style="width:100%;margin-top:8px">${tx("later")}</button></div>`;
     document.body.appendChild(m);
     const q = (s) => m.querySelector(s);
+    const shot = window.Photo ? Photo.picker(q("[data-photo]"), 3) : null;
     m.querySelectorAll("[data-send]").forEach((btn) => (btn.onclick = async () => {
       const busy = (on) => m.querySelectorAll("[data-send]").forEach((b) => (b.disabled = on));
       const sts = [...m.querySelectorAll("[data-st]:checked")].map((c) => c.dataset.st), unsure = q("[data-unsure]").checked;
@@ -54,11 +56,49 @@
         if (!q("[data-close]")) { const b = document.createElement("button"); b.type = "button"; b.className = "btn ghost"; b.dataset.close = "1"; b.style.cssText = "width:100%;margin-top:8px"; b.textContent = tx("close"); b.onclick = () => m.remove(); btn.parentNode.appendChild(b); }
         return;
       }
+      if (shot && r.data) shot.send({ report_id: r.data.id, work_order_no: abn.work_order_no });
       m.remove();
       const no = r.data && r.data.rework_wo;
       if (btn.dataset.send === "later") return toast(no ? fill("made", { no }) : tx("sentOnly"), "ok");
       await (no ? R.startOrder(abn, no) : R.start(abn));
     }));
+  };
+
+  // 異常修整也要回報（v152）：勾是哪一站、寫狀況 → 主管確認後開紅單。回傳 true＝可以開工，false＝取消
+  Object.assign(TX.zh, { rTitle: "重工：是哪一站的問題？", tTitle: "異常修整：是哪一站的問題？", tNote: "什麼狀況？（必填）", tNoteNeed: "請寫一下什麼狀況", tSend: "送出並開始", tSent: "已送給主管" });
+  Object.assign(TX.vi, { rTitle: "Làm lại: lỗi ở công đoạn nào?", tTitle: "Sửa lỗi: lỗi ở công đoạn nào?", tNote: "Tình trạng thế nào? (bắt buộc)", tNoteNeed: "Hãy ghi tình trạng", tSend: "Gửi và bắt đầu", tSent: "Đã gửi quản lý" });
+  R.touchup = async function (wo, station, kind = "touchup") {
+    const { data: list, error } = await sb.rpc("rework_stations", { p_wo: wo });
+    if (error) return true;                              // 資料庫還沒升級：照舊開工
+    return new Promise((res) => {
+      const m = document.createElement("div");
+      m.id = "rwModal";
+      m.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:90;display:flex;align-items:center;justify-content:center;padding:14px";
+      m.innerHTML = `<div style="${box}"><h3 style="margin:0">${kind === "rework" ? "🔁 " + tx("rTitle") : "🔧 " + tx("tTitle")}</h3><div class="muted">${esc(wo)}　${tx("sub")}</div>
+        ${(list || []).map((s) => `<label style="${opt}"><input type="checkbox" data-st="${esc(s.station)}" style="${chk}"><span><b>${esc(s.station)}</b><div class="muted" style="font-size:13px">${esc(s.people.map((p) => p.name).join("、"))}　${esc(s.day)}</div></span></label>`).join("")}
+        <label style="${opt}"><input type="checkbox" data-unsure style="${chk}"><span>${tx("unsure")}</span></label>
+        <div style="font-weight:700;margin-top:14px">${tx("tNote")}</div><textarea data-note rows="3" style="width:100%;box-sizing:border-box;font-size:18px;padding:10px;margin-top:6px"></textarea>
+        <div data-photo></div>
+        <div data-err style="color:#ff7a87;margin-top:8px"></div>
+        <button type="button" class="btn go" data-go style="width:100%;margin-top:10px;font-size:19px;padding:14px">▶ ${tx("tSend")}</button>
+        <button type="button" class="btn ghost" data-x style="width:100%;margin-top:8px">${tx("cancel")}</button></div>`;
+      document.body.appendChild(m);
+      const q = (s) => m.querySelector(s), go = q("[data-go]"), err = q("[data-err]");
+      const done = (ok) => { m.remove(); res(ok); };
+      const shot = window.Photo ? Photo.picker(q("[data-photo]"), 3) : null;
+      q("[data-x]").onclick = () => done(false);
+      go.onclick = async () => {
+        const sts = [...m.querySelectorAll("[data-st]:checked")].map((c) => c.dataset.st), unsure = q("[data-unsure]").checked, note = q("[data-note]").value.trim();
+        if (!sts.length && !unsure) { err.textContent = tx("pick"); return; }
+        if (!note) { err.textContent = tx("tNoteNeed"); return; }
+        go.disabled = true;
+        const r = await sb.rpc("touchup_report", { p_wo: wo, p_stations: sts, p_unsure: unsure, p_note: station + "：" + note, p_kind: kind });
+        if (r.error && r.error.code !== "PGRST202") { go.disabled = false; err.textContent = tx("fail"); return; }
+        if (!r.error) toast(tx("tSent"), "ok");
+        if (!r.error && shot && r.data) shot.send({ report_id: r.data.id, work_order_no: wo });
+        done(true);
+      };
+    });
   };
 
   // 有 R 單：結束異常計時 → 照自己上次做原單的工站、機台開 R 單 → 原單那筆暫停（免得兩筆同時計時）
@@ -88,19 +128,27 @@
     m.id = "rwModal";
     m.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:90;display:flex;align-items:center;justify-content:center;padding:14px";
     m.innerHTML = `<div style="${box}"><h3 style="margin:0">🔁 ${esc(cur.work_order_no)}　${esc(station)}</h3>${qtyBox(max)}
+      <div style="font-weight:700;margin-top:14px">${tx("tNote")}</div><textarea data-note rows="3" style="width:100%;box-sizing:border-box;font-size:18px;padding:10px;margin-top:6px"></textarea>
+      <div data-photo></div>
       <div data-err style="color:#ff7a87;margin-top:8px"></div>
       <button type="button" class="btn go" data-go style="width:100%;margin-top:10px;font-size:19px;padding:14px">▶ ${tx("go")}</button>
       <button type="button" class="btn ghost" data-x style="width:100%;margin-top:8px">${tx("cancel")}</button></div>`;
     document.body.appendChild(m);
     const go = m.querySelector("[data-go]"), err = m.querySelector("[data-err]");
+    const shot = window.Photo ? Photo.picker(m.querySelector("[data-photo]"), 3) : null;
     m.querySelector("[data-x]").onclick = () => m.remove();
     go.onclick = async () => {
       const n = readQty(m.querySelector("[data-qty]"), max);
       if (!n) { err.textContent = fill("qtyNeed", { m: max || "" }); return; }
+      const note = m.querySelector("[data-note]").value.trim();
+      if (!note) { err.textContent = tx("tNoteNeed"); return; }
       go.disabled = true;
-      const r = await sb.rpc("rework_open", { p_wo: cur.work_order_no, p_station: station, p_qty: n });
+      const args = { p_wo: cur.work_order_no, p_station: station, p_qty: n };
+      let r = await sb.rpc("rework_open", Object.assign({ p_note: station + "：" + note }, args));
+      if (r.error && r.error.code === "PGRST202") r = await sb.rpc("rework_open", args);   // 資料庫還沒跑 v152
       if (r.error) { go.disabled = false; err.textContent = friendlyErr(r.error); return; }
       const no = r.data.rework_wo;
+      if (shot) shot.send({ report_id: r.data.id, work_order_no: cur.work_order_no });
       m.remove();
       $("#inWoNo").value = no;
       await Report.queryWo();
@@ -140,30 +188,37 @@
     const wrap = document.createElement("div");
     wrap.id = "rwBox";
     const when = (d) => { const x = new Date(d); return `${x.getMonth() + 1}/${x.getDate()} ${String(x.getHours()).padStart(2, "0")}:${String(x.getMinutes()).padStart(2, "0")}`; };
-    // 勾「不確定」時沒指定站：讓主管從整張工單做過的人裡挑
+    // 紅單開給誰由主管決定：列出整張工單做過的每一站（B 站發現、可能是 A 站的錯）
     const all = {};
-    await Promise.all(data.filter((r) => r.unsure).map(async (r) => { all[r.id] = (await sb.rpc("rework_stations", { p_wo: r.work_order_no })).data || []; }));
-    wrap.innerHTML = `<h3 style="margin:0 0 8px">🔁 重工回報（${data.length}）</h3>` + data.map((r) => {
-      const list = r.unsure ? all[r.id] : r.stations;
+    await Promise.all([...new Set(data.map((r) => r.work_order_no))].map(async (wo) => { all[wo] = (await sb.rpc("rework_stations", { p_wo: wo })).data || []; }));
+    wrap.innerHTML = `<h3 style="margin:0 0 8px">🔁 重工／異常修整回報（${data.length}）</h3>` + data.map((r) => {
+      const tu = r.kind === "touchup";
+      // 員工自己勾過站別的（異常修整、品質異常）先幫主管打勾；「做滿按重工製作」沒選過，讓主管自己勾
+      const picked = new Set(!r.unsure && (tu || r.abn_id != null) ? (r.stations || []).map((s) => s.station) : []);
+      const list = (all[r.work_order_no] || []).length ? all[r.work_order_no] : r.stations || [];
       return `<div class="card" style="margin-bottom:10px" data-rw="${r.id}">
-        <b>${esc(r.work_order_no)}</b>　<span class="muted">回報人：${esc(r.emp ? r.emp.name : "?")}・${when(r.created_at)}</span>
+        <b>${tu ? "🔧 異常修整　" : ""}${esc(r.work_order_no)}</b>　<span class="muted">回報人：${esc(r.emp ? r.emp.name : "?")}・${when(r.created_at)}</span>
         <div style="margin-top:8px;background:rgba(127,127,127,.12);border-radius:8px;padding:8px 10px">${esc(r.note || "（沒有說明）")}</div>
+        <div data-photos></div>
         ${r.rework_wo ? `<div style="margin-top:8px">重工單 <b>${esc(r.rework_wo)}</b>（重做 ${esc(r.rework_qty)} 顆）已產生，現場可以先做</div>` : ""}
-        <div style="font-weight:700;margin-top:10px">要開紅單給誰？<span class="muted" style="font-weight:400">${r.unsure ? "　回報人勾「不確定／外來原因」，預設不開給任何人" : "　可以取消勾選"}</span></div>
-        ${list.flatMap((s) => s.people.map((p) => `<label style="${opt}"><input type="checkbox" data-emp="${esc(p.id)}" data-st="${esc(s.station)}"${r.unsure ? "" : " checked"} style="${chk}"><span><b>${esc(p.name)}</b>　${esc(s.station)}<div class="muted" style="font-size:12px">${esc(s.day)}</div></span></label>`)).join("") || '<div class="muted">這張工單沒有其他報工紀錄</div>'}
-        <div class="muted" style="font-size:12px;margin-top:8px">確認＝開紅單給打勾的人${App.POINTS ? "，這張工單照重工規則扣點（做壞那輪 0 分、重工那輪整張單 ×0.7）" : ""}。${r.rework_wo ? "<br>不算重工＝" + esc(r.rework_wo) + " 作廢，不能再開工；已經做的報工會保留" + (App.POINTS ? "、不扣點" : "") + "。" : ""}</div>
-        <div style="display:flex;gap:10px;margin-top:8px"><button class="btn primary" data-ok="1" style="flex:1">確認重工</button><button class="btn ghost" data-ok="0" style="flex:1">${r.rework_wo ? "不算重工（重工單作廢）" : "不算重工（只留紀錄）"}</button></div></div>`;
+        <div style="font-weight:700;margin-top:10px">哪一站的錯？紅單開給誰<span class="muted" style="font-weight:400">　${r.unsure ? "回報人勾「不確定／外來原因」" : picked.size ? "已勾回報人指的站，可以改" : "請勾選"}</span></div>
+        ${list.flatMap((s) => s.people.map((p) => `<label style="${opt}"><input type="checkbox" data-emp="${esc(p.id)}" data-st="${esc(s.station)}"${picked.has(s.station) ? " checked" : ""} style="${chk}"><span><b>${esc(p.name)}</b>　${esc(s.station)}<div class="muted" style="font-size:12px">${esc(s.day)}</div></span></label>`)).join("") || '<div class="muted">這張工單沒有其他報工紀錄</div>'}
+        <div class="muted" style="font-size:12px;margin-top:8px">確認＝開紅單給打勾的人${tu ? "，不算重工" : ""}${App.POINTS && !tu ? "，這張工單照重工規則扣點（做壞那輪 0 分、重工那輪整張單 ×0.7）" : ""}。${r.rework_wo ? "<br>不算重工＝" + esc(r.rework_wo) + " 作廢，不能再開工；已經做的報工會保留" + (App.POINTS ? "、不扣點" : "") + "。" : ""}</div>
+        <div style="display:flex;gap:10px;margin-top:8px"><button class="btn primary" data-ok="1" style="flex:1">${tu ? "確認開紅單" : "確認重工"}</button><button class="btn ghost" data-ok="0" style="flex:1">${tu ? "不開紅單（只留紀錄）" : r.rework_wo ? "不算重工（重工單作廢）" : "不算重工（只留紀錄）"}</button></div></div>`;
     }).join("");
     host.prepend(wrap);
+    if (window.Photo) data.forEach((r) => Photo.thumbs(r.id, wrap.querySelector(`[data-rw="${r.id}"] [data-photos]`)));
     wrap.querySelectorAll("[data-ok]").forEach((b) => (b.onclick = async () => {
       const card = b.closest("[data-rw]"), ok = b.dataset.ok === "1";
       const targets = [...card.querySelectorAll("[data-emp]:checked")].map((c) => ({ emp: c.dataset.emp, station: c.dataset.st }));
       if (!ok && /重工單作廢/.test(b.textContent) && !confirm("確定不算重工？這張重工單會作廢，不能再開工。")) return;
-      if (ok && !confirm(`確認算重工？開 ${targets.length} 張紅單${App.POINTS ? "，並照重工規則扣點" : ""}。`)) return;
+      const tu = /確認開紅單|不開紅單/.test(b.textContent);
+      if (ok && !targets.length && !confirm("沒有勾任何人，不會開紅單。要繼續嗎？")) return;
+      if (ok && targets.length && !confirm(tu ? `開 ${targets.length} 張紅單？` : `確認算重工？開 ${targets.length} 張紅單${App.POINTS ? "，並照重工規則扣點" : ""}。`)) return;
       b.disabled = true;
       const res = await sb.rpc("rework_decide", { p_id: Number(card.dataset.rw), p_ok: ok, p_targets: targets });
       if (res.error) { b.disabled = false; return toast("失敗：" + res.error.message, "err"); }
-      toast(ok ? "已確認重工" : App.POINTS ? "已記錄，不扣點" : "已記錄，不算重工", "ok"); R.manager();
+      toast(tu ? (ok ? "已開紅單" : "已記錄，不開紅單") : ok ? "已確認重工" : App.POINTS ? "已記錄，不扣點" : "已記錄，不算重工", "ok"); R.manager();
     }));
   };
 

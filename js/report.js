@@ -585,7 +585,7 @@ Report.start = async function () {
   if (_route && _route.closed_at && window.Floor &&
       !(await Floor.confirm(t("fl_start_closed_q", { s: (_route.seq ? _route.seq + " " : "") + station })))) return;
   // 這一站已經做滿工單數量了還要開工：不硬擋（補做、退貨重工現場都會發生），
-  // 但要他選是「稍微處理」還是「重工製作」——重工會影響整張單的獎金，得記下來。
+  // 但要他選是「異常修整」還是「重工製作」——重工會影響整張單的獎金，得記下來。
   // 開始前先問：前一站有沒有自主檢？沒有就退回、不給開始
   if (window.SelfCheck && window.Batch) {
     const okWos = await SelfCheck.gate([{ wo: Report.current.work_order_no, seq: Report.pickedSeq() }], station, Report._routes && Report._routes.length ? Report._routes : null);
@@ -632,6 +632,8 @@ Report.askRework = function (station, machine, p) {
       $("#reworkModal").classList.add("hide");
       // 重工製作：開一張 R 單來做（臨時單、資料庫還沒升級就照舊）
       if (b.dataset.kind === "rework" && window.Rework && Report.current && !Report.current.temp && "rework_of" in Report.current) return Rework.open(station, machine);
+      // 異常修整也要回報是哪一站的問題（臨時單查不到工單，照舊）
+      if (b.dataset.kind === "touchup" && window.Rework && Report.current && !Report.current.temp && !(await Rework.touchup(Report.current.work_order_no, station))) return;
       await Report.startNow(station, machine, b.dataset.kind);
     };
   });
@@ -639,7 +641,7 @@ Report.askRework = function (station, machine, p) {
   $("#reworkModal").classList.remove("hide");
 };
 
-// kind：null＝一般開工、"touchup"＝稍微整修（正常計分）、"other"＝其他（先正常計分，主管確認）、"rework"＝重工製作（做壞那輪 0 分、重工這輪 ×0.7）
+// kind：null＝一般開工、"touchup"＝異常修整（正常計分）、"other"＝其他（先正常計分，主管確認）、"rework"＝重工製作（做壞那輪 0 分、重工這輪 ×0.7）
 Report.startNow = App.once("startNow", "#btnStart", async function (station, machine, kind, content) {
   if (!Report.current) return;               // 前一次已經開好了
   const { data, error } = await sb.rpc("start_job", {
@@ -652,7 +654,7 @@ Report.startNow = App.once("startNow", "#btnStart", async function (station, mac
     const r = await sb.rpc("job_set_content", { p_job_id: data.id, p_text: content });
     if (r.error) toast(friendlyErr(r.error), "err");
   }
-  // 記下是第幾道／這次是重工還是稍微處理（欄位／函式還沒建時靜靜略過，不影響開工）
+  // 記下是第幾道／這次是重工還是異常修整（欄位／函式還沒建時靜靜略過，不影響開工）
   let kindFail = false;
   const seq = Report.pickedSeq();
   if (seq && data && data.id) {
@@ -782,6 +784,7 @@ Report.loadRunning = async function () {
     });
   }
   Report.renderRunning();
+  Report.loadResume().catch((e) => console.error(e));
 };
 
 Report.renderRunning = function () {
@@ -808,7 +811,7 @@ Report.renderRunning = function () {
     const mins = (Date.now() - new Date(j.start_at).getTime()) / 60000 - Number(j.paused_minutes || 0);
     const over = j.status !== "paused" && mins > 480;
     const overTag = over ? ` <span class="badge err">⚠ ${t("overtime")}</span>` : "";
-    // 開工時選的「重工／稍微處理」，讓本人跟主管一眼看到這張會影響獎金
+    // 開工時選的「重工／異常修整」，讓本人跟主管一眼看到這張會影響獎金
     const kindTag = j.job_kind === "rework" ? ` <span class="badge err">🔁 ${t("kind_rework")}</span>`
       : j.job_kind === "touchup" ? ` <span class="badge warn">🔧 ${t("kind_touch")}</span>`
       : j.job_kind === "other" ? ` <span class="badge warn">📝 ${t("kind_other")}</span>`
@@ -856,6 +859,7 @@ Report.renderRunning = function () {
           ? `<button class="btn small" data-act="resume">${t("resume")}</button>`
           : `<button class="btn small ghost" data-act="pause">${t("pause")}</button>`}
         <button class="btn small primary" data-act="finish">${t(j.phase != null ? "bt_quit" : "finish")}</button>
+        ${Report.canCloseDay(j) ? `<button class="btn small ghost" data-act="closeday">🌙 ${t("cd_btn")}</button>` : ""}
       </div>
     </div>`;
   }).join("");
@@ -863,7 +867,7 @@ Report.renderRunning = function () {
   $$("#runningList .job-card").forEach((card) => {
     const id = card.dataset.id;
     card.querySelectorAll("button").forEach((b) => {
-      b.onclick = () => { if (b.dataset.act === "prog") Learn.startProg(b.dataset.wo, b.dataset.st); else if (b.dataset.act === "phase") Report.switchPhase(id, Number(b.dataset.p)); else if (b.dataset.act === "drawing") Report.viewDrawing(b.dataset.draw, b.dataset.dtitle); else Report.action(id, b.dataset.act); };
+      b.onclick = () => { if (b.dataset.act === "prog") Learn.startProg(b.dataset.wo, b.dataset.st); else if (b.dataset.act === "phase") Report.switchPhase(id, Number(b.dataset.p)); else if (b.dataset.act === "drawing") Report.viewDrawing(b.dataset.draw, b.dataset.dtitle); else if (b.dataset.act === "closeday") Report.openCloseDay(id); else Report.action(id, b.dataset.act); };
     });
   });
   Report._flashId = null;   // 高亮只觸發一次
@@ -1076,6 +1080,9 @@ Report.openFinish = function (id, skipAsk) {
   $("#finQty").value = "";
   $("#finScrap").value = "";
   $("#finNote").value = "";
+  Report._photo = window.Photo ? Photo.picker($("#finPhoto"), 1) : null;
+  Report._closeDay = false;                             // 一般結束；下班收工由 openCloseDay 再打開
+  $("#finishModal h3").textContent = t("finish_title");
   Report.loadLastProgress((Report.jobs || []).find((j) => j.id === id));
   $("#finForm").classList.remove("hide");
   $("#finDone").classList.add("hide");
@@ -1181,7 +1188,7 @@ Report.confirmFinish = App.once("endJob", "#btnFinConfirm", async function () {
     $("#finScrap").focus();
     return toast(t("scrap_required"), "err");
   }
-  if (!$("#finWork").value.trim()) {
+  if (!Report._closeDay && !$("#finWork").value.trim()) {
     $("#finWork").focus();
     return toast(t("work_required"), "err");
   }
@@ -1207,7 +1214,11 @@ Report.confirmFinish = App.once("endJob", "#btnFinConfirm", async function () {
     if (!App.qtyGuard(zj.work_order_no, qty, scrap, wq && wq.qty, (m) => { $("#finQty").focus(); toast(m, "err"); }, room)) return;
   }
   const note = $("#finNote").value.trim() || null;
-  const workContent = $("#finWork").value.trim() || null;
+  // 下班收工：作業內容前面加記號，隔天靠它列出「繼續昨天的」；做到 100% 就不用再繼續
+  const typedWork = $("#finWork").value.trim();
+  const workContent = Report._closeDay
+    ? (Report._finPct === 100 ? typedWork || "下班收工" : Report.CD_MARK + typedWork)
+    : typedWork || null;
   const { data, error } = await sb.rpc("end_job", {
     p_job_id: id, p_qty: qty, p_scrap: scrap, p_note: note, p_work_content: workContent,
   });
@@ -1222,6 +1233,7 @@ Report.confirmFinish = App.once("endJob", "#btnFinConfirm", async function () {
     }
     return;
   }
+  if (Report._photo) Report._photo.send({ job_id: id, work_order_no: zj ? zj.work_order_no : null });   // 不等它，網路慢也不卡住
   // 完成度另外寫；等它寫完再刷新畫面，失敗也不影響報工本身
   await sb.rpc("set_job_progress", { p_job_id: id, p_pct: Report._finPct }).then(() => {}, () => {});
   const st = data ? data.status : "";
@@ -1234,3 +1246,62 @@ Report.confirmFinish = App.once("endJob", "#btnFinConfirm", async function () {
   Report.updateStationProgress();      // 剛結束的顆數要立刻反映在進度上
   if (window.Home) Home.refreshIfActive();
 });
+
+// ---------- 下班收工／繼續昨天的（2026-12-25） ----------
+// 下班按一下＝正常結束（填今天的數量和完成度）；隔天按「繼續」開一筆新的，時間分天算
+Report.CD_MARK = "【收工】";
+Object.assign(window.I18N.zh, { cd_btn: "下班收工", cd_title: "🌙 下班收工（填今天做的）", cd_resume_h: "收工了、還沒做完", cd_resume: "繼續做" });
+Object.assign(window.I18N.vi, { cd_btn: "Tan ca", cd_title: "🌙 Tan ca (nhập phần làm hôm nay)", cd_resume_h: "Đã tan ca, chưa làm xong", cd_resume: "Làm tiếp" });
+
+Report.canCloseDay = (j) => j.station !== "巡檢" && j.station !== "協助生產管理" && !/^os_/.test(j.job_kind || "") && !(window.Learn && Learn.is(j.station));
+
+Report.openCloseDay = function (id) {
+  Report.openFinish(id, true);
+  Report._closeDay = true;
+  $("#finishModal h3").textContent = t("cd_title");
+  $("#finQty").value = "0";
+  $("#finScrap").value = "0";
+};
+
+// 每張工單＋工站只看最後一筆；最後一筆是收工的才列
+Report.loadResume = async function () {
+  let box = $("#resumeList");
+  if (!box) { box = document.createElement("div"); box.id = "resumeList"; $("#runningList").before(box); }
+  const since = new Date(Date.now() - 7 * 864e5).toISOString();
+  const { data, error } = await sb.from("jobs").select("work_order_no,station,machine,route_seq,status,work_content,progress_pct,start_at")
+    .eq("employee_id", App.ME.id).neq("status", "void").gte("start_at", since).order("start_at", { ascending: false });
+  if (error) return;
+  const seen = new Set(), list = [];
+  (data || []).forEach((j) => {
+    const k = j.work_order_no + "|" + j.station + "|" + (j.route_seq || "");
+    if (seen.has(k)) return;
+    seen.add(k);
+    if (j.status === "done" && String(j.work_content || "").startsWith(Report.CD_MARK)) list.push(j);
+  });
+  box.innerHTML = !list.length ? "" : `<p class="muted" style="margin:0 0 6px">${t("cd_resume_h")}</p>` + list.map((j, i) => `
+    <div class="job-card paused">
+      <div class="job-head"><strong>${esc(j.work_order_no)}</strong>${j.progress_pct != null ? `<span class="badge mute">${j.progress_pct}%</span>` : ""}</div>
+      <div class="job-sub">${esc(window.stName(j.station))}${j.machine ? " · 🛠 " + esc(j.machine) : ""}</div>
+      <div class="job-btns"><button class="btn small primary" data-resume="${i}">▶ ${t("cd_resume")}</button></div>
+    </div>`).join("");
+  box.querySelectorAll("button[data-resume]").forEach((b) => (b.onclick = () => Report.resumeDay(list[Number(b.dataset.resume)])));
+};
+
+// 幫他把工單、工站、機台帶好，再走平常的「開始」（自主檢、數量檢查照舊）
+Report.resumeDay = async function (j) {
+  $("#inWoNo").value = j.work_order_no;
+  await Report.queryWo();
+  const sel = $("#selStation"), opts = [...sel.options];
+  const o = opts.find((x) => j.route_seq && x.dataset.seq === String(j.route_seq) && x.value === j.station) || opts.find((x) => x.value === j.station);
+  if (o) o.selected = true;
+  else {                                                // 途程上沒有這一站（當初是自己新增的站）
+    sel.value = "__new__"; sel.dispatchEvent(new Event("change"));
+    $("#selNewStation").value = j.station;
+  }
+  Report.updateDrawing();
+  await Report.updateStationProgress();
+  const mc = $("#selMachine");
+  const m = j.machine && mc && [...mc.options].find((x) => x.value && x.value !== "__new__" && (x.value === j.machine || x.textContent === j.machine || String(j.machine).startsWith(x.value + "-")));
+  if (m) mc.value = m.value;
+  await Report.start();
+};

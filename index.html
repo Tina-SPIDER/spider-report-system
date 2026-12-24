@@ -4,14 +4,14 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
   <title>通產工業 生產報工系統</title>
-  <link rel="stylesheet" href="css/style.css?v=148">
+  <link rel="stylesheet" href="css/style.css?v=149">
 </head>
 <body>
 
   <!-- 頂列 -->
   <header>
     <button id="btnMenu" class="hdr-btn menu-btn hide" aria-label="選單">☰</button>
-    <img src="logo.png?v=148" class="header-logo" alt="logo">
+    <img src="logo.png?v=149" class="header-logo" alt="logo">
     <h1 data-i18n="app_title">通產工業 生產報工系統</h1>
     <span id="whoami"></span>
     <button id="btnTools" class="hdr-btn hide" data-i18n="hdr_tools">📥 工具/下載</button>
@@ -37,7 +37,7 @@
   <section id="loginView">
     <div class="login-wrap">
       <div class="login-card">
-        <img src="logo.png?v=148" class="login-logo" alt="logo">
+        <img src="logo.png?v=149" class="login-logo" alt="logo">
         <h2 data-i18n="login">登入</h2>
         <form id="loginForm">
           <label data-i18n="account">帳號</label>
@@ -746,15 +746,14 @@
     </div>
   </div>
 
-  <!-- 這一站已經做滿了還要開工：問是「稍微處理」還是「重工製作」（重工會影響整張單的獎金） -->
+  <!-- 這一站已經做滿了還要開工：問是「異常修整」還是「重工製作」（重工會影響整張單的獎金） -->
   <div id="reworkModal" class="modal hide">
     <div class="modal-card">
       <h3 data-i18n="rw_title">這一站已經做過了</h3>
       <p class="muted" id="rwHint" style="font-size:14px;margin:0 0 12px"></p>
       <div class="rw-opts">
-        <button type="button" class="btn ghost rw-opt" data-kind="touchup">🔧 <span data-i18n="rw_touch">稍微整修</span><small data-i18n="rw_touch_sub">修毛邊、補做幾顆、微調 → 正常計分</small></button>
-        <button type="button" class="btn ghost rw-opt" data-kind="rework">🔁 <span data-i18n="rw_rework">重工製作</span><small data-i18n="rw_rework_sub">做壞了整批重新做 → 做壞那輪整張單 0 分，重工這輪整張單 ×0.7</small></button>
-        <button type="button" class="btn ghost rw-opt" data-kind="other">📝 <span data-i18n="rw_other">其他</span><small data-i18n="rw_other_sub">不是上面兩種 → 先正常計分，主管會再確認</small></button>
+        <button type="button" class="btn ghost rw-opt" data-kind="touchup">🔧 <span data-i18n="rw_touch">異常修整</span><small data-i18n="rw_touch_sub">修毛邊、補做幾顆、微調</small></button>
+        <button type="button" class="btn ghost rw-opt" data-kind="rework">🔁 <span data-i18n="rw_rework">重工製作</span><small data-i18n="rw_rework_sub">做壞了整批重新做</small></button>
       </div>
       <div style="height:14px"></div>
       <button id="btnRwCancel" class="btn ghost" style="width:100%" data-i18n="rw_cancel">取消（選錯站別）</button>
@@ -850,6 +849,7 @@
         <div id="finProgress" class="pgbtns"></div>
         <div class="barwrap"><i id="finPgBar" style="width:0%"></i></div>
         <p id="finPgHint" class="muted" style="font-size:13px;margin:6px 0 0"></p>
+        <div id="finPhoto"></div>
         <details style="margin-top:10px">
           <summary class="muted" style="cursor:pointer;font-size:14px" data-i18n="fin_more">其他（選填）</summary>
           <label data-i18n="note">備註</label>
@@ -918,30 +918,31 @@
     if (!window.supabase) document.body.insertAdjacentHTML("beforeend", '<div style="position:fixed;inset:0;z-index:999;background:#0b1220;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center;font-size:20px"><b>網路不穩，系統沒有載入完成</b><span style="font-size:16px">Mạng không ổn định, hệ thống chưa tải xong</span><button class="btn primary" onclick="location.reload()">重新載入 / Tải lại</button></div>');
   </script>
   <!-- 設定與程式（?v= 版本號：更新後改數字即可避免快取） -->
-  <script src="js/config.js?v=148"></script>
-  <script src="js/i18n.js?v=148"></script>
-  <script src="js/vi.js?v=148"></script>
-  <script src="js/auth.js?v=148"></script>
-  <script src="js/report.js?v=148"></script>
-  <script src="js/learn.js?v=148"></script>
-  <script src="js/batch.js?v=148"></script>
-  <script src="js/floor.js?v=148"></script>
-  <script src="js/incident.js?v=148"></script>
-  <script src="js/todo.js?v=148"></script>
-  <script src="js/home.js?v=148"></script>
-  <script src="js/score.js?v=148"></script>
-  <script src="js/mystats.js?v=148"></script>
-  <script src="js/board.js?v=148"></script>
-  <script src="js/appeals.js?v=148"></script>
-  <script src="js/admin.js?v=148"></script>
-  <script src="js/osfix.js?v=148"></script>
-  <script src="js/scoreplan.js?v=148"></script>
-  <script src="js/calendar.js?v=148"></script>
-  <script src="js/nav.js?v=148"></script>
-  <script src="js/notify.js?v=148"></script>
-  <script src="js/pm.js?v=148"></script>
-  <script src="js/appeal1.js?v=148"></script>
-  <script src="js/rework.js?v=148"></script>
-  <script src="js/points.js?v=148"></script>
+  <script src="js/config.js?v=149"></script>
+  <script src="js/i18n.js?v=149"></script>
+  <script src="js/vi.js?v=149"></script>
+  <script src="js/auth.js?v=149"></script>
+  <script src="js/report.js?v=149"></script>
+  <script src="js/learn.js?v=149"></script>
+  <script src="js/batch.js?v=149"></script>
+  <script src="js/floor.js?v=149"></script>
+  <script src="js/incident.js?v=149"></script>
+  <script src="js/todo.js?v=149"></script>
+  <script src="js/home.js?v=149"></script>
+  <script src="js/score.js?v=149"></script>
+  <script src="js/mystats.js?v=149"></script>
+  <script src="js/board.js?v=149"></script>
+  <script src="js/appeals.js?v=149"></script>
+  <script src="js/admin.js?v=149"></script>
+  <script src="js/osfix.js?v=149"></script>
+  <script src="js/scoreplan.js?v=149"></script>
+  <script src="js/calendar.js?v=149"></script>
+  <script src="js/nav.js?v=149"></script>
+  <script src="js/notify.js?v=149"></script>
+  <script src="js/pm.js?v=149"></script>
+  <script src="js/appeal1.js?v=149"></script>
+  <script src="js/photo.js?v=149"></script>
+  <script src="js/rework.js?v=149"></script>
+  <script src="js/points.js?v=149"></script>
 </body>
 </html>

@@ -977,7 +977,7 @@ Admin.prepJobsKw = async function () {
 Admin.jobsSelect = function (opts) {
   const q = Admin.jobsQuery();
   let sel = sb.from("jobs")
-    .select("id,employee_id,start_at,end_at,paused_minutes,work_minutes,qty,scrap_qty,progress_pct,note,work_content,station,machine,status,void_reason,work_order_no,employees(name,team)", opts);
+    .select("id,employee_id,start_at,end_at,paused_minutes,work_minutes,qty,scrap_qty,progress_pct,note,work_content,station,machine,status,void_reason,work_order_no,batch_id,employees(name,team)", opts);
   if (q.kw) {
     // or 條件字串裡的逗號／括號／星號會被當語法，先換成空白
     const k = q.kw.replace(/[,()*]/g, " ").trim();
@@ -1059,6 +1059,7 @@ Admin.loadJobs = async function () {
   $("#jobsTable").innerHTML = addBtn + `<table>${head}${body}</table>`;
   bindAdd();
   App.cards("#jobsTable");
+  if (window.Photo) Photo.decorate(rows, $$("#jobsTable tr")).catch((e) => console.error(e));
   if (Admin._flash) {      // 從稽核按「去處理」過來：捲到那一筆並標出來
     const at = rows.findIndex((j) => j.id === Admin._flash), tr = $$("#jobsTable tr")[at + 1];
     Admin._flash = null;

@@ -25,7 +25,7 @@ Object.assign(window.I18N.zh, {
   bt_reason_title: "已經暫停了。原因是？", bt_reason_sub: "已經先幫您停下來，原因可以現在選，也可以略過。", bt_skip: "略過", bt_reason_other_ph: "其他原因",
   bt_end_title: "結束 {no}：填數量", bt_chg_title: "變更工單前，先填目前為止的數量", bt_multi_hint: "👥 這一批有 {n} 個人：數量請填「每個人自己的份」。",
   bt_proc: "本批加工數量", bt_ok_qty: "完成（良品）", bt_scrap: "報廢", bt_pct: "本站完成度", bt_pct_pick: "請選", bt_pct_all: "本站完成度　全部工單一次選：", bt_pct_all_hint: "選了會套用到下面每一張，個別不一樣的再單獨改", bt_os_qty_send: "送出顆數", bt_os_qty_back: "取回良品", bt_os_ng: "不良", bt_due_back: "預計回廠日", bt_note: "備註",
-  bt_wo_total: "工單 {q}／已做 {d}", bt_wo_out: "還在外面 {o}", bt_err_proc: "{wo}：本批加工數量必填，而且不可為 0", bt_err_sum: "{wo}：完成＋報廢 超過 本批加工數量", bt_err_os: "{wo}：數量必填，而且不可為 0",
+  bt_wo_total: "工單 {q}／已做 {d}", bt_wo_out: "還在外面 {o}", bt_err_proc: "{wo}：本批加工數量必填，而且不可為 0", bt_err_sum: "{wo}：完成＋報廢 超過 本批加工數量", bt_err_os: "{wo}：數量必填，而且不可為 0", bt_err_pct: "{wo}：請選本站完成度",
   bt_confirm_end: "確定結束", bt_ended: "已結束 {no}，批次工時 {m} 分", bt_cancel: "取消", bt_ok: "確定",
   bt_same_title: "這台機台您已經有一批開著", bt_same_join: "把新選的工單加入那一批", bt_chg_h: "調整這一批的工單", bt_chg_grace: "這一批才剛開始（5 分鐘內），調整會直接併入，不用填數量。",
   bt_chg_split: "已超過 5 分鐘：調整後系統會先結束目前這一批（要填到目前為止的數量），再自動開新的一批接著算。", bt_chg_keep1: "至少要留 1 張工單；全部做完請直接按結束", bt_changed: "工單已調整", bt_changed_new: "已結束舊批，接著開 {no}",
@@ -33,7 +33,7 @@ Object.assign(window.I18N.zh, {
   bt_seen: "知道了", bt_not_me: "不是我，退出", bt_seq_title: "{wo} 的「{st}」有 {n} 道", bt_seq_sub: "這次做的是哪一道？", bt_seq_done: "已做 {d}", bt_rw_title: "{wo} 這一站已經做滿了", bt_rw_sub: "還要再做的話，請選是哪一種：",
   bt_rec: "📋 批次紀錄", bt_rec_load: "查詢", bt_rec_none: "這段期間沒有批次", bt_rec_no: "批次編號", bt_rec_where: "工站／機台", bt_rec_who: "人員", bt_rec_time: "開始–結束",
   bt_rec_work: "批次工時", bt_rec_labor: "人工工時", bt_rec_ph: "來料／架模／加工／品檢", bt_rec_pz: "暫停", bt_rec_st: "狀態", bt_rec_done: "已結束", bt_rec_alloc: "分攤工時", bt_rec_prev: "接續 {no}",
-  bt_nowo: "無工單", bt_kind_rework: "重工", bt_kind_touchup: "稍微整修", bt_kind_other: "其他",
+  bt_nowo: "無工單", bt_kind_rework: "重工", bt_kind_touchup: "異常修整", bt_kind_other: "其他",
 });
 Object.assign(window.I18N.vi, {
   bt_title: "Báo công gộp (làm nhiều lệnh cùng lúc)", bt_sub: "Các lệnh cùng trạm, cùng máy, làm chung thì chọn chung, bấm bắt đầu một lần; khi kết thúc nhập số lượng, hệ thống tự chia thời gian theo số lượng.",
@@ -51,7 +51,7 @@ Object.assign(window.I18N.vi, {
   bt_reason_title: "Đã tạm dừng. Lý do?", bt_reason_sub: "Đã dừng giúp bạn rồi, lý do có thể chọn bây giờ hoặc bỏ qua.", bt_skip: "Bỏ qua", bt_reason_other_ph: "Lý do khác",
   bt_end_title: "Kết thúc {no}: nhập số lượng", bt_chg_title: "Trước khi đổi lệnh, nhập số lượng đến lúc này", bt_multi_hint: "👥 Lô này có {n} người: nhập số lượng「phần của mỗi người」.",
   bt_proc: "SL gia công lô này", bt_ok_qty: "Hoàn thành (đạt)", bt_scrap: "Phế", bt_pct: "Tiến độ trạm này", bt_pct_pick: "Chọn", bt_pct_all: "Tiến độ trạm này　chọn một lần cho tất cả:", bt_pct_all_hint: "Sẽ áp dụng cho từng lệnh bên dưới, lệnh nào khác thì sửa riêng", bt_os_qty_send: "SL gửi đi", bt_os_qty_back: "SL đạt lấy về", bt_os_ng: "Không đạt", bt_due_back: "Ngày dự kiến về", bt_note: "Ghi chú",
-  bt_wo_total: "Lệnh {q}／đã làm {d}", bt_wo_out: "Còn ở ngoài {o}", bt_err_proc: "{wo}: phải nhập SL gia công, không được bằng 0", bt_err_sum: "{wo}: Hoàn thành＋Phế vượt quá SL gia công", bt_err_os: "{wo}: phải nhập số lượng, không được bằng 0",
+  bt_wo_total: "Lệnh {q}／đã làm {d}", bt_wo_out: "Còn ở ngoài {o}", bt_err_proc: "{wo}: phải nhập SL gia công, không được bằng 0", bt_err_sum: "{wo}: Hoàn thành＋Phế vượt quá SL gia công", bt_err_os: "{wo}: phải nhập số lượng, không được bằng 0", bt_err_pct: "{wo}: hãy chọn tiến độ trạm này",
   bt_confirm_end: "Xác nhận kết thúc", bt_ended: "Đã kết thúc {no}, thời gian lô {m} phút", bt_cancel: "Hủy", bt_ok: "Xác nhận",
   bt_same_title: "Máy này bạn đang có một lô", bt_same_join: "Thêm các lệnh mới chọn vào lô đó", bt_chg_h: "Điều chỉnh lệnh của lô này", bt_chg_grace: "Lô vừa bắt đầu (trong 5 phút), điều chỉnh sẽ gộp thẳng, không cần nhập số lượng.",
   bt_chg_split: "Đã quá 5 phút: hệ thống sẽ kết thúc lô hiện tại (phải nhập số lượng đến lúc này) rồi tự mở lô mới tính tiếp.", bt_chg_keep1: "Phải giữ ít nhất 1 lệnh; làm xong hết thì bấm kết thúc", bt_changed: "Đã điều chỉnh lệnh", bt_changed_new: "Đã kết thúc lô cũ, mở tiếp {no}",
@@ -59,7 +59,7 @@ Object.assign(window.I18N.vi, {
   bt_seen: "Đã biết", bt_not_me: "Không phải tôi, rời lô", bt_seq_title: "{wo}「{st}」có {n} công đoạn", bt_seq_sub: "Lần này làm công đoạn nào?", bt_seq_done: "Đã làm {d}", bt_rw_title: "{wo} trạm này đã làm đủ", bt_rw_sub: "Nếu còn làm tiếp, hãy chọn loại:",
   bt_rec: "📋 Lịch sử lô", bt_rec_load: "Tra cứu", bt_rec_none: "Khoảng thời gian này không có lô", bt_rec_no: "Số lô", bt_rec_where: "Trạm／Máy", bt_rec_who: "Người", bt_rec_time: "Bắt đầu–Kết thúc",
   bt_rec_work: "Giờ lô", bt_rec_labor: "Giờ công", bt_rec_ph: "VL／Gá／Gia công／Kiểm", bt_rec_pz: "Dừng", bt_rec_st: "Trạng thái", bt_rec_done: "Đã kết thúc", bt_rec_alloc: "Giờ phân bổ", bt_rec_prev: "Nối tiếp {no}",
-  bt_nowo: "Không lệnh", bt_kind_rework: "Làm lại", bt_kind_touchup: "Sửa nhẹ", bt_kind_other: "Khác",
+  bt_nowo: "Không lệnh", bt_kind_rework: "Làm lại", bt_kind_touchup: "Sửa lỗi", bt_kind_other: "Khác",
 });
 
 (function () {
@@ -444,9 +444,9 @@ Object.assign(window.I18N.vi, {
     input.onkeydown = (ev) => { if (ev.key === "Enter") { ev.preventDefault(); const nm = ctx().station === "報價" ? custNames(input.value) : []; if (nm.length) return addCust(nm); if (input._first) { onPick(input._first); input.value = ""; hits = []; hitsBox.innerHTML = ""; input._first = null; } } };
   };
 
-  // 這一站已經做滿的工單 → 問是稍微整修／重工／其他（委外、文書類不問）
+  // 這一站已經做滿的工單 → 問是異常修整／重工／其他（委外、文書類不問）
   B.needKind = (h, station) => !B.isOS(station) && !B.mode(station) && Number(h.wo_qty) > 0 && Number(h.done) >= Number(h.wo_qty);
-  B.askKind = function (h) {
+  B.askKind = function (h, ctxStation) {
     return new Promise((res) => {
       const c = B.modal(`
         <h3>${t("bt_rw_title", { wo: esc(h.wo) })}</h3>
@@ -454,10 +454,14 @@ Object.assign(window.I18N.vi, {
         <div class="rw-opts">
           <button type="button" class="btn ghost rw-opt" data-kind="touchup">🔧 ${t("rw_touch")}<small>${t("rw_touch_sub")}</small></button>
           <button type="button" class="btn ghost rw-opt" data-kind="rework">🔁 ${t("rw_rework")}<small>${t("rw_rework_sub")}</small></button>
-          <button type="button" class="btn ghost rw-opt" data-kind="other">📝 ${t("rw_other")}<small>${t("rw_other_sub")}</small></button>
         </div><div style="height:14px"></div>
         <button class="btn ghost" style="width:100%" id="btRwCancel">${t("rw_cancel")}</button>`);
-      qa(".rw-opt", c).forEach((x) => (x.onclick = () => { B.close(); res(x.dataset.kind); }));
+      qa(".rw-opt", c).forEach((x) => (x.onclick = async () => {
+        B.close();
+        // 異常修整、重工都要寫是什麼狀況（重工在合併報工不開 R 單，只送回報）
+        if (window.Rework && !(await Rework.touchup(h.wo, ctxStation, x.dataset.kind))) return res(null);
+        res(x.dataset.kind);
+      }));
       q1("#btRwCancel", c).onclick = () => { B.close(); res(null); };
     });
   };
@@ -485,7 +489,7 @@ Object.assign(window.I18N.vi, {
         h.seq = s.seq; h.done = s.done; h.multi = true;
       }
     }
-    if (B.needKind(h, station)) { asked = true; kind = await B.askKind(h); if (!kind) return null; }
+    if (B.needKind(h, station)) { asked = true; kind = await B.askKind(h, station); if (!kind) return null; }
     return { asked, kind };
   };
   B.pick = async function (h) {
@@ -587,15 +591,17 @@ Object.assign(window.I18N.vi, {
               <label>${t(ppl ? "bt_proc_all" : "bt_proc")} *<input type="number" inputmode="decimal" min="0" data-f="proc" value="${d}"></label>
               <label>${t(ppl ? "bt_ok_all" : "bt_ok_qty")}<input type="number" inputmode="decimal" min="0" data-f="qty" value="${d}"></label>
               <label>${t(ppl ? "bt_scrap_all" : "bt_scrap")}<input type="number" inputmode="decimal" min="0" data-f="scrap" value="0"></label>
-              <label>${t("bt_pct")}<select data-f="pct">${pcts.map((p) => `<option value="${p}">${p === "" ? t("bt_pct_pick") : p + "%"}</option>`).join("")}</select></label>`}
+              <label>${t("bt_pct")} *<select data-f="pct">${pcts.map((p) => `<option value="${p}">${p === "" ? t("bt_pct_pick") : p + "%"}</option>`).join("")}</select></label>`}
           </div>${ppl ? `<div class="bt-share muted" style="font-size:14px;margin-top:6px"></div>` : ""}</div>`;
       }).join("")}
       ${b.trip === "os_send" ? `<label style="display:flex;gap:8px;align-items:center;margin:10px 0"><input type="checkbox" id="btRound" style="width:22px;height:22px;flex:none"><span>${t("os_round")}</span></label>
       <label id="btDueBox">${t("bt_due_back")}<input type="date" id="btDue"></label>` : ""}
       <label>${t("bt_note")}<input id="btNote"></label>
+      <div id="btPhoto"></div>
       <div id="btQErr" class="bt-err hide"></div>
       <div style="height:12px"></div>
       <div class="row"><button class="btn ghost grow" id="btQNo">${t("bt_cancel")}</button><button class="btn primary grow" id="btQOk">${esc(okLabel)}</button></div>`, true);
+    const shot = window.Photo && !os ? Photo.picker(q1("#btPhoto", c), 1) : null;
     // 每人分到幾件（打字就更新）
     const paint = () => ppl && qa(".bt-item", c).forEach((row) => {
       const val = (f) => Number((q1(`[data-f="${f}"]`, row) || {}).value || 0), w = ppl.map((p) => Number(p.minutes) || 0);
@@ -646,6 +652,7 @@ Object.assign(window.I18N.vi, {
           const pr = num(v("proc")), qy = num(v("qty")) || 0, sc = num(v("scrap")) || 0;
           if (!pr || pr <= 0) err = err || t("bt_err_proc", { wo: i.wo });
           else if (qy + sc > pr) err = err || t("bt_err_sum", { wo: i.wo });
+          else if (v("pct") === "") err = err || t("bt_err_pct", { wo: i.wo });   // 完成度必填（跟單張報工一樣）
           items.push({ wo: i.wo, proc: pr, qty: qy, scrap: sc, pct: v("pct") === "" ? null : Number(v("pct")) });
         }
       });
@@ -661,7 +668,7 @@ Object.assign(window.I18N.vi, {
         if (!App.qtyGuard(it.wo, it.qty, it.scrap, wq && wq.wo_qty, bad, room)) { pass = false; break; }
       } } catch (e) { pass = false; bad(B.msg(e).text); }
       if (!pass) { ok.disabled = false; return; }
-      try { await onOk(items, (q1("#btDue", c) || {}).value || null, q1("#btNote", c).value.trim() || null); B.close(); }
+      try { await onOk(items, (q1("#btDue", c) || {}).value || null, q1("#btNote", c).value.trim() || null); if (shot) shot.send({ batch_id: b.id, work_order_no: items[0] && items[0].wo }); B.close(); }
       catch (e) { errBox.textContent = B.msg(e).text; errBox.classList.remove("hide"); ok.disabled = false; }
     };
   };
