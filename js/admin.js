@@ -743,6 +743,7 @@ Admin.loadMachine = async function () {
       ${pctCell(a)}${pctCell(null)}${pctCell(q)}${pctCell(null)}</tr>`;
   }).join("");
   $("#machineTable").innerHTML = `<table>${head}${body}</table>`;
+  App.more("#machineTable", 40);
 };
 
 Admin.initMachine = function () {
@@ -907,6 +908,21 @@ Admin.loadDashboard = async function () {
 };
 
 // ---------- 報工紀錄 ----------
+// 稽核 → 報工紀錄：直接翻到那一天、那一筆所在的頁
+Admin.openJob = async function (day, id) {
+  $("#jbFrom").value = $("#jbTo").value = day;
+  if ($("#jbKw")) $("#jbKw").value = "";
+  Admin._kw = "";
+  const { data, error } = await Admin.jobsSelect().limit(1000);
+  if (error) return toast(friendlyErr(error), "err");
+  const at = (data || []).findIndex((j) => j.id === id);
+  if (at < 0) return toast(t("no_data"), "err");
+  Admin._goPage = Math.floor(at / Admin.JOBS_PAGE_SIZE);
+  Admin._flash = id;
+  Admin.tab = "jobs";
+  App.go("admin");
+};
+
 Admin.initJobs = function () {
   if (!$("#jbFrom").value) {
     const now = new Date();
@@ -923,12 +939,13 @@ Admin.initJobs = function () {
     $("#jbKw").onkeydown = (e) => { if (e.key === "Enter") doQuery(); };
     $("#btnJobsClearKw").onclick = () => { $("#jbKw").value = ""; doQuery(); };
   }
-  Admin.jobsPage = 0;
+  Admin.jobsPage = Admin._goPage || 0;
+  Admin._goPage = 0;
   Admin._kw = "";
   Admin.loadJobs();
 };
 
-Admin.JOBS_PAGE_SIZE = 200;    // 畫面每頁筆數
+Admin.JOBS_PAGE_SIZE = 50;     // 畫面每頁筆數
 Admin.JOBS_FETCH_SIZE = 1000;  // 匯出時每次抓的筆數
 Admin.jobsPage = 0;
 
@@ -1041,6 +1058,12 @@ Admin.loadJobs = async function () {
   }).join("");
   $("#jobsTable").innerHTML = addBtn + `<table>${head}${body}</table>`;
   bindAdd();
+  App.cards("#jobsTable");
+  if (Admin._flash) {      // 從稽核按「去處理」過來：捲到那一筆並標出來
+    const at = rows.findIndex((j) => j.id === Admin._flash), tr = $$("#jobsTable tr")[at + 1];
+    Admin._flash = null;
+    if (at >= 0 && tr) { tr.style.outline = "3px solid var(--warn)"; tr.scrollIntoView({ block: "center" }); }
+  }
   // 已作廢的列：資料淡化加刪除線，「還原」按鈕維持清楚；滑鼠停在狀態上看作廢原因
   $$("#jobsTable tr[data-void] td:not(:last-child)").forEach((td) => { td.style.opacity = ".5"; td.style.textDecoration = "line-through"; });
 
@@ -1112,7 +1135,7 @@ Admin.jobAction = async function (act, id) {
     $("#btnJeCancel").onclick = () => $("#jobEditModal").classList.add("hide");
     $("#btnJeSave").onclick = Admin.saveJobEdit;
   } else if (act === "del") {
-    if (!confirm(t("confirm_delete"))) return;
+    if (!confirm(t("del_ask_job", { x: [(j.employees || {}).name, j.work_order_no, j.station, fmtDate(j.start_at) + " " + fmtTime(j.start_at), j.qty != null ? t("qty") + " " + j.qty : ""].filter(Boolean).join(" ") }))) return;
     const { error } = await sb.from("jobs").delete().eq("id", id);
     if (error) return toast(t("err") + ": " + error.message, "err");
     toast(t("saved_del"), "ok"); Admin.loadJobs();
@@ -1469,7 +1492,7 @@ Admin.loadAudit = async function () {
   const jobs = [];
   for (let off = 0; ; off += 1000) {
     const { data, error } = await sb.from("jobs")
-      .select("employee_id,work_order_no,station,status,start_at,end_at,work_minutes,alloc_minutes")
+      .select("id,employee_id,work_order_no,station,status,start_at,end_at,work_minutes,alloc_minutes")
       .gte("start_at", from.toISOString()).lt("start_at", to.toISOString())
       .order("start_at").order("id").range(off, off + 999);
     if (error) return toast(t("err") + ": " + error.message, "err");
@@ -1507,7 +1530,7 @@ Admin.loadAudit = async function () {
     if (j.status === "void") return;
     if (j.status !== "done") {
       if (fmtDate(st) < fmtDate(new Date())) {
-        forgot.push({ id: j.employee_id, name: info.name, team: info.team || "", day: fmtDate(st), wo: j.work_order_no, station: j.station || "",
+        forgot.push({ job: j.id, id: j.employee_id, name: info.name, team: info.team || "", day: fmtDate(st), wo: j.work_order_no, station: j.station || "",
           kind: t("au_kind_open"), hrs: Math.round((Date.now() - st) / 360000) / 10 });
       }
       return;
@@ -1515,8 +1538,8 @@ Admin.loadAudit = async function () {
     if (!j.end_at) return;
     const en = new Date(j.end_at);
     const span = (en - st) / 3600000;
-    if (fmtDate(st) !== fmtDate(en) || span > 12) {
-      forgot.push({ id: j.employee_id, name: info.name, team: info.team || "", day: fmtDate(st), wo: j.work_order_no, station: j.station || "",
+    if (fmtDate(st) !== fmtDate(en) || span > 13) {
+      forgot.push({ job: j.id, id: j.employee_id, name: info.name, team: info.team || "", day: fmtDate(st), wo: j.work_order_no, station: j.station || "",
         kind: fmtDate(st) !== fmtDate(en) ? t("au_kind_overnight") : t("au_kind_long"), hrs: Math.round(span * 10) / 10 });
     }
   });
@@ -1559,9 +1582,10 @@ Admin.renderAudit = function () {
   </table></div>` : none;
 
   const t2 = a.forgot.length ? `<div style="overflow-x:auto"><table>
-    <tr><th>${t("date")}</th><th>${t("name")}</th><th>${t("team")}</th><th>${t("wo_no")}</th><th>${t("station")}</th><th>${t("au_kind")}</th><th class="r">${t("au_hrs")}</th></tr>
+    <tr><th>${t("date")}</th><th>${t("name")}</th><th>${t("team")}</th><th>${t("wo_no")}</th><th>${t("station")}</th><th>${t("au_kind")}</th><th class="r">${t("au_hrs")}</th><th></th></tr>
     ${a.forgot.map((r) => `<tr><td>${r.day}</td><td>${esc(r.name)}</td><td>${esc(r.team)}</td><td>${esc(r.wo)}</td><td>${esc(r.station)}</td>
-      <td>${r.kind}</td><td class="r y-bad"><strong>${r.hrs}</strong></td></tr>`).join("")}
+      <td>${r.kind}</td><td class="r y-bad"><strong>${r.hrs}</strong></td>
+      <td><button class="btn small" data-go="${esc(r.job)}" data-day="${r.day}">${t("au_go")}</button></td></tr>`).join("")}
   </table></div>` : none;
 
   const t3 = a.missing.length ? `<div style="overflow-x:auto"><table>
@@ -1576,6 +1600,7 @@ Admin.renderAudit = function () {
     <div class="card"><h3>${t("au_s2")} <small class="muted">${a.forgot.length}</small></h3>${t2}
       <p class="muted" style="font-size:13px;margin:8px 0 0">${t("au_s2_hint")}</p></div>
     <div class="card"><h3>${t("au_s3")} <small class="muted">${a.missing.length}</small></h3>${t3}</div>`;
+  $$("#auResult [data-go]").forEach((b) => (b.onclick = () => Admin.openJob(b.dataset.day, b.dataset.go)));
 };
 
 Admin.exportAudit = function () {
@@ -2260,6 +2285,7 @@ Admin.loadMachMgr = async function () {
   $$("#machMgrTable [data-del]").forEach((b) => {
     b.onclick = async () => {
       const code = b.closest("tr").dataset.code;
+      if (!confirm(t("del_ask_mach", { x: code }))) return;
       const { error } = await sb.from("machines").delete().eq("code", code);
       if (error) return toast(t("err") + ": " + error.message, "err");
       toast(t("saved_del"), "ok"); Report.machines = []; Admin.loadMachMgr();
@@ -2318,7 +2344,7 @@ Admin.loadIncidents = async function () {
     const done = r.status === "已處理";
     return `<tr><td>${fmtDate(r.created_at)}</td><td>${esc(e.name)}</td><td>${esc(r.category)}</td>
       <td style="white-space:pre-wrap">${esc(r.content)}</td>
-      <td>${done ? '<span class="badge go">已處理</span>' : '<span class="badge warn">待處理</span>'}</td>
+      <td>${done ? `<span class="badge go">${t("inc_st_done")}</span>` : `<span class="badge warn">${t("inc_st_wait")}</span>`}</td>
       ${op ? `<td style="white-space:nowrap">
         <button class="btn small ${done ? "ghost" : "primary"}" data-toggle="${r.id}" data-st="${done ? "待處理" : "已處理"}">${done ? "待處理" : "標記已處理"}</button>
         <button class="btn small danger" data-del="${r.id}">${t("act_delete")}</button>
@@ -2334,6 +2360,8 @@ Admin.loadIncidents = async function () {
   });
   $$("#incTable button[data-del]").forEach((b) => {
     b.onclick = async () => {
+      const x = rows.find((r) => String(r.id) === b.dataset.del) || {};
+      if (!confirm(t("del_ask", { x: ((x.employees || {}).name || "") + " " + (x.category || "") + "：" + String(x.content || "").slice(0, 30) }))) return;
       const { error } = await sb.from("incidents").delete().eq("id", b.dataset.del);
       if (error) return toast(t("err") + ": " + error.message, "err");
       toast(t("saved_del"), "ok"); Admin.loadIncidents();
@@ -2573,6 +2601,7 @@ Admin.loadAssignList = async function () {
       <td><button class="btn small danger" data-del="${a.id}">${t("act_delete")}</button></td></tr>`;
   }).join("");
   $("#assignTable").innerHTML = `<table>${head}${body}</table>`;
+  App.cards("#assignTable");
 
   // 改站別 / 改日期 → 立即儲存
   $$("#assignTable [data-af]").forEach((inp) => {
@@ -2586,6 +2615,7 @@ Admin.loadAssignList = async function () {
   });
   $$("#assignTable button[data-del]").forEach((b) => {
     b.onclick = async () => {
+      if (!confirm(t("del_ask", { x: [...b.closest("tr").cells].slice(0, 3).map((c) => c.textContent.trim()).filter(Boolean).join(" ") }))) return;
       const { error } = await sb.from("assignments").delete().eq("id", b.dataset.del);
       if (error) return toast(t("err") + ": " + error.message, "err");
       toast(t("saved_del"), "ok"); Admin.loadAssignList();

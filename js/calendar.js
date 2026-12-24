@@ -409,7 +409,7 @@ Cal.openDetail = function (no) {
       ${row(t("cx_f_who"), w.assignees ? t("cx_assigned", { n: calEsc(w.assignees) }) : w.team ? t("cx_teamonly", { n: calEsc(w.team) }) : "—")}
     </dl>
     ${w.stations.length ? `<b>${t("cx_stations", { d: w.nDone, t: w.nAll })}</b>
-    <table class="cx-table"><tbody>${w.stations.map((x, i) => `<tr><td>${calEsc(x.station)}${x.os ? ` <small class="muted">${t("cx_os")}</small>` : ""}</td>
+    <table class="cx-table"><tbody>${w.stations.map((x, i) => `<tr><td>${calEsc(stName(x.station))}${x.os ? ` <small class="muted">${t("cx_os")}</small>` : ""}</td>
       <td>${x.os ? "—" : `<span class="badge ${badge[x.state][0]}">${t(badge[x.state][1])}</span>`}</td>
       <td class="muted">${x.qty || x.mins ? `${t("cx_pcs", { n: x.qty })}・${t("cx_min", { n: Math.round(x.mins) })}` : ""}</td>
       <td>${x.drawing ? `<button type="button" class="btn small ghost" data-draw="${i}">${t("cx_drawing")}</button>` : ""}</td></tr>`).join("")}</tbody></table>

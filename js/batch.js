@@ -92,7 +92,7 @@ Object.assign(window.I18N.vi, {
 
   // ---------- 工站分類 ----------
   B.st = (code) => (B.boot.stations || []).find((s) => s.code === code) || { code, zh: code, vi: code, mode: null };
-  B.stName = (code) => { const s = B.st(code); return window.LANG === "vi" ? (s.vi || s.zh || code) : (s.zh || code); };
+  B.stName = (code) => { const s = B.st(code); return window.LANG === "vi" && s.vi && s.vi !== s.zh ? s.vi : stName(s.zh || code); };
   B.isOS = (code) => (B.boot.os_stations || []).includes(code);
   B.mode = (code) => B.st(code).mode || (["報價", "開製程單", "製作品檢單"].includes(code) ? "desk" : null);   // 這三站比照開單類（資料庫沒有這一站的分類）                          // desk / other / meeting
   B.NO_MACHINE = ["巡檢"];                                             // 不用選機台的站

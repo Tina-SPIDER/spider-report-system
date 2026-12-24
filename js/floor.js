@@ -305,7 +305,7 @@
     if (F.reds.length) {
       h += F.reds.map((r) => `
         <div class="fl-red" data-red="${esc(r.id)}">
-          <div class="fl-red-h"><span class="fl-red-tag">🟥 ${F.v133 ? F.kindName(r) : t("fl_red_title")}</span><b>${esc(r.work_order_no)}</b>${r.station ? `<span class="fl-red-st">${esc(r.station)}</span>` : ""}</div>
+          <div class="fl-red-h"><span class="fl-red-tag">🟥 ${F.v133 ? F.kindName(r) : t("fl_red_title")}</span><b>${esc(r.work_order_no)}</b>${r.station ? `<span class="fl-red-st">${esc(stName(r.station))}</span>` : ""}</div>
           <div class="fl-red-d">${esc(F.desc(r))}</div>
           <div class="fl-red-s">${t("fl_red_at", { d: when(r.inspected_at) })}　·　${r._by ? esc(t("fl_red_by", { n: r._by })) : t("fl_red_sys")}</div>
           <button class="btn fl-red-btn" data-act="ack" data-id="${esc(r.id)}">✓ ${t("fl_red_ack")}</button>
@@ -517,7 +517,7 @@
     const c = F.modal(`
       <div class="fl-red fl-red-pop">
         <div class="fl-red-h"><span class="fl-red-tag">🟥 ${t("fl_red_new")}</span></div>
-        <div class="fl-red-h" style="margin-top:6px"><b style="font-size:22px">${esc(r.work_order_no)}</b>${r.station ? `<span class="fl-red-st">${esc(r.station)}</span>` : ""}</div>
+        <div class="fl-red-h" style="margin-top:6px"><b style="font-size:22px">${esc(r.work_order_no)}</b>${r.station ? `<span class="fl-red-st">${esc(stName(r.station))}</span>` : ""}</div>
         <div class="fl-red-d" style="font-size:20px">${esc(F.desc(r))}</div>
         <div class="fl-red-s">${F.v133 ? F.kindName(r) + "　·　" : ""}${t("fl_red_at", { d: when(r.inspected_at) })}　·　${r._by ? esc(t("fl_red_by", { n: r._by })) : t("fl_red_sys")}</div>
         ${total > 1 ? `<div class="fl-red-s">${t("fl_red_more", { n: total - 1 })}</div>` : ""}
@@ -683,7 +683,7 @@
         ...flags.map((f) => `<span class="badge warn">${esc(f)}</span>`),
       ].join(" ");
       const row = (extra) => `<div class="fl-x-job${flags.length ? " bad" : ""}${isVoid ? " void" : ""}">
-        <div><b>${esc(j.work_order_no)}</b>　${esc(j.station || "")} ${tags}</div>
+        <div><b>${esc(j.work_order_no)}</b>　${esc(stName(j.station))} ${tags}</div>
         <div class="fl-x-info">${info}</div>
         ${F.abnHtml(j)}
         ${j.note ? `<div class="fl-x-info">${esc(t("fl_x_note", { n: j.note }))}</div>` : ""}

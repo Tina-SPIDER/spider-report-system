@@ -18,7 +18,7 @@ window.NowBoard = (() => {
     ]);
     const q = {}; (w.data || []).forEach((x) => (q[x.work_order_no] = x));
     exempt = new Set((e.data || []).map((x) => x.id));
-    B = data; qty = q;
+    B = data; qty = q; api.lastOk = Date.now();
   }
 
   // 午休 12:00–13:00、晚餐 18:00–18:30：沒在做的人顯示休息，不當成暫停／未報工
@@ -119,5 +119,6 @@ window.NowBoard = (() => {
     return [{ emps, running, abn: [{ emp: 'n4', wo: '38610', category: '品質異常', started_at: ago(23) }] }, q];
   }
 
-  return { load, html };
+  const api = { load, html, lastOk: 0 };
+  return api;
 })();

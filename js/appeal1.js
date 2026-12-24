@@ -156,8 +156,10 @@
         if (isRedOnly) row.red_ticket_id = red.id;
         if (f.reason === "sc") row.selfcheck_id = String(sc.key).split("|")[2] || null;
         ev.target.disabled = true;
-        const { error } = await sb.from("appeals").insert(row);
+        const dup = await App.appealDup(row);
+        const { error } = dup ? {} : await sb.from("appeals").insert(row);
         ev.target.disabled = false;
+        if (dup) return toast(t("ap_dup"), "err");
         if (error) return fail(/RED_APPEAL_LATE/.test(error.message) ? "e_late" : /RED_APPEAL_CLOSED/.test(error.message) ? "e_closed" : "e_fail");
         m.remove(); toast(tx("sent"), "ok"); A1.after();
       };

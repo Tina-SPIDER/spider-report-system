@@ -171,11 +171,11 @@ Object.assign(window.I18N.vi, {
   L.report = async function () {
     const now = new Date(), ym = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0");
     const c = Batch.modal(`
-      <h3>🎓 學習報表</h3>
+      <h3>${t("ln_rep")}</h3>
       <input type="month" id="lnMonth" value="${ym}">
       <div id="lnRows" style="margin-top:10px;max-height:55vh;overflow:auto"></div>
       <div style="height:14px"></div>
-      <button type="button" class="btn ghost" style="width:100%" data-no>關閉</button>`, true);
+      <button type="button" class="btn ghost" style="width:100%" data-no>${t("ln_close")}</button>`, true);
     c.querySelector("[data-no]").onclick = Batch.close;
     const load = async () => {
       const box = c.querySelector("#lnRows"), [y, m] = c.querySelector("#lnMonth").value.split("-").map(Number);
@@ -186,11 +186,11 @@ Object.assign(window.I18N.vi, {
         .order("start_at", { ascending: false }).limit(1000);
       if (error) return (box.textContent = friendlyErr(error));
       const rows = (data || []).filter((j) => j.status !== "void");
-      if (!rows.length) return (box.innerHTML = `<p class="muted">這個月沒有學習紀錄</p>`);
+      if (!rows.length) return (box.innerHTML = `<p class="muted">${t("ln_rep_none")}</p>`);
       const total = rows.reduce((a, j) => a + Number(j.work_minutes || 0), 0);
-      box.innerHTML = `<table class="bt-table"><tr><th>日期</th><th>學生</th><th>師傅／內容</th><th>工單</th><th>小時</th></tr>
-        ${rows.map((j) => `<tr><td>${fmtDate(j.start_at)}</td><td>${esc((j.employees || {}).name)}</td><td>${esc(j.work_content)}</td><td>${esc(j.work_order_no)}</td><td>${j.status === "done" ? (Number(j.work_minutes || 0) / 60).toFixed(1) : "進行中"}</td></tr>`).join("")}
-        </table><p class="muted">合計 ${(total / 60).toFixed(1)} 小時</p>`;
+      box.innerHTML = `<table class="bt-table"><tr><th>${t("date")}</th><th>${t("ln_rep_stu")}</th><th>${t("ln_rep_who")}</th><th>${t("wo_no")}</th><th>${t("ln_rep_hr")}</th></tr>
+        ${rows.map((j) => `<tr><td>${fmtDate(j.start_at)}</td><td>${esc((j.employees || {}).name)}</td><td>${esc(j.work_content)}</td><td>${esc(j.work_order_no)}</td><td>${j.status === "done" ? (Number(j.work_minutes || 0) / 60).toFixed(1) : t("status_running")}</td></tr>`).join("")}
+        </table><p class="muted">${t("ln_rep_sum", { n: (total / 60).toFixed(1) })}</p>`;
     };
     c.querySelector("#lnMonth").onchange = load;
     load();

@@ -19,7 +19,14 @@ Appeals.render = async function () {
   if (!box || !App.ME || App.ME.role !== "主管") return;
   box.innerHTML = '<p class="muted">…</p>';
   await Report.ensureMachines();
-  const { data, error } = await sb.from("appeals").select("*, emp:employees!appeals_employee_id_fkey(name,team)").order("created_at", { ascending: false }).limit(200);
+  // 待處理的全部抓（再舊都要看得到），已處理的只列最近 200 筆
+  const SEL = "*, emp:employees!appeals_employee_id_fkey(name,team)";
+  const [pq, dq] = await Promise.all([
+    sb.from("appeals").select(SEL).eq("status", "待處理").order("created_at", { ascending: false }).limit(1000),
+    sb.from("appeals").select(SEL).neq("status", "待處理").order("created_at", { ascending: false }).limit(200),
+  ]);
+  const error = pq.error || dq.error, data = (pq.data || []).concat(dq.data || []);
+  if (error && !/appeals|schema cache|42P01|PGRST205/i.test((error.message || "") + error.code)) { box.innerHTML = `<p class="muted">${friendlyErr(error)}</p>`; return; }
   if (error) { box.innerHTML = '<p class="muted">申訴功能還沒啟用（Supabase 要先跑 _live_v103_appeals.sql）。</p>'; return; }
   const all = data || [], pend = all.filter((r) => r.status === "待處理"), done = all.filter((r) => r.status !== "待處理");
   const esc = msEsc, cur = Appeals.tab === "pending" ? pend : done;

@@ -91,7 +91,7 @@ Report.showReminder = function () {
   $("#remindList").innerHTML = list.map((j) => {
     const st = stMap[j.station];
     const seqs = (Report.routeSeq || {})[j.work_order_no + "|" + j.station];
-    let stName = (seqs && seqs.length ? [...seqs].sort().join("·") + " " : "") + (st ? stationName(st) : j.station);
+    let stName = (seqs && seqs.length ? [...seqs].sort().join("·") + " " : "") + (st ? stationName(st) : window.stName(j.station));
     if (j.machine) stName += ` · 🛠 ${j.machine}`;
     const paused = j.status === "paused";
     const _wo = (Report.woMap || {})[j.work_order_no] || {};
@@ -196,7 +196,7 @@ Report.fillNewStationSel = function () {
   const opts = ['<option value="">' + t("select_station") + "</option>"];
   Report.stationList().filter(Report.progOk).forEach((name) => {
     const v = String(name).replace(/"/g, "&quot;");
-    opts.push(`<option value="${v}">${esc(name)}</option>`);
+    opts.push(`<option value="${v}">${esc(stName(name))}</option>`);
   });
   sel.innerHTML = opts.join("");
   sel.onchange = () => Report.toggleMachine();
@@ -216,7 +216,7 @@ Report.setupTemp = function (no) {
   const opts = ['<option value="">' + t("select_station") + "</option>"];
   Report.stationList().forEach((name) => {
     const v = String(name).replace(/"/g, "&quot;");
-    opts.push(`<option value="${v}">${esc(name)}</option>`);
+    opts.push(`<option value="${v}">${esc(stName(name))}</option>`);
   });
   const sel = $("#selStation");
   sel.innerHTML = opts.join("");
@@ -284,15 +284,15 @@ Report.queryWo = async function () {
   Report._routes = routes || [];
   const opts = ['<option value="">' + t("select_station") + "</option>"];
   // 備料通常是第一站，途程裡沒有也直接列出來
-  if (!Report._routes.some((r) => r.station === "備料")) opts.push('<option value="備料">備料</option>');
+  if (!Report._routes.some((r) => r.station === "備料")) opts.push('<option value="備料">' + stName("備料") + "</option>");
   Report._routes.forEach((r) => {
     const v = String(r.station).replace(/"/g, "&quot;");
     // 代碼跟著選項走：同站名有好幾道時，才分得出他選的是哪一道
-    opts.push(`<option value="${v}" data-seq="${String(r.seq).replace(/"/g, "&quot;")}">${r.seq} ${esc(r.station)}${r.closed_at ? "　🔒" : ""}</option>`);
+    opts.push(`<option value="${v}" data-seq="${String(r.seq).replace(/"/g, "&quot;")}">${r.seq} ${esc(stName(r.station))}${r.closed_at ? "　🔒" : ""}</option>`);
   });
   // 學習、製作程式不在途程裡，直接列出來（料還沒到也能先做程式）
   Report.TEMP_STATIONS.filter((n) => window.Learn && Learn.is(n) && Report.progOk(n) && !Report._routes.some((r) => r.station === n))
-    .forEach((n) => opts.push(`<option value="${n}">${n}</option>`));
+    .forEach((n) => opts.push(`<option value="${n}">${esc(stName(n))}</option>`));
   opts.push(`<option value="__new__">${t("new_station")}</option>`);
   const sel = $("#selStation");
   sel.innerHTML = opts.join("");
@@ -730,7 +730,7 @@ Report.loadAssignments = async function () {
     const w = map[a.work_order_no] || {};
     const wo = String(a.work_order_no).replace(/"/g, "&quot;");
     const st = a.station ? String(a.station).replace(/"/g, "&quot;") : "";
-    const stTag = a.station ? ` · 🔧 ${esc(a.station)}` : "";
+    const stTag = a.station ? ` · 🔧 ${esc(stName(a.station))}` : "";
     const dateTag = a.due_date ? `<span class="badge go">📅 ${a.due_date}</span>` : "";
     const assigner = a.assigned_by && aMap[a.assigned_by] ? ` · ${t("assigner")}: ${esc(aMap[a.assigned_by])}` : "";
     return `<div class="job-card" style="border-left-color:var(--primary)">
@@ -796,7 +796,7 @@ Report.renderRunning = function () {
     const st = stMap[j.station];
     const seqs = (Report.routeSeq || {})[j.work_order_no + "|" + j.station];
     const seqTag = seqs && seqs.length ? [...seqs].sort().join("·") + " " : "";
-    const stBase = seqTag + (st ? stationName(st) : j.station);
+    const stBase = seqTag + (st ? stationName(st) : window.stName(j.station));
     let stName = stBase;
     if (j.machine) stName += ` · 🛠 ${j.machine}`;
     const paused = j.status === "paused";

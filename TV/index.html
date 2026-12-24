@@ -229,7 +229,7 @@
     .rksq i { flex: 1; max-width: 4.6em; padding: .1em 0; font-style: normal; font-weight: 900; font-size: 1.45em; text-align: center;
       background: var(--card-inner); color: var(--muted); border: 1px solid transparent; border-radius: .3em; }
     .rksq i.x { background: var(--red-bg); border-color: var(--red-line); color: var(--red); }
-    .rkh .rksq i { padding: 0; font-size: 1.15em; background: none; }
+    .rkh .rksq i { padding: 0; font-size: 1.15em; max-width: 5.8em; background: none; }
     .rkc { font-size: 1.2em; text-align: right; white-space: nowrap; }
     .rkc b { font-size: 1.6em; }
     .rkw { font-size: 1.35em; line-height: 1.3; }
@@ -283,13 +283,14 @@
   <section id="vMsg" class="center hide"><div class="login"><div id="msgBox"></div>
     <button class="tbtn" style="margin-top:1em" id="btnLogout">換帳號登入</button></div></section>
 
+  <div id="stale" class="hide" style="position:fixed;left:50%;top:1vh;transform:translateX(-50%);z-index:50;background:#d50000;color:#fff;font-weight:700;font-size:min(2vw,3.4vh);padding:.4em 1.2em;border-radius:.4em"></div>
   <div id="stage" class="hide"></div>
   <div class="foot"><span id="foot"></span>　<a href="/TV/live.html">現場即時看板（今日工單、人員狀態、異常、紅單）→</a></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="/js/config.js?v=124"></script>
+<script src="/js/config.js?v=147"></script>
 <script src="/TV/people.js?v=143"></script>
-<script src="/TV/now.js?v=144"></script>
+<script src="/TV/now.js?v=147"></script>
 <script>
 /* ============================================================
    現場產能看板（電視輪播，同一頁）
@@ -320,12 +321,20 @@ setInterval(() => {
   const d = new Date(now());
   $('clock').textContent = `${p2(d.getHours())}:${p2(d.getMinutes())}`;
   $('dateNow').textContent = `${d.getMonth() + 1}/${d.getDate()}　週${WD[d.getDay()]}`;
+  stale();
   if (!views.length || paused) return;
   const el = (Date.now() - t0) / 1000;
   $('bar').style.width = Math.min(100, ((pi + Math.min(1, el / PERIOD_SEC)) / per().length) * 100) + '%';
   if (el >= PERIOD_SEC) { if (pi < per().length - 1) setView(vi, pi + 1); else setView(vi + 1, 0); }
 }, 200);
 
+// 資料太久沒更新就在畫面上警告，不要讓人把舊畫面當成現在
+function stale() {
+  const live = views[vi] && views[vi].kind === 'now' && NowBoard.lastOk, at = live ? NowBoard.lastOk : lastOk;
+  const m = at ? Math.floor((Date.now() - at) / 60000) : 0, bad = !DEMO && !!at && m >= (live ? 2 : 12);
+  $('stale').classList.toggle('hide', !bad);
+  if (bad) $('stale').textContent = `⚠ 資料已經停 ${m} 分鐘沒更新，請檢查網路`;
+}
 function setView(v, p, keepTimer) {
   if (!views.length) return;
   vi = (v + views.length) % views.length; pi = p;
@@ -348,7 +357,7 @@ $('btnFull').onclick = () => { if (!document.fullscreenElement) document.documen
    ============================================================ */
 function render() {
   const v = views[vi];
-  $('tabs').innerHTML = views.map((x, k) => `<button class="tab ${k === vi ? 'on' : ''}" data-k="${k}">${x.team !== undefined ? `<span class="dot" style="background:${teamColor(x.team)}"></span>` : ''}${esc(x.label)}</button>`).join('');
+  $('tabs').innerHTML = views.map((x, k) => x.dup ? '' : `<button class="tab ${k === vi || (k === 0 && v.dup) ? 'on' : ''}" data-k="${k}">${x.team !== undefined ? `<span class="dot" style="background:${teamColor(x.team)}"></span>` : ''}${esc(x.label)}</button>`).join('');
   $('tabs').querySelectorAll('button').forEach((b) => (b.onclick = () => setView(+b.dataset.k, 0)));
   $('stage').innerHTML = v.kind === 'now' ? NowBoard.html(now()) : v.kind === 'rank' ? viewRank() : viewPerson(v);
   $('stage').querySelectorAll('[data-p]').forEach((b) => (b.onclick = () => setView(vi, +b.dataset.p)));
@@ -678,7 +687,10 @@ function build() {
   RANK = [{ key: 'w0', label: '本週', sub: `${md(mon)}–${md(new Date(PD.today + 'T00:00:00'))}`, from: `${mon.getFullYear()}-${p2(mon.getMonth() + 1)}-${p2(mon.getDate())}`, to: PD.today }, PER[2], PER[3]];
   const cur = views[vi] && views[vi].id;
   views = [{ id: 'now', kind: 'now', label: '現場狀態' }, { id: 'rank', kind: 'rank', label: '報工完整榜' },
-    ...(PD.people || []).map((p) => ({ id: p.id, kind: 'person', label: p.name, team: p.team || '', p }))];
+    ...(PD.people || []).flatMap((p, k) => [
+      // 每看完 4 個人就插回「現場狀態」，不用等全部的人輪完（dup：上面的分頁不重複列）
+      ...(k && k % 4 === 0 ? [{ id: 'now' + k, kind: 'now', label: '現場狀態', dup: true }] : []),
+      { id: p.id, kind: 'person', label: p.name, team: p.team || '', p }])];
   const k = views.findIndex((v) => v.id === cur);
   if (k >= 0) { vi = k; render(); } else setView(0, 0);
 }

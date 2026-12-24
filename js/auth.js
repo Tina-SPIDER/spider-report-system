@@ -88,7 +88,7 @@ window.friendlyErr = function (e) {
 // 直接顯示；其他錯誤才走 friendlyErr 的白話轉換
 window.rpcErr = function (e) {
   if (e && JOB_ERR.some((k) => String(e.message || "").toLowerCase().includes(k))) return friendlyErr(e);
-  return (e && e.code === "P0001" && e.message) ? e.message : friendlyErr(e);
+  return (e && e.code === "P0001" && e.message) ? dbText(e.message) : friendlyErr(e);
 };
 
 // 使用者打的字要放進畫面前一律過這個，當成純文字
@@ -302,12 +302,65 @@ App.checkVersion = async function () {
   try {
     const html = await fetch("index.html?_=" + Date.now(), { cache: "no-store" }).then((r) => r.text());
     const v = html.match(/auth\.js\?v=(\d+)/);
-    if (v && v[1] !== App.MY_VER) location.reload();
+    if (!v || v[1] === App.MY_VER) return App.bar("ver");
+    if (!App.busy()) return location.reload();
+    App._verAt = 0;       // 正在填東西：不要洗掉，先提示，換頁時再更新
+    App.bar("ver", t("ver_new"), t("ver_go"), () => location.reload());
   } catch (e) { /* 沒網路就算了，下次再查 */ }
 };
 document.addEventListener("visibilitychange", () => { if (!document.hidden) App.checkVersion(); });
 
+// 正在填東西嗎：有視窗開著，或這一頁打過字還沒離開
+App.busy = () => !!App._dirty || $$('.modal,.fl-modal,[id$="Modal"]').some((m) => m.getClientRects().length > 0);
+document.addEventListener("input", (e) => { if (e.isTrusted && e.target.closest && e.target.closest(".view,.modal,.fl-modal,[id$='Modal']")) App._dirty = true; });
+
+// 畫面最下面的提示條（網路不穩、有新版本）；不給文字＝收掉
+App.bar = function (id, text, btn, fn) {
+  let b = document.getElementById("bar_" + id);
+  if (!text) { if (b) b.remove(); return; }
+  if (!b) { b = document.createElement("div"); b.id = "bar_" + id; b.className = "app-bar"; document.body.appendChild(b); }
+  b.innerHTML = `<span>${esc(text)}</span><button type="button" class="btn small primary">${esc(btn)}</button>`;
+  b.lastElementChild.onclick = fn;
+};
+// 連線成敗（config.js 每次連線都會呼叫）：失敗才提示，恢復就收掉
+App.net = function (ok) {
+  if (ok) { clearTimeout(App._netT); App._netT = null; if (App._netBad) { App._netBad = false; App.bar("net"); } return; }
+  if (!App.ME || App._netT || App._netBad) return;
+  App._netT = setTimeout(() => {       // 1.5 秒內自己恢復就不打擾
+    App._netT = null; App._netBad = true;
+    App.bar("net", t("net_bad"), t("net_retry"), () => { App.bar("net"); App._netBad = false; if (App.busy()) sb.from("employees").select("id").limit(1).then(() => {}); else window.renderActiveView(); });
+  }, 1500);
+};
+
+// 同一筆報工（或同一張紅單）已經有待處理的申請
+App.appealDup = async function (row) {
+  const k = row.job_id ? "job_id" : row.red_ticket_id ? "red_ticket_id" : null;
+  if (!k) return false;
+  const { data } = await sb.from("appeals").select("id").eq("employee_id", row.employee_id).eq("status", "待處理").eq(k, row[k]).limit(1);
+  return !!(data && data.length);
+};
+
+// 手機上把清單變成一筆一張卡片：把欄名放到每一格（樣式在 style.css 的 table.cards）
+App.cards = function (sel) {
+  const tb = $(sel + " table");
+  if (!tb) return;
+  const [head, ...rows] = [...tb.rows], names = [...head.cells].map((c) => c.textContent.trim());
+  tb.classList.add("cards");
+  rows.forEach((r) => { r.dataset.card = ""; [...r.cells].forEach((c, i) => { c.dataset.l = names[i] || ""; if (!c.children.length && !c.textContent.trim()) c.classList.add("nil"); }); });
+};
+// 清單太長先列前 n 筆，按一下再全部顯示
+App.more = function (sel, n) {
+  const box = $(sel), rows = $$(sel + " tr").slice(1);
+  if (rows.length <= n) return;
+  rows.slice(n).forEach((r) => (r.style.display = "none"));
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "btn small ghost"; b.style.marginTop = "10px"; b.textContent = t("show_all_n", { n: rows.length });
+  b.onclick = () => { rows.forEach((r) => (r.style.display = "")); b.remove(); };
+  box.appendChild(b);
+};
+
 App.go = function (view) {
+  App._dirty = false;
   App.checkVersion();
   App.activeView = view;
   if (view === "report") Report._remind = true;   // 進報工頁要提醒未完成

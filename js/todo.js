@@ -75,6 +75,8 @@ Todo.load = async function () {
   });
   $$("#todoList [data-del]").forEach((b) => {
     b.onclick = async () => {
+      const x = rows.find((r) => String(r.id) === b.dataset.del) || {};
+      if (!confirm(t("del_ask", { x: String(x.content || "").slice(0, 40) }))) return;
       const { error } = await sb.from("todos").delete().eq("id", b.dataset.del);
       if (error) return toast(t("err") + ": " + error.message, "err");
       Todo.load();

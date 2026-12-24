@@ -87,8 +87,8 @@ MyStats.cardHtml = function (title, points, D, cls) {
     const shown = sign === "-" ? "－" + msNum(v) : sign === "+" ? "＋" + msNum(v) : msNum(v);
     const mine = items.filter((i) => i.k === (k.replace("loss", "").toLowerCase())).sort((x, y) => Math.abs(y.a) - Math.abs(x.a));
     if (!mine.length) return `<div class="ms-row ${c}"><span>${t(label)}</span><b>${shown}</b></div>`;
-    const detail = mine.map((i) => `<div class="ms-item"><div><b>${msEsc(i.wo)}</b> ${msEsc(i.st)} <span class="muted">${msEsc(i.c)}</span></div>
-      <div class="muted">${i.d ? msEsc(i.d) + "　" : ""}${msEsc(i.why)}</div><div class="ms-amt">${(sign === "-" ? -Math.abs(i.a) : i.a) > 0 ? "＋" : "－"}${msNum(Math.abs(i.a))}</div></div>`).join("");
+    const detail = mine.map((i) => `<div class="ms-item"><div><b>${msEsc(i.wo)}</b> ${msEsc(sysText(i.st))} <span class="muted">${msEsc(i.c)}</span></div>
+      <div class="muted">${i.d ? msEsc(i.d) + "　" : ""}${msEsc(sysText(i.why))}</div><div class="ms-amt">${(sign === "-" ? -Math.abs(i.a) : i.a) > 0 ? "＋" : "－"}${msNum(Math.abs(i.a))}</div></div>`).join("");
     return `<div class="ms-row ${c} tap" onclick="this.classList.toggle('open');this.nextElementSibling.classList.toggle('hide')"><span>${t(label)} <small class="muted">${mine.length} ${t("ms_n")} ▾</small></span><b>${shown}</b></div><div class="ms-items hide">${detail}</div>`;
   }).join("");
   return `<div class="ms-card ${cls}"><div class="num">${msNum(points)}</div><div class="lbl">${title}</div>${D.orig || D.real ? `<div class="ms-rows">${body}</div><p class="muted" style="font-size:12px;margin:8px 0 0">${t("ms_tap")}</p>` : ""}</div>`;
@@ -101,11 +101,11 @@ MyStats.issueHtml = function (list) {
   return Object.keys(byDay).sort().reverse().map((d) => {
     const items = byDay[d].sort((a, b) => (a.kind === "完成度未填") - (b.kind === "完成度未填")).map((r) => {
       const soft = r.kind === "完成度未填";
-      const where = [r.work_order_no, r.station, r.machine].filter(Boolean).map(msEsc).join(" · ");
+      const where = [r.work_order_no, stName(r.station), r.machine].filter(Boolean).map(msEsc).join(" · ");
       return `<div class="job-card ${soft ? "paused" : "over"}">
         <div class="job-head"><strong>${msEsc(MyStats.kindName(r.kind))}</strong><span class="badge ${soft ? "warn" : "err"}">${soft ? t("ms_remind") : r.nopts ? t("ms_flaw") : t("ms_penalty")}</span></div>
         <div class="job-sub">${where}</div>
-        <div class="job-sub">${msEsc(r.detail || "")}</div></div>`;
+        <div class="job-sub">${msEsc(sysText(r.detail))}</div></div>`;
     }).join("");
     return `<h4 style="margin:12px 0 6px">${d} ${t("wd" + new Date(d + "T00:00:00").getDay())}</h4>${items}`;
   }).join("");
@@ -357,7 +357,7 @@ MyStats.loadExtra = async function (box) {
 
   // 每天報工幾小時（近 7 天，直條）
   if (daily) {
-    const today = new Date(); today.setHours(0, 0, 0, 0); const WN = ["日", "一", "二", "三", "四", "五", "六"];
+    const today = new Date(); today.setHours(0, 0, 0, 0); const WN = window.LANG === "vi" ? ["CN", "T2", "T3", "T4", "T5", "T6", "T7"] : ["日", "一", "二", "三", "四", "五", "六"];
     const days = []; for (let i = 6; i >= 0; i--) { const d = new Date(today.getTime() - i * 864e5); days.push(d); }
     const hv = days.map((d) => { const z = (daily.days || {})[fmtDate(d)] || { u: 0, s: 0 }; return { d, h: z.u, s: z.s, ov: Math.max(0, z.s - z.u), wd: d.getDay() }; });
     const hmax = Math.max(10, ...hv.map((x) => x.s)), BH = 110;
@@ -445,17 +445,18 @@ MyStats.openAppeal = function (pre) {
   if (pre.kind) { kindSel.value = pre.kind; kindSel.onchange(); }
   scSync();
   m.querySelector("#msApCancel").onclick = () => m.remove();
-  m.querySelector("#msApSend").onclick = async () => {
+  m.querySelector("#msApSend").onclick = App.once("appeal", "#msApSend", async () => {
     const note = m.querySelector("#msApNote").value.trim(), kind = kindSel.value, o = MyStats._apOpts[Number(m.querySelector("#msApItem").value)] || {};
     if (kind === "void" && !o.job_id) return;   // 沒選到報工就不能送作廢
     if (!note) { const ta = m.querySelector("#msApNote"); ta.style.borderColor = "#ff7a87"; ta.placeholder = mt("a_need"); return; }
     const tv = m.querySelector("#msApTime").value;
     const row = { employee_id: App.ME.id, kind, item: o.item, job_id: o.job_id || null, work_order_no: o.wo || null, station: o.st || null, work_date: o.d || null, actual_end: kind === "fix" && tv ? new Date(tv).toISOString() : null, note };
+    if (await App.appealDup(row)) return toast(t("ap_dup"), "err");
     let { error } = await sb.from("appeals").insert(o.sc && kind === "deny" ? Object.assign({ selfcheck_id: o.sc }, row) : row);
     if (error && o.sc) ({ error } = await sb.from("appeals").insert(row));   // 資料庫還沒升級（沒有 selfcheck_id 欄位）：照一般申訴送
     if (error) { toast(mt("a_fail"), "err"); return; }
     toast(mt("a_sent"), "ok"); m.remove(); MyStats._apOpen = true; MyStats.render();
-  };
+  });
 };
 
 // ============================================================
@@ -567,7 +568,7 @@ MyStats.openCorrect = async function (j, onDone) {
   m.querySelectorAll('input[name="msCorrKind"]').forEach((r) => r.addEventListener("change", () => { if (hasCut) m.querySelector("#msCut").style.display = kind() === "void" ? "none" : ""; }));
   drawCut();
   m.querySelector("#msCCancel").onclick = () => m.remove();
-  m.querySelector("#msCSend").onclick = async () => {
+  m.querySelector("#msCSend").onclick = App.once("appeal", "#msCSend", async () => {
     const why = m.querySelector("#msCWhy").value.trim(), k = kind();
     if (!why) { const ta = m.querySelector("#msCWhy"); ta.style.borderColor = "#ff7a87"; ta.placeholder = mt("c_need"); return; }
     const row = { employee_id: App.ME.id, kind: k, item, job_id: add ? null : j.id, work_order_no: add ? null : j.work_order_no || null, station: add ? null : j.station || null, work_date: add ? null : fmtDate(j.start_at), note: why };
@@ -598,10 +599,11 @@ MyStats.openCorrect = async function (j, onDone) {
         row.work_order_no = wo; row.station = get("station"); row.work_date = get("start").slice(0, 10);
       }
     }
+    if (await App.appealDup(row)) return toast(t("ap_dup"), "err");
     const { error } = await sb.from("appeals").insert(row);
     if (error) { toast(mt("c_fail"), "err"); return; }
     toast(mt("c_sent"), "ok"); m.remove(); if (onDone) onDone();
-  };
+  });
 };
 
 // v126 前站未自主檢：文字

@@ -182,7 +182,7 @@ Home.renderLoadCard = async function () {
   if (Home.hlView === "me") {
     const items = ((r.per[App.ME.id] || {}).items || []).sort((a, b) => b.mins - a.mins);
     detail = items.length
-      ? items.map((it) => `<div class="mrow"><span style="flex:1;font-size:15px">${esc(it.wo)} ${esc(it.customer || "")} ${esc(it.product_name || "")} · ${esc(it.station)}</span><span class="mpct">${it.mins.toLocaleString()} ${t("minutes")}</span></div>`).join("")
+      ? items.map((it) => `<div class="mrow"><span style="flex:1;font-size:15px">${esc(it.wo)} ${esc(it.customer || "")} ${esc(it.product_name || "")} · ${esc(stName(it.station))}</span><span class="mpct">${it.mins.toLocaleString()} ${t("minutes")}</span></div>`).join("")
       : `<p class="muted">${t("hl_none")}</p>`;
   } else {
     const rows = emps.map((e) => {
@@ -367,7 +367,7 @@ Home.paintRunning = function () {
   (Report.stations || []).forEach((s) => (stMap[s.code] = s));
   box.innerHTML = list.map((j) => {
     const st = stMap[j.station];
-    let stName = st ? stationName(st) : j.station;
+    let stName = st ? stationName(st) : window.stName(j.station);
     if (j.machine) stName += ` · 🛠 ${j.machine}`;
     const paused = j.status === "paused";
     const w = Home.woMap[j.work_order_no] || {};
@@ -418,7 +418,7 @@ Home.paintWos = function () {
       : a.when === "today"
         ? `<span class="badge go">${t("home_today")}</span>`
         : `<span class="badge mute">${t("home_no_date")}</span>`;
-    const stTag = a.station ? ` · 🔧 ${homeEsc(a.station)}` : "";
+    const stTag = a.station ? ` · 🔧 ${homeEsc(stName(a.station))}` : "";
     // 就算做完了也保留報工鈕：可能要補做、或退貨重做
     const btn = `<button class="btn small ${a.finished ? "ghost" : "primary"}" data-wo="${homeAttr(a.work_order_no)}" data-st="${homeAttr(a.station || "")}">${t("act_report")}</button>`;
     // 顆數進度：有總數就顯示 2 / 5，沒有就只在做過時顯示已完成幾顆

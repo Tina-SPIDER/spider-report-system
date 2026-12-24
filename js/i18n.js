@@ -109,9 +109,9 @@ window.I18N = {
     au_hint: "每月整理用：①當天報工未滿門檻 ②疑似忘記按結束 ③整天完全沒報工。只列一般員工與組長；「免報工」的人不列入；週末來加班照報工但不列入稽核。",
     emp_exempt: "免報工", emp_exempt_tip: "勾選後：報工稽核與「今日報工狀態」都不再列這個人（例如內勤、不在現場的人員）",
     au_s1: "① 當天工時未滿 {h} 小時", au_s2: "② 疑似忘記按結束／暫停", au_s3: "③ 應報工卻整天沒報工",
-    au_s2_hint: "列出：跨日才結束、單筆超過 12 小時、到現在還掛著沒結束的報工。多半是下班忘記按結束——可在「報工紀錄」強制結束或編輯更正。",
+    au_s2_hint: "列出：跨日才結束、單筆超過 13 小時（跟扣點規則同一個標準）、到現在還掛著沒結束的報工。多半是下班忘記按結束——可在「報工紀錄」強制結束或編輯更正。",
     au_day_min: "當天工時(分)", au_h: "小時", au_kind: "情形",
-    au_kind_open: "還掛著未結束", au_kind_overnight: "跨日才結束", au_kind_long: "單筆超過12小時",
+    au_kind_open: "還掛著未結束", au_kind_overnight: "跨日才結束", au_kind_long: "單筆超過13小時",
     au_hrs: "時數(小時)", au_n_days: "天數", au_days: "沒報工的日期", au_none: "🎉 沒有異常",
     au_all_emp: "全部人員",
     pz_reason: "原因", pz_start: "暫停開始", pz_resume: "恢復時間", pz_min: "暫停(分)",
@@ -387,9 +387,9 @@ window.I18N = {
     emp_exempt: "Miễn báo công", emp_exempt_tip: "Người này không cần báo công (không bị liệt kê trong kiểm tra)",
     au_hint: "Dùng tổng hợp hàng tháng: ①ngày báo công dưới ngưỡng ②nghi quên bấm kết thúc ③cả ngày không báo công.",
     au_s1: "① Ngày làm dưới {h} giờ", au_s2: "② Nghi quên bấm kết thúc/tạm dừng", au_s3: "③ Cả ngày không báo công",
-    au_s2_hint: "Gồm: kết thúc qua ngày hôm sau, một lần quá 12 giờ, hoặc vẫn đang treo chưa kết thúc.",
+    au_s2_hint: "Gồm: kết thúc qua ngày hôm sau, một lần quá 13 giờ, hoặc vẫn đang treo chưa kết thúc.",
     au_day_min: "Phút làm trong ngày", au_h: "giờ", au_kind: "Tình trạng",
-    au_kind_open: "Đang treo chưa kết thúc", au_kind_overnight: "Qua ngày mới kết thúc", au_kind_long: "Một lần quá 12 giờ",
+    au_kind_open: "Đang treo chưa kết thúc", au_kind_overnight: "Qua ngày mới kết thúc", au_kind_long: "Một lần quá 13 giờ",
     au_hrs: "Số giờ", au_n_days: "Số ngày", au_days: "Ngày không báo công", au_none: "🎉 Không có bất thường",
     au_all_emp: "Tất cả nhân viên",
     pz_reason: "Lý do", pz_start: "Bắt đầu dừng", pz_resume: "Tiếp tục lúc", pz_min: "Dừng (phút)",
@@ -574,7 +574,8 @@ window.t = function (k, vars) {
 // 取工站在目前語言下的名稱
 window.stationName = function (st) {
   if (!st) return "";
-  return window.LANG === "vi" ? (st.name_vi || st.name_zh) : (st.name_zh || st.name_vi);
+  if (window.LANG === "vi" && st.name_vi && st.name_vi !== st.name_zh) return st.name_vi;
+  return stName(st.name_zh || st.name_vi);
 };
 
 window.setLang = function (l) {
