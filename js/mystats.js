@@ -320,7 +320,7 @@ MyStats.decorate = function (box, rows, issues) {
 Object.assign(MyStats.TX.zh, {
   d_title: "每天報工幾小時（近 7 天）", d_sub: "實心＝你實際在崗的時間（同時顧兩台只算一次）；斜線＝同時操作多台、疊在一起的時間。綠＝6～12 小時、紅＝不足 6 或超過 12 小時；虛線是 8 小時",
   d_off: "休", d_miss: "未報",
-  y_title: "我的良率 vs 水準線", y_sub: "良率＝（生產數量－報廢）÷ 生產數量。越靠右越好，過了白線＝達到水準", y_ok: "✅ 達到水準線 {t}%", y_low: "⚠️ 低於水準線 {t}%",
+  y_title: "我的良率 vs 水準線", y_sub: "良率＝完成 ÷（完成＋報廢）。越靠右越好，過了白線＝達到水準", y_ok: "✅ 達到水準線 {t}%", y_low: "⚠️ 低於水準線 {t}%",
   y_scrap: "報廢 {s} 件／共 {n} 筆", y_avg: "全廠平均 {a}%", y_me: "我", y_line: "水準線 {t}%", y_none: "目前沒有數量資料可以計算", y_month: "{m}月",
   a_title: "扣點與缺失的申訴／補正", a_sub: "覺得扣錯了？或忘記按結束想補正實際時間？在這裡告訴主管",
   a_steps: "① 你送出 → ② 主管確認 → ③ 通過：點數最慢 1 小時後自動補回　／　駁回：會寫原因", a_new: "＋ 新增申訴／補正", a_btn: "申訴／補正", a_none: "還沒有送過申訴",
@@ -333,7 +333,7 @@ Object.assign(MyStats.TX.zh, {
 Object.assign(MyStats.TX.vi, {
   d_title: "Số giờ làm mỗi ngày (7 ngày gần đây)", d_sub: "Cột đặc = thời gian bạn thực sự có mặt (vận hành 2 máy cùng lúc chỉ tính một lần); phần sọc = thời gian chồng lên nhau khi vận hành nhiều máy. Xanh = 6～12 giờ, đỏ = dưới 6 hoặc trên 12 giờ; đường nét đứt là 8 giờ",
   d_off: "Nghỉ", d_miss: "Chưa báo",
-  y_title: "Tỷ lệ đạt của tôi so với mức chuẩn", y_sub: "Tỷ lệ đạt = (số lượng sản xuất − phế phẩm) ÷ số lượng sản xuất. Càng sang phải càng tốt, qua vạch trắng = đạt chuẩn", y_ok: "✅ Đạt mức chuẩn {t}%", y_low: "⚠️ Dưới mức chuẩn {t}%",
+  y_title: "Tỷ lệ đạt của tôi so với mức chuẩn", y_sub: "Tỷ lệ đạt = hoàn thành ÷ (hoàn thành + phế). Càng sang phải càng tốt, qua vạch trắng = đạt chuẩn", y_ok: "✅ Đạt mức chuẩn {t}%", y_low: "⚠️ Dưới mức chuẩn {t}%",
   y_scrap: "Phế phẩm {s} cái / tổng {n} lần báo", y_avg: "Trung bình toàn xưởng {a}%", y_me: "Tôi", y_line: "Mức chuẩn {t}%", y_none: "Hiện chưa có dữ liệu số lượng để tính", y_month: "Tháng {m}",
   a_title: "Khiếu nại / điều chỉnh trừ điểm và thiếu sót", a_sub: "Cảm thấy bị trừ sai, hoặc quên bấm kết thúc và muốn sửa giờ thực tế? Hãy báo cho quản lý tại đây",
   a_steps: "① Bạn gửi → ② Quản lý xác nhận → ③ Được duyệt: điểm tự động cộng lại (tối đa sau 1 giờ) / Bị từ chối: có ghi lý do", a_new: "+ Gửi khiếu nại / điều chỉnh", a_btn: "Khiếu nại / điều chỉnh", a_none: "Chưa gửi khiếu nại nào",
@@ -369,9 +369,9 @@ MyStats.loadExtra = async function (box) {
 
   // 良率 vs 水準線
   if (yld) {
-    const T = yld.target || 0.95, a = yld.all, y = a && a.qty > 0 ? (a.qty - a.scrap) / a.qty : null, avg = yld.avg;
+    const T = yld.target || 0.95, a = yld.all, yOf = (v) => { const p = v ? App.yieldPct(v.qty, v.scrap) : null; return p == null ? null : p / 100; }, y = yOf(a), avg = yld.avg;
     const LO = 0.9, pos = (v) => Math.max(0, Math.min(100, (v - LO) / (1 - LO) * 100));
-    const ms = Object.entries(yld.months || {}).sort().map(([k, v]) => [Number(k.slice(5)), v.qty > 0 ? (v.qty - v.scrap) / v.qty : null]);
+    const ms = Object.entries(yld.months || {}).sort().map(([k, v]) => [Number(k.slice(5)), yOf(v)]);
     add += `<div class="ms-cx"><h4>${mt("y_title")}</h4><p class="sb">${mt("y_sub")}</p>${y == null ? `<div style="opacity:.7">${mt("y_none")}</div>` : `
       <div style="text-align:center"><span style="font-size:38px;font-weight:800;color:${y >= T ? "#3ccf93" : "#f0b24d"}">${(y * 100).toFixed(1)}%</span><div style="font-size:13px;opacity:.75">${y >= T ? mt("y_ok", { t: T * 100 }) : mt("y_low", { t: T * 100 })}　｜　${mt("y_scrap", { s: a.scrap, n: a.n })}</div></div>
       <div style="position:relative;height:62px;margin:16px 4px 4px"><div style="position:absolute;left:0;right:0;top:24px;height:14px;border-radius:7px;background:linear-gradient(90deg,rgba(255,122,135,.45) 0,rgba(240,178,77,.45) ${pos(T) * 0.7}%,rgba(60,207,147,.55) ${pos(T)}%,rgba(60,207,147,.55) 100%)"></div>

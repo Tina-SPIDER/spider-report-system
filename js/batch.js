@@ -650,12 +650,17 @@ Object.assign(window.I18N.vi, {
         }
       });
       if (err) { errBox.textContent = err; errBox.classList.remove("hide"); return; }
-      if (!os) for (const it of items) {          // 數量防呆（逐張工單）
+      const ok = q1("#btQOk", c);
+      if (ok.disabled) return;
+      ok.disabled = true;                          // 檢查數量要等一下，先鎖住免得連按送兩次
+      const bad = (m) => { errBox.textContent = m; errBox.classList.remove("hide"); };
+      let pass = true;
+      try { if (!os) for (const it of items) {          // 數量防呆（逐張工單）
         const wq = (b.items || []).find((x) => x.wo === it.wo);
         const room = !wq || wq.kind || b.mode || B.mode(b.station) ? null : await App.stationRoom(it.wo, b.station, wq.seq, wq.wo_qty);
-        if (!App.qtyGuard(it.wo, it.qty, it.scrap, wq && wq.wo_qty, (m) => { errBox.textContent = m; errBox.classList.remove("hide"); }, room)) return;
-      }
-      const ok = q1("#btQOk", c); ok.disabled = true;
+        if (!App.qtyGuard(it.wo, it.qty, it.scrap, wq && wq.wo_qty, bad, room)) { pass = false; break; }
+      } } catch (e) { pass = false; bad(B.msg(e).text); }
+      if (!pass) { ok.disabled = false; return; }
       try { await onOk(items, (q1("#btDue", c) || {}).value || null, q1("#btNote", c).value.trim() || null); B.close(); }
       catch (e) { errBox.textContent = B.msg(e).text; errBox.classList.remove("hide"); ok.disabled = false; }
     };

@@ -122,12 +122,13 @@ Admin.loadLoad = async function () {
 
   let wos = [], routes = [], jobs = [];
   if (allNos.length) {
-    const r = await Promise.all([
-      sb.from("work_orders").select("work_order_no,sku,qty,customer,product_name,due_date").in("work_order_no", allNos.slice(0, 500)),
-      sb.from("work_order_routes").select("work_order_no,station,station_type,std_minutes").in("work_order_no", allNos.slice(0, 500)),
-      sb.from("jobs").select("work_order_no,station,qty,work_minutes,status,employee_id").eq("status", "done").in("work_order_no", allNos.slice(0, 500)),
-    ]);
-    wos = r[0].data || []; routes = r[1].data || []; jobs = r[2].data || [];
+    let r;
+    try { r = await Promise.all([
+      App.fetchIn(allNos, (part) => sb.from("work_orders").select("work_order_no,sku,qty,customer,product_name,due_date").in("work_order_no", part).order("work_order_no")),
+      App.fetchIn(allNos, (part) => sb.from("work_order_routes").select("work_order_no,seq,station,station_type,std_minutes").in("work_order_no", part).order("work_order_no").order("seq")),
+      App.fetchIn(allNos, (part) => sb.from("jobs").select("work_order_no,station,qty,work_minutes,alloc_minutes,status,employee_id").eq("status", "done").in("work_order_no", part).order("id")),
+    ]); } catch (err) { return toast(friendlyErr(err), "err"); }
+    [wos, routes, jobs] = r;
   }
   const woMap = {}; wos.forEach((w) => (woMap[w.work_order_no] = w));
   const routeMap = {}; routes.forEach((r) => { (routeMap[r.work_order_no] = routeMap[r.work_order_no] || []).push(r); });
@@ -138,7 +139,7 @@ Admin.loadLoad = async function () {
   jobs.forEach((j) => {
     const w = woMap[j.work_order_no] || {};
     doneQty[j.work_order_no + "|" + j.station] = (doneQty[j.work_order_no + "|" + j.station] || 0) + (Number(j.qty) || 0);
-    const mins = Number(j.work_minutes);
+    const mins = App.jobMin(j);
     if (isFinite(mins) && mins > 0) {
       const per = mins / Math.max(1, Number(j.qty) || 1);
       if (per > 0 && per <= 480) {
@@ -416,7 +417,11 @@ Admin.initShip = function () {
   Admin.loadShip();
 };
 
+Object.assign(window.I18N.zh, { ship_ask: "確定 {wo} 在 {d} 出貨？", ship_ask_not: "⚠ 系統看到最後一站還沒做完。\n" });
+Object.assign(window.I18N.vi, { ship_ask: "Xác nhận {wo} xuất hàng ngày {d}?", ship_ask_not: "⚠ Hệ thống thấy công đoạn cuối chưa xong.\n" });
+
 Admin.loadShip = async function () {
+  const req = (Admin._shReq = (Admin._shReq || 0) + 1);
   const mode = $("#shFilter").value || "ready";
   const box = $("#shTable");
 
@@ -439,42 +444,54 @@ Admin.loadShip = async function () {
   }
 
   if (mode === "shipped") {
-    const rows = all.filter((w) => w.shipped_at)
+    const rows = all.filter((w) => w.shipped_at && !w.rework_of)
       .sort((a, b) => String(b.shipped_at).localeCompare(String(a.shipped_at)));
     return Admin.paintShip(rows, {}, true);
   }
 
   // 未出貨的工單，判斷「最後一站是否做滿」
-  const pend = all.filter((w) => !w.shipped_at && !w.list_hidden_at);   // 收起的舊單不列在待出貨
+  const rwOf = {};
+  all.forEach((w) => { if (w.rework_of && w.rework_state !== "void") rwOf[w.work_order_no] = w.rework_of; });
+  const pend = all.filter((w) => !w.shipped_at && !w.list_hidden_at && !w.rework_of);   // 收起的舊單不列在待出貨
   const nos = pend.map((w) => w.work_order_no);
   const ready = {};
-  for (const part of [nos.slice(0, 1000)]) {
-    if (!part.length) break;
-    const [{ data: routes }, { data: jobs }] = await Promise.all([
-      sb.from("work_order_routes").select("work_order_no,seq,station").in("work_order_no", part),
-      sb.from("jobs").select("work_order_no,station,qty,end_at,status").eq("status", "done").in("work_order_no", part),
+  let routes, jobs;
+  try {
+    [routes, jobs] = await Promise.all([
+      App.fetchIn(nos, (part) => sb.from("work_order_routes").select("*").in("work_order_no", part).order("work_order_no").order("seq")),
+      App.fetchIn(nos.concat(Object.keys(rwOf).filter((k) => nos.includes(rwOf[k]))), (part) => sb.from("jobs").select("work_order_no,station,route_seq,qty,end_at").eq("status", "done").in("work_order_no", part).order("id")),
     ]);
-    const lastOf = {};
-    (routes || []).forEach((r) => {
-      const cur = lastOf[r.work_order_no];
-      if (!cur || Number(r.seq) > Number(cur.seq)) lastOf[r.work_order_no] = r;
-    });
-    const dq = {}, da = {};
-    (jobs || []).forEach((j) => {
-      const k = j.work_order_no + "|" + j.station;
-      dq[k] = (dq[k] || 0) + (Number(j.qty) || 0);
-      if (!da[k] || new Date(j.end_at) > new Date(da[k])) da[k] = j.end_at;
-    });
-    pend.forEach((w) => {
-      const last = lastOf[w.work_order_no];
-      if (!last) return;
-      const k = w.work_order_no + "|" + last.station;
-      if (!(k in dq)) return;
-      const total = Number(w.qty);
-      const ok = (isFinite(total) && total > 0) ? dq[k] >= total : true;
-      if (ok) ready[w.work_order_no] = { station: last.station, at: da[k], done: dq[k] };
-    });
-  }
+  } catch (err) { return toast(friendlyErr(err), "err"); }
+  if (req !== Admin._shReq) return;          // 期間又切了篩選
+  const lastOf = {}, firstSeq = {};
+  routes.forEach((r) => {
+    const cur = lastOf[r.work_order_no], k = r.work_order_no + "|" + r.station;
+    if (!cur || Number(r.seq) > Number(cur.seq)) lastOf[r.work_order_no] = r;
+    if (firstSeq[k] == null || Number(r.seq) < Number(firstSeq[k])) firstSeq[k] = r.seq;
+  });
+  // 同一站名可能有好幾道：有記第幾道的算那一道，舊資料沒記的算第一道
+  const dq = {}, da = {};
+  jobs.forEach((j) => {
+    const no = rwOf[j.work_order_no] || j.work_order_no;
+    const seq = j.route_seq != null && j.route_seq !== "" ? j.route_seq : firstSeq[no + "|" + j.station];
+    if (seq == null) return;
+    const k = no + "|" + seq;
+    dq[k] = (dq[k] || 0) + (Number(j.qty) || 0);
+    if (!da[k] || new Date(j.end_at) > new Date(da[k])) da[k] = j.end_at;
+  });
+  pend.forEach((w) => {
+    const last = lastOf[w.work_order_no];
+    if (!last) return;
+    const k = w.work_order_no + "|" + last.seq, no = w.work_order_no;
+    if (last.closed_at) { ready[no] = { station: last.station, at: da[k] || last.closed_at, done: dq[k] }; return; }      // 手動關站＝做完了
+    if (last.station_type === "加工戶") {                                                                                  // 最後一站是委外：看有沒有回廠
+      if (last.back_at) ready[no] = { station: last.station, at: last.back_at, done: last.back_qty };
+      return;
+    }
+    if (!(k in dq)) return;
+    const total = Number(w.qty);
+    if ((isFinite(total) && total > 0) ? dq[k] >= total : true) ready[no] = { station: last.station, at: da[k], done: dq[k] };
+  });
 
   const rows = mode === "ready" ? pend.filter((w) => ready[w.work_order_no]) : pend;
   Admin.paintShip(rows, ready, false);
@@ -515,7 +532,10 @@ Admin.paintShip = function (rows, ready, isShipped) {
     b.onclick = async () => {
       const wo = b.dataset.ship;
       const d = document.querySelector(`#shTable input[data-shd="${wo}"]`).value || fmtDate(new Date());
+      if (!confirm(((ready || {})[wo] ? "" : t("ship_ask_not")) + t("ship_ask", { wo, d }))) return;
+      b.disabled = true;
       const { error } = await sb.rpc("set_wo_shipped", { p_wo: wo, p_date: d });
+      b.disabled = false;
       if (error) return toast(friendlyErr(error), "err");
       toast(t("ship_ok", { wo, d }), "ok");
       Admin.loadShip();
@@ -610,23 +630,34 @@ Admin.loadMachine = async function () {
   const plan = Math.max(1, Number($("#mcPlan").value) || 480);
   const toNext = new Date(to + "T00:00:00"); toNext.setDate(toNext.getDate() + 1);
 
-  const { data, error } = await sb.from("jobs")
-    .select("id,machine,station,work_minutes,paused_minutes,qty,scrap_qty,start_at,status")
-    .eq("status", "done")
-    .gte("start_at", from + "T00:00:00").lt("start_at", toNext.toISOString())
-    .order("start_at", { ascending: false }).limit(5000);
-  if (error) return toast(t("err") + ": " + error.message, "err");
+  const req = (Admin._mcReq = (Admin._mcReq || 0) + 1);
+  const fromIso = new Date(from + "T00:00:00").toISOString();      // 台灣時間 0 點起
+  let data, batches = {};
+  try {
+    data = await App.fetchAll(() => sb.from("jobs")
+      .select("id,machine,station,work_order_no,work_minutes,alloc_minutes,batch_id,paused_minutes,qty,scrap_qty,start_at,status")
+      .eq("status", "done").gte("start_at", fromIso).lt("start_at", toNext.toISOString())
+      .order("start_at", { ascending: false }).order("id"));
+    // 合併報工：機台時間看「整批」，一批只算一次（幾張單、幾個人都一樣）
+    (await App.fetchIn(data.map((j) => j.batch_id).filter(Boolean), (part) => sb.from("job_batches")
+      .select("id,start_at,work_minutes,paused_minutes").in("id", part).order("id"))).forEach((b) => (batches[b.id] = b));
+  } catch (error) { return toast(friendlyErr(error), "err"); }
+  if (req !== Admin._mcReq) return;          // 期間又按了一次查詢
 
   // 依「對象 + 日期」彙總
-  const m = new Map();
+  const m = new Map(), seenBatch = new Set();
   (data || []).forEach((j) => {
     const key0 = by === "machine" ? (j.machine || t("unspecified")) : (j.station || t("unspecified"));
     const day = fmtDate(j.start_at);
     const k = key0 + "|" + day;
     if (!m.has(k)) m.set(k, { name: key0, day, run: 0, paused: 0, good: 0, bad: 0, jobs: 0 });
-    const x = m.get(k);
-    x.run += Number(j.work_minutes) || 0;
-    x.paused += Number(j.paused_minutes) || 0;
+    const x = m.get(k), b = j.batch_id && batches[j.batch_id];
+    if (!b) { x.run += App.jobMin(j); x.paused += Number(j.paused_minutes) || 0; }
+    else if (!seenBatch.has(b.id)) {
+      seenBatch.add(b.id);
+      x.run += Number(b.work_minutes) || 0;
+      x.paused += Number(b.paused_minutes) || 0;
+    }
     x.good += Number(j.qty) || 0;
     x.bad += Number(j.scrap_qty) || 0;
     x.jobs++;
@@ -640,8 +671,12 @@ Admin.loadMachine = async function () {
   (data || []).forEach((j) => (idMap[j.id] = (by === "machine" ? (j.machine || t("unspecified")) : (j.station || t("unspecified"))) + "|" + fmtDate(j.start_at)));
   const ids = Object.keys(idMap);
   if (ids.length) {
-    const { data: ps, error: pe } = await sb.from("job_pauses").select("job_id,reason").in("job_id", ids.slice(0, 1000));
-    if (!pe) {
+    // 用日期抓（一次塞幾千個編號網址會太長）；多抓 3 天，涵蓋跨日才結束的
+    const pEnd = new Date(toNext); pEnd.setDate(pEnd.getDate() + 3);
+    const ps = await App.fetchAll(() => sb.from("job_pauses").select("id,job_id,reason")
+      .gte("created_at", fromIso).lt("created_at", pEnd.toISOString()).order("id")).catch(() => null);
+    if (req !== Admin._mcReq) return;
+    if (ps) {
       const tally = {};
       (ps || []).forEach((p) => {
         const k = idMap[p.job_id];
@@ -748,7 +783,7 @@ Admin.loadDashboard = async function () {
   const now = new Date();
   const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const end = new Date(start); end.setDate(end.getDate() + 1);
-  const sel = "id,employee_id,status,work_minutes,qty,scrap_qty,start_at,paused_minutes,paused_at,work_order_no,station,machine,employees(name,team)";
+  const sel = "id,employee_id,status,work_minutes,alloc_minutes,batch_id,qty,scrap_qty,start_at,paused_minutes,paused_at,work_order_no,station,machine,employees(name,team)";
 
   const [empRes, doneRes, actRes] = await Promise.all([
     sb.from("employees").select("*").eq("active", true).in("role", ["員工", "組長"]).not("team", "is", null),
@@ -782,17 +817,25 @@ Admin.loadDashboard = async function () {
   };
   (empRes.data || []).forEach((e) => { empIds.add(e.id); get(e.id, e); });
   (doneRes.data || []).forEach((j) => {
-    const r = get(j.employee_id, j.employees); r.done++; r.doneMin += Number(j.work_minutes || 0);
+    const r = get(j.employee_id, j.employees); r.done++; r.doneMin += App.jobMin(j);
     r.qty += Number(j.qty || 0); r.scrap += Number(j.scrap_qty || 0);
   });
-  (actRes.data || []).forEach((j) => { const r = get(j.employee_id, j.employees); r.active++; r.activeMin += liveMin(j); });
+  const liveBatch = new Set();      // 進行中的合併報工：一批幾張單都是同一段時間，一個人只算一次
+  (actRes.data || []).forEach((j) => {
+    const r = get(j.employee_id, j.employees); r.active++;
+    const k = j.batch_id && j.employee_id + "|" + j.batch_id;
+    if (k && liveBatch.has(k)) return;
+    if (k) liveBatch.add(k);
+    r.activeMin += liveMin(j);
+  });
 
   const rnd = (n) => Math.round(n);
 
   // 摘要
   let totMin = 0, totQty = 0, totScrap = 0, online = 0;
   agg.forEach((r) => { totMin += r.doneMin + r.activeMin; totQty += r.qty; totScrap += r.scrap; if (r.active > 0) online++; });
-  const totYield = totQty > 0 ? ((totQty - totScrap) / totQty * 100).toFixed(1) : "—";
+  const yTxt = (q, s) => { const y = App.yieldPct(q, s); return y == null ? "—" : y.toFixed(1); };
+  const totYield = yTxt(totQty, totScrap);
   $("#dashSummary").innerHTML = `
     <div class="stat"><div class="num">${online}</div><div class="lbl">${t("dash_people")}</div></div>
     <div class="stat"><div class="num">${rnd(totMin)}</div><div class="lbl">${t("dash_total_min")}</div></div>
@@ -826,7 +869,7 @@ Admin.loadDashboard = async function () {
     const head = `<tr><th>${t("name")}</th><th>${t("team")}</th><th class="r">${t("dash_done")}</th>
       <th class="r">${t("dash_min")}</th><th class="r">${t("qty")}</th><th class="r">${t("scrap")}</th><th class="r">${t("yield")}</th></tr>`;
     const body = doneRows.map((r) => {
-      const y = r.qty > 0 ? ((r.qty - r.scrap) / r.qty * 100).toFixed(1) : "—";
+      const y = yTxt(r.qty, r.scrap);
       return `<tr><td>${r.name}</td><td>${r.team}</td><td class="r">${r.done}</td>
         <td class="r">${rnd(r.doneMin)}</td><td class="r">${r.qty}</td><td class="r">${r.scrap}</td><td class="r">${y}</td></tr>`;
     }).join("");
@@ -893,7 +936,7 @@ Admin.jobsQuery = function () {
   if (!from || !to) return null;
   const toNext = new Date(to + "T00:00:00");
   toNext.setDate(toNext.getDate() + 1);
-  return { from: from + "T00:00:00", toNext: toNext.toISOString() };
+  return { from: new Date(from + "T00:00:00").toISOString(), toNext: toNext.toISOString() };
 };
 
 // 關鍵字查詢前的準備：姓名存在 employees，要先換成 employee_id 才能一起比對。
@@ -967,11 +1010,10 @@ Admin.loadJobs = async function () {
     const pm = Number(j.paused_minutes) || 0;
     const isVoid = j.status === "void";
     const force = j.status !== "done" && !isVoid ? `<button class="btn small" data-act="force" data-id="${j.id}">${t("act_forceend")}</button>` : "";
-    // 良率＝（完成數量－報廢）÷ 完成數量；完成數量含報廢，報廢比數量多＝填錯
-    const yq = Number(j.qty) || 0, ys = Number(j.scrap_qty) || 0;
-    const yCell = yq <= 0 ? (ys > 0 ? `<span class="badge err">⚠</span>` : "")
-      : ys > yq ? `<span class="badge err" title="報廢比完成數量多，疑似填錯">⚠</span>`
-      : ys > 0 ? `<span class="badge err">${((yq - ys) / yq * 100).toFixed(1)}</span>` : "100.0";
+    // 報廢比完成多：良率照算，多標一個 ⚠ 提醒可能填錯
+    const yq = Number(j.qty) || 0, ys = Number(j.scrap_qty) || 0, yp = App.yieldPct(yq, ys);
+    const yCell = yp == null ? "" : ys > 0
+      ? `<span class="badge err"${ys > yq ? ' title="報廢比完成數量多，請確認有沒有填錯"' : ""}>${ys > yq ? "⚠ " : ""}${yp.toFixed(1)}</span>` : "100.0";
     const stamp = (v) => v ? `${fmtDate(v)}<br><span class="muted" style="font-size:14px">${fmtTime(v)}</span>` : "";
     return `<tr${isVoid ? ' data-void="1"' : ""}>
       <td>${emp.name || ""}</td><td>${emp.team || ""}</td>
@@ -1086,7 +1128,7 @@ Admin.jobAction = async function (act, id) {
     const q = Number(String(ans).trim());
     if (!isFinite(q) || q < 0 || String(ans).trim() === "") return toast(t("qty_required"), "err");
     const { error } = await sb.rpc("end_job", { p_job_id: id, p_qty: q });
-    if (error) return toast(t("err") + ": " + error.message, "err");
+    if (error) return toast(rpcErr(error), "err");
     toast(t("ok"), "ok"); Admin.loadJobs();
   }
 };
@@ -1342,7 +1384,7 @@ Admin.jobsExportAoa = function (rows, woSku, woNames, bx, ph) {
       j.end_at ? fmtDate(j.end_at) : "", j.end_at ? fmtTime(j.end_at) : "",
       Number(j.paused_minutes) || 0,
       j.work_minutes != null ? Math.round(j.work_minutes) : "", j.qty != null ? j.qty : "",
-      j.scrap_qty != null ? j.scrap_qty : "", yq > 0 ? Math.round((yq - ys) / yq * 1000) / 10 : "",
+      j.scrap_qty != null ? j.scrap_qty : "", App.yieldPct(yq, ys) ?? "",
       j.progress_pct != null ? Number(j.progress_pct) : "",
       j.note || "", stMap[j.status] || j.status,
       x.batch_no || "", x.proc_qty != null ? Number(x.proc_qty) : "", x.alloc_minutes != null ? Number(x.alloc_minutes) : "",
@@ -1421,9 +1463,9 @@ Admin.loadAudit = async function () {
   const jobs = [];
   for (let off = 0; ; off += 1000) {
     const { data, error } = await sb.from("jobs")
-      .select("employee_id,work_order_no,station,status,start_at,end_at,work_minutes")
+      .select("employee_id,work_order_no,station,status,start_at,end_at,work_minutes,alloc_minutes")
       .gte("start_at", from.toISOString()).lt("start_at", to.toISOString())
-      .order("start_at").range(off, off + 999);
+      .order("start_at").order("id").range(off, off + 999);
     if (error) return toast(t("err") + ": " + error.message, "err");
     jobs.push(...(data || []));
     if ((data || []).length < 1000) break;
@@ -1437,7 +1479,7 @@ Admin.loadAudit = async function () {
   jobs.forEach((j) => {
     if (j.status !== "done" || j.work_minutes == null) return;
     const k = j.employee_id + "|" + fmtDate(j.start_at);
-    daily.set(k, (daily.get(k) || 0) + Number(j.work_minutes));
+    daily.set(k, (daily.get(k) || 0) + App.jobMin(j));
   });
   const under = [];
   daily.forEach((min, k) => {
@@ -1783,6 +1825,17 @@ Admin.initStReport = function () {
   Admin.loadStReport();
 };
 
+// 合併報工每張單分到的「機台時間」：{ "批次|工單": 分鐘 }。兩個人一起做同一批，機台還是只跑一次
+Admin.batchItemMin = async function (jobs) {
+  const out = {};
+  try {
+    const rows = await App.fetchIn(jobs.map((j) => j.batch_id).filter(Boolean), (part) => sb.from("job_batch_items")
+      .select("batch_id,work_order_no,alloc_minutes").in("batch_id", part).order("batch_id").order("work_order_no"));
+    rows.forEach((r) => { if (r.alloc_minutes != null) out[r.batch_id + "|" + r.work_order_no] = Number(r.alloc_minutes); });
+  } catch (_) { /* 讀不到就用個人的分攤工時 */ }
+  return out;
+};
+
 Admin.loadStReport = async function () {
   const day = $("#srDate").value;
   let day2 = $("#srDate2").value || day;
@@ -1794,10 +1847,10 @@ Admin.loadStReport = async function () {
   const jobs = [];
   for (let off = 0; ; off += 1000) {
     const { data, error } = await sb.from("jobs")
-      .select("work_order_no,station,machine,start_at,end_at,work_minutes,qty,scrap_qty,progress_pct,employees(name)")
+      .select("work_order_no,station,machine,start_at,end_at,work_minutes,alloc_minutes,batch_id,qty,scrap_qty,progress_pct,employees(name)")
       .eq("status", "done")
       .gte("start_at", from.toISOString()).lt("start_at", next.toISOString())
-      .order("start_at", { ascending: true })
+      .order("start_at", { ascending: true }).order("id")
       .range(off, off + 999);
     if (error) return toast(t("err") + ": " + error.message, "err");
     jobs.push(...(data || []));
@@ -1814,6 +1867,7 @@ Admin.loadStReport = async function () {
   }
 
   Admin._srJobs = jobs;
+  Admin._srItemMin = await Admin.batchItemMin(jobs);
   Admin._srWoMap = woMap;
   Admin.buildStReport();
 };
@@ -1831,7 +1885,7 @@ Admin.srAggregate = function (mode) {
   const byMach = mode === "machine", byEmp = mode === "emp", byWo = mode === "wo";
   const jobs = Admin._srJobs || [];
   const woMap = Admin._srWoMap || {};
-  const gMap = new Map();
+  const gMap = new Map(), itemMin = Admin._srItemMin || {}, seen = new Set();
   jobs.forEach((j) => {
     const key = (byWo ? j.work_order_no : byEmp ? (j.employees && j.employees.name)
       : byMach ? j.machine : j.station) || t("unspecified");
@@ -1851,11 +1905,21 @@ Admin.srAggregate = function (mode) {
     const wall = (j.start_at && j.end_at)
       ? Math.round((new Date(j.end_at) - new Date(j.start_at)) / 60000)
       : Math.round(Number(j.work_minutes) || 0);
-    x.prod += Math.max(0, wall);
-    x.mach += Math.round(Number(j.work_minutes) || 0);
+    // 合併報工：整段時間只算這張單分到的部分。
+    //   看員工 → 用他自己的分攤工時；看機台、站別、工單 → 一批一張單只算一次（多人同做，機台不會變兩倍）
+    let mins = Number(j.work_minutes) || 0, share = 1;
+    if (j.batch_id) {
+      const bk = j.batch_id + "|" + j.work_order_no, whole = mins;
+      if (byEmp || itemMin[bk] == null) mins = App.jobMin(j);
+      else { mins = seen.has(bk) ? 0 : itemMin[bk]; seen.add(bk); }
+      share = whole > 0 ? mins / whole : 0;
+    }
+    x.prod += Math.max(0, wall) * share;
+    x.mach += mins;
     x.qty += Number(j.qty) || 0;
     x.scrap += Number(j.scrap_qty) || 0;
   });
+  gMap.forEach((wm) => wm.forEach((x) => { x.prod = Math.round(x.prod); x.mach = Math.round(x.mach); }));
   return [...gMap.entries()]
     .map(([station, wm]) => ({ station, rows: [...wm.values()].sort((a, b) => b.qty - a.qty) }))
     .sort((a, b) => b.rows.reduce((s, r) => s + r.mach, 0) - a.rows.reduce((s, r) => s + r.mach, 0));
@@ -1991,7 +2055,7 @@ Admin.exportStExcel = function () {
     const wall = (st && en) ? Math.round((en - st) / 60000) : Math.round(Number(j.work_minutes) || 0);
     raw.push([st ? fmtDate(st) : "", st ? fmtTime(st) : "", en ? fmtDate(en) : "", en ? fmtTime(en) : "",
       j.work_order_no, woMap[j.work_order_no] || "", j.station || "", j.machine || "", (j.employees && j.employees.name) || "",
-      Math.max(0, wall), Math.round(Number(j.work_minutes) || 0), Number(j.qty) || 0, Number(j.scrap_qty) || 0,
+      Math.max(0, wall), Math.round(App.jobMin(j)), Number(j.qty) || 0, Number(j.scrap_qty) || 0,
       j.progress_pct == null ? "" : Number(j.progress_pct)]);
   });
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(raw), "報工明細");
@@ -2326,11 +2390,11 @@ Admin.loadAssignStations = async function () {
     const { data: sameSku } = await sb.from("work_orders").select("work_order_no").eq("sku", w.sku).limit(500);
     const nos = (sameSku || []).map((x) => x.work_order_no);
     if (nos.length) {
-      const { data: jobs } = await sb.from("jobs")
-        .select("station,work_minutes,qty,status").eq("status", "done").in("work_order_no", nos.slice(0, 300));
+      const jobs = await App.fetchIn(nos, (part) => sb.from("jobs")
+        .select("station,work_minutes,alloc_minutes,qty,status").eq("status", "done").in("work_order_no", part).order("id")).catch(() => []);
       const bag = {};
       (jobs || []).forEach((j) => {
-        const mins = Number(j.work_minutes);
+        const mins = App.jobMin(j);
         if (!isFinite(mins) || mins <= 0) return;
         const per = mins / Math.max(1, Number(j.qty) || 1);
         if (per <= 0 || per > 480) return;              // 剔除忘記按結束的離群值
@@ -2577,7 +2641,7 @@ Admin.showProgressDetail = async function (wo) {
     if (!byRoute[key]) byRoute[key] = { qty: 0, mins: 0, last: null, names: new Set() };
     const s = byRoute[key];
     s.qty += Number(j.qty) || 0;
-    s.mins += Number(j.work_minutes) || 0;      // 該道累計實際工時（分批做的會加總）
+    s.mins += App.jobMin(j);      // 該道累計實際工時（分批做的會加總）
     if (!s.last || new Date(j.end_at) > new Date(s.last.end_at)) s.last = j;
     if (j.employees && j.employees.name) s.names.add(j.employees.name);
   });
@@ -2797,13 +2861,40 @@ Admin.initWoImport = function () {
   $("#btnErpImport").onclick = Admin.doErpImport;
 };
 
-// 每日匯入 ERP「加工製程明細表」(.xls)：自動更新工單 + 製程路線 + 站名
+Object.assign(window.I18N.zh, {
+  imp_miss: "❌ 這個檔少了這些欄位：{c}。沒有匯入任何資料，請確認 ERP 匯出的格式。", imp_empty: "❌ 檔案裡沒有工單，沒有匯入任何資料",
+  imp_read: "讀到工單 {n} 張（新增 {a}、更新 {u}），製程 {r} 筆。還沒寫入，請看過再按確認。",
+  imp_opt: "檔案沒有這些欄位，系統保留原本的資料：{c}", imp_qty: "⚠ {n} 張工單的數量會改變：{l}", imp_noqty: "⚠ {n} 張沒有數量、{m} 張沒有交期（系統裡原本有的會保留）",
+  imp_dup: "⚠ {n} 筆工單號＋代碼重複、內容卻不同，只採用第一筆：{l}", imp_stale: "⚠ {n} 個製程站在系統裡有、這個檔沒有（不會刪除，請確認 ERP 是不是拿掉了）：{l}",
+  imp_ok: "確認匯入", imp_no: "取消", imp_cancel: "已取消，沒有寫入", imp_half: "❌ 寫到一半失敗：{e}。請用同一個檔再匯入一次，會自動補齊。",
+  imp_wo_ask: "讀到 {n} 筆（新增 {a}、更新 {u}）。空白的格子不會蓋掉原本的資料。確定匯入？", imp_no_col: "❌ 第一列找不到「工單號碼」欄，沒有匯入",
+});
+Object.assign(window.I18N.vi, {
+  imp_miss: "❌ Tệp thiếu các cột: {c}. Chưa nhập dữ liệu nào, hãy kiểm tra tệp ERP.", imp_empty: "❌ Tệp không có lệnh SX, chưa nhập gì",
+  imp_read: "Đọc được {n} lệnh (mới {a}, cập nhật {u}), {r} công đoạn. Chưa ghi, hãy xem rồi bấm xác nhận.",
+  imp_opt: "Tệp không có các cột này, giữ dữ liệu cũ: {c}", imp_qty: "⚠ {n} lệnh sẽ đổi số lượng: {l}", imp_noqty: "⚠ {n} lệnh không có số lượng, {m} lệnh không có hạn giao (giữ dữ liệu cũ nếu có)",
+  imp_dup: "⚠ {n} dòng trùng số lệnh + mã nhưng khác nội dung, chỉ lấy dòng đầu: {l}", imp_stale: "⚠ {n} công đoạn có trong hệ thống nhưng không có trong tệp (không xóa): {l}",
+  imp_ok: "Xác nhận nhập", imp_no: "Hủy", imp_cancel: "Đã hủy, chưa ghi gì", imp_half: "❌ Ghi dở dang: {e}. Hãy nhập lại cùng tệp này, hệ thống sẽ tự bổ sung.",
+  imp_wo_ask: "Đọc được {n} dòng (mới {a}, cập nhật {u}). Ô trống không ghi đè dữ liệu cũ. Xác nhận nhập?", imp_no_col: "❌ Dòng đầu không có cột số lệnh SX, chưa nhập",
+});
+
+// 檔案裡空白的格子，用系統原本的值補回去，不要洗掉
+Admin.keepOld = function (rows, oldOf, cols) {
+  rows.forEach((r) => { const o = oldOf(r); if (o) cols.forEach((c) => { if (c in r && r[c] == null && o[c] != null) r[c] = o[c]; }); });
+};
+
+// 每日匯入 ERP「加工製程明細表」(.xls)：先讀檔、列出會改什麼，按「確認匯入」才寫入工單 + 製程路線 + 站名
 Admin.doErpImport = function () {
   const f = $("#erpFile").files[0];
   if (!f) return toast(t("err"), "err");
+  const btn = $("#btnErpImport");
+  if (btn.disabled) return;
+  btn.disabled = true;
   $("#erpResult").textContent = t("erp_importing");
   const reader = new FileReader();
+  reader.onerror = () => { btn.disabled = false; $("#erpResult").textContent = t("err"); };
   reader.onload = async (e) => {
+    let writing = false;
     try {
       const wb = XLSX.read(new Uint8Array(e.target.result), { type: "array", cellDates: true });
       const ws = wb.Sheets[wb.SheetNames[0]];
@@ -2826,6 +2917,13 @@ Admin.doErpImport = function () {
         seq: find("代碼"), stName: find("站名"), stType: find("站別"), drawing: find("圖檔檔名", "T"),
         qty: find("生產數量D"), due: find("預計完成日期D"), std: find("製程時間T"),
       };
+      // 必要欄位少一個就整份不匯入（以前會用空白把舊資料蓋掉）
+      const NEED = { sku: "產品編號", name: "產品名稱", cust: "客戶名稱", seq: "代碼", stName: "站名", stType: "站別", qty: "生產數量D", due: "預計完成日期D" };
+      const miss = Object.keys(NEED).filter((k) => I[k] < 0).map((k) => NEED[k]);
+      if (miss.length) { $("#erpResult").textContent = t("imp_miss", { c: miss.join("、") }); return; }
+      const OPT = { spec: "產品規格", mat1: "材質本體", mat2: "第二添加", surf: "表面處理", drawing: "圖檔檔名", std: "製程時間T" };
+      const noOpt = Object.keys(OPT).filter((k) => I[k] < 0);
+      const dups = [];
       const get = (row, i) => (i >= 0 && row[i] != null ? String(row[i]).trim() : "");
       // ERP 的製程時間T 有 94% 是 0，那是「沒填」不是「0 分鐘」，一律當 null
       const getNum = (row, i) => { const n = Number(get(row, i)); return (isFinite(n) && n > 0) ? n : null; };
@@ -2833,7 +2931,7 @@ Admin.doErpImport = function () {
       const withQty = await App.checkWoQty();
 
       const woMap = new Map();
-      const seen = new Set();
+      const seen = new Map();
       const routes = [];
       const stations = new Set();
 
@@ -2848,6 +2946,8 @@ Admin.doErpImport = function () {
             material_body: get(row, I.mat1) || null, material_second: get(row, I.mat2) || null,
             surface_treatment: get(row, I.surf) || null,
           };
+          Object.entries({ spec: "spec", mat1: "material_body", mat2: "material_second", surf: "surface_treatment" })
+            .forEach(([k, c]) => { if (I[k] < 0) delete rec[c]; });      // 檔案沒這一欄就不要送，免得蓋掉
           if (withQty) {
             const q = Number(get(row, I.qty));
             rec.qty = (isFinite(q) && q > 0) ? q : null;
@@ -2859,14 +2959,50 @@ Admin.doErpImport = function () {
         if (seq && st) {
           const key = wo + "|" + seq;
           if (!seen.has(key)) {
-            seen.add(key);
+            seen.set(key, st);
             const rt = { work_order_no: wo, seq, station: st, station_type: get(row, I.stType) || null, drawing_file: get(row, I.drawing) || null };
-            if (withQty) rt.std_minutes = getNum(row, I.std);   // 製程時間T = 該站預估工時
+            if (I.drawing < 0) delete rt.drawing_file;
+            if (withQty && I.std >= 0) rt.std_minutes = getNum(row, I.std);   // 製程時間T = 該站預估工時
             routes.push(rt);
-          }
+          } else if (seen.get(key) !== st) dups.push(wo + " " + seq);
           stations.add(st);
         }
       }
+
+      if (!woMap.size) { $("#erpResult").textContent = t("imp_empty"); return; }
+      // 先跟系統現有的比對，列給主管看
+      const nos = [...woMap.keys()];
+      const [oldW, oldR] = await Promise.all([
+        App.fetchIn(nos, (part) => sb.from("work_orders").select("*").in("work_order_no", part).order("work_order_no")),
+        App.fetchIn(nos, (part) => sb.from("work_order_routes").select("*").in("work_order_no", part).order("work_order_no").order("seq")),
+      ]);
+      const wOf = {}, rOf = {};
+      oldW.forEach((w) => (wOf[w.work_order_no] = w));
+      oldR.forEach((r) => (rOf[r.work_order_no + "|" + r.seq] = r));
+      const few = (l) => l.slice(0, 8).join("、") + (l.length > 8 ? "…" : "");
+      const recs = [...woMap.values()];
+      const noQty = withQty ? recs.filter((r) => r.qty == null).length : 0, noDue = withQty ? recs.filter((r) => !r.due_date).length : 0;
+      const chg = recs.filter((r) => r.qty != null && wOf[r.work_order_no] && wOf[r.work_order_no].qty != null && Number(wOf[r.work_order_no].qty) !== r.qty)
+        .map((r) => `${r.work_order_no}（${wOf[r.work_order_no].qty}→${r.qty}）`);
+      const stale = oldR.filter((r) => !seen.has(r.work_order_no + "|" + r.seq)).map((r) => `${r.work_order_no} ${r.seq} ${r.station}`);
+      Admin.keepOld(recs, (r) => wOf[r.work_order_no], ["sku", "product_name", "spec", "customer", "material_body", "qty", "due_date"]);
+      Admin.keepOld(routes, (r) => rOf[r.work_order_no + "|" + r.seq], ["station_type", "drawing_file", "std_minutes"]);
+      const upd = nos.filter((n) => wOf[n]).length;
+      const lines = [`<b>${t("imp_read", { n: nos.length, a: nos.length - upd, u: upd, r: routes.length })}</b>`,
+        noOpt.length && t("imp_opt", { c: noOpt.map((k) => OPT[k]).join("、") }),
+        chg.length && t("imp_qty", { n: chg.length, l: spEsc(few(chg)) }),
+        (noQty || noDue) && t("imp_noqty", { n: noQty, m: noDue }),
+        dups.length && t("imp_dup", { n: dups.length, l: spEsc(few(dups)) }),
+        stale.length && t("imp_stale", { n: stale.length, l: spEsc(few(stale)) })].filter(Boolean);
+      const go = await new Promise((res) => {
+        $("#erpResult").innerHTML = lines.map((x) => `<div style="margin-bottom:6px">${x}</div>`).join("")
+          + `<div class="row"><button type="button" class="btn ghost" data-no>${t("imp_no")}</button><button type="button" class="btn primary" data-ok>${t("imp_ok")}</button></div>`;
+        $("#erpResult [data-no]").onclick = () => res(false);
+        $("#erpResult [data-ok]").onclick = () => res(true);
+      });
+      if (!go) { $("#erpResult").textContent = t("imp_cancel"); return; }
+      $("#erpResult").textContent = t("erp_importing");
+      writing = true;
 
       // 1) 站名（不覆蓋既有權重）
       const stationRows = [...stations].map((n) => ({ code: n, name_zh: n, name_vi: n, sort_order: 999 }));
@@ -2889,19 +3025,33 @@ Admin.doErpImport = function () {
       $("#erpResult").textContent = t("erp_done", { wo: woRows.length, r: routes.length, s: stationRows.length });
       toast(t("ok"), "ok");
     } catch (err) {
-      $("#erpResult").textContent = t("err") + ": " + (err.message || err);
+      $("#erpResult").textContent = writing ? t("imp_half", { e: err.message || err }) : t("err") + ": " + (err.message || err);
       toast(t("err"), "err");
-    }
+    } finally { btn.disabled = false; }
   };
   reader.readAsArrayBuffer(f);
 };
 
 // 共用：把整理好的 rows 寫入資料庫
 Admin.upsertWorkOrders = async function (rows) {
-  if (!rows || rows.length === 0) return toast(t("err") + ": 0", "err");
-  const { error } = await sb.from("work_orders").upsert(rows, { onConflict: "work_order_no" });
-  if (error) return toast(t("err") + ": " + error.message, "err");
+  if (!rows || rows.length === 0) { toast(t("err") + ": 0", "err"); return false; }
+  const uniq = new Map();                      // 同一張單出現兩次：以後面那列為準
+  rows.forEach((r) => uniq.set(r.work_order_no, r));
+  rows = [...uniq.values()];
+  try {
+    const old = {};
+    (await App.fetchIn(rows.map((r) => r.work_order_no), (part) => sb.from("work_orders").select("*").in("work_order_no", part).order("work_order_no")))
+      .forEach((w) => (old[w.work_order_no] = w));
+    Admin.keepOld(rows, (r) => old[r.work_order_no], ["sku", "product_name", "spec", "customer"]);
+    const u = rows.filter((r) => old[r.work_order_no]).length;
+    if (!confirm(t("imp_wo_ask", { n: rows.length, a: rows.length - u, u }))) { toast(t("imp_cancel")); return false; }
+    for (let i = 0; i < rows.length; i += 500) {
+      const { error } = await sb.from("work_orders").upsert(rows.slice(i, i + 500), { onConflict: "work_order_no" });
+      if (error) throw error;
+    }
+  } catch (error) { toast(t("err") + ": " + (error.message || error), "err"); return false; }
   toast(`${t("import")} ✓ ${rows.length}`, "ok");
+  return true;
 };
 
 // 從 Excel 檔讀取並匯入
@@ -2934,6 +3084,7 @@ Admin.doWoFile = function () {
           map[key] = header.findIndex((h) => pats[key].test(h));
         }
         startRow = 1;
+        if (map.work_order_no < 0) { $("#woFilePreview").textContent = t("imp_no_col"); return; }
       }
       const pick = (arr, i) => (i != null && i >= 0 && arr[i] != null ? String(arr[i]).trim() : "");
 
@@ -2975,11 +3126,7 @@ Admin.doWoImport = async function () {
       spec: c[3] || null, customer: c[4] || null,
     });
   });
-  if (rows.length === 0) return toast(t("err") + ": 0", "err");
-  const { error } = await sb.from("work_orders").upsert(rows, { onConflict: "work_order_no" });
-  if (error) return toast(t("err") + ": " + error.message, "err");
-  toast(`${t("import")} ✓ ${rows.length}`, "ok");
-  $("#woImportText").value = "";
+  if (await Admin.upsertWorkOrders(rows)) $("#woImportText").value = "";
 };
 
 // ---------- 站別權重 ----------

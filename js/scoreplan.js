@@ -249,11 +249,11 @@ ScorePlan.loadActual = async function () {
   const bag = {};
   for (const part of spChunk(nos, 200)) {
     const { data } = await sb.from("jobs")
-      .select("work_order_no,station,work_minutes,qty,status")
+      .select("work_order_no,station,work_minutes,alloc_minutes,qty,status")
       .eq("status", "done").in("work_order_no", part);
     (data || []).forEach((j) => {
       const sku = skuOf[j.work_order_no];
-      const mins = Number(j.work_minutes);
+      const mins = App.jobMin(j);
       if (!sku || !isFinite(mins) || mins <= 0) return;
       const per = mins / Math.max(1, Number(j.qty) || 1);     // 換算成「每顆」才能跨批次比較
       if (per <= 0 || per > ScorePlan.MAX_MIN_PER_PIECE) return;   // 剔除離群

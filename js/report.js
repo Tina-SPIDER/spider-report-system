@@ -55,7 +55,7 @@ Report.render = async function () {
     await Report.queryWo();
     if (p.st) {
       const sel = $("#selStation");
-      if ([...sel.options].some((o) => o.value === p.st)) { sel.value = p.st; Report.updateDrawing(); }
+      if ([...sel.options].some((o) => o.value === p.st)) { sel.value = p.st; Report.updateDrawing(); Report.updateStationProgress(); }
     }
     $("#inWoNo").scrollIntoView({ behavior: "smooth", block: "center" });
   }
@@ -249,7 +249,9 @@ Report.setupTemp = function (no) {
 Report.queryWo = async function () {
   const no = $("#inWoNo").value.trim();
   if (!no) return;
+  const req = (Report._qReq = (Report._qReq || 0) + 1);
   const { data, error } = await sb.from("work_orders").select("*").eq("work_order_no", no).maybeSingle();
+  if (req !== Report._qReq) return;          // 期間又查了別張單，丟掉舊結果
   if (error) return toast(friendlyErr(error), "err");
   if (!data) {
     // 查無工單 ≠ 不能做——現場常常 ERP 還來不及開單就要先動工。
@@ -267,7 +269,7 @@ Report.queryWo = async function () {
   $("#woNotFound").classList.add("hide");
   Report.current = data;
   $("#woSku").textContent = data.sku || "-";
-  $("#woProduct").textContent = data.product_name || "-";
+  $("#woProduct").textContent = (data.product_name || "-") + (window.Rework && data.rework_of ? "　" + Rework.tag(data) : "");
   $("#woSpec").textContent = data.spec || "-";
   $("#woMat1").textContent = data.material_body || "-";
   $("#woMat2").textContent = data.material_second || "-";
@@ -277,6 +279,8 @@ Report.queryWo = async function () {
   // 工序下拉：只列「這張工單的製程站」+ 新增站名選項
   const { data: routes } = await sb.from("work_order_routes")
     .select("*").eq("work_order_no", data.work_order_no).order("seq");
+  if (req !== Report._qReq) return;
+  Report._stProgress = null;
   Report._routes = routes || [];
   const opts = ['<option value="">' + t("select_station") + "</option>"];
   // 備料通常是第一站，途程裡沒有也直接列出來
@@ -350,11 +354,14 @@ Report.updateStationProgress = async function () {
   if (!box || !Report.current) return;
   const station = $("#selStation").value;
   Report._stProgress = null;
+  Report._spFailed = false;
   if (!station || station === "__new__") { box.innerHTML = ""; return; }
 
   const reqId = (Report._spReq = (Report._spReq || 0) + 1);
-  const data = (await App.doneJobs([Report.current.work_order_no])).filter((j) => j.station === station);
-  if (reqId !== Report._spReq) return;      // 期間又換了站，丟棄舊結果
+  const all = await App.doneJobs([Report.current.work_order_no]);
+  if (reqId !== Report._spReq || !Report.current) return;      // 期間又換了站，丟棄舊結果
+  if (all.failed) { Report._spFailed = true; box.innerHTML = `<p class="proto-note">${t("err_qty_lookup")}</p>`; return; }
+  const data = all.filter((j) => j.station === station);
 
   // 同站名有好幾道時，只算選到的那一道（舊資料沒代碼 → 算在第一道）
   const seq = Report.pickedSeq();
@@ -363,7 +370,7 @@ Report.updateStationProgress = async function () {
   const hasTotal = isFinite(total) && total > 0;
   const left = hasTotal ? Math.max(0, total - done) : null;
   // 記下來給「開始工作」判斷用：做滿了還要開，得先確認一次
-  Report._stProgress = { station, done, total: hasTotal ? total : null, full: hasTotal && left === 0 };
+  Report._stProgress = { wo: Report.current.work_order_no, station, seq, done, total: hasTotal ? total : null, full: hasTotal && left === 0 };
 
   let cls = "go", txt;
   if (!hasTotal) {
@@ -543,8 +550,18 @@ Report.viewDrawing = async function (path, title) {
   else Report.openDrawingViewer(data.signedUrl, title || t("drawing"));
 };
 
+Object.assign(window.I18N.zh, { wo_changed: "工單號碼改過了，已換成 {no}，請重新選站別", rp_kind_fail: "重工／整修沒有記到，請告訴主管" });
+Object.assign(window.I18N.vi, { wo_changed: "Số lệnh đã đổi thành {no}, hãy chọn lại công đoạn", rp_kind_fail: "Chưa ghi được «làm lại / chỉnh sửa», hãy báo quản lý" });
+
 Report.start = async function () {
+  if (App._busy.startNow) return;
   if (!Report.current) return toast(t("wo_not_found"), "err");
+  // 號碼改了卻沒再按查詢：先換成新的那張，免得報到上一張單
+  const typed = $("#inWoNo").value.trim();
+  if (typed && typed !== String(Report.current.work_order_no)) {
+    await Report.queryWo();
+    return toast(t("wo_changed", { no: typed }), "err");
+  }
   let station = $("#selStation").value;
   if (station === "__new__") station = $("#selNewStation").value;
   if (!station) return toast(t("select_station"), "err");
@@ -574,7 +591,12 @@ Report.start = async function () {
     const okWos = await SelfCheck.gate([{ wo: Report.current.work_order_no, seq: Report.pickedSeq() }], station, Report._routes && Report._routes.length ? Report._routes : null);
     if (!okWos) return;
   }
-  const p = Report._stProgress;
+  let p = Report._stProgress;
+  if (!p || p.wo !== Report.current.work_order_no || p.station !== station || p.seq !== Report.pickedSeq()) {
+    await Report.updateStationProgress();      // 進度還沒算好就按開始：等它算完再判斷
+    p = Report._stProgress;
+    if (Report._spFailed) return toast(t("err_qty_lookup"), "err");
+  }
   if (p && p.full && p.station === station) return Report.askRework(station, machine, p);
   return Report.startNow(station, machine, null);
 };
@@ -608,6 +630,8 @@ Report.askRework = function (station, machine, p) {
   $$("#reworkModal .rw-opt").forEach((b) => {
     b.onclick = async () => {
       $("#reworkModal").classList.add("hide");
+      // 重工製作：開一張 R 單來做（臨時單、資料庫還沒升級就照舊）
+      if (b.dataset.kind === "rework" && window.Rework && Report.current && !Report.current.temp && "rework_of" in Report.current) return Rework.open(station, machine);
       await Report.startNow(station, machine, b.dataset.kind);
     };
   });
@@ -616,33 +640,37 @@ Report.askRework = function (station, machine, p) {
 };
 
 // kind：null＝一般開工、"touchup"＝稍微整修（正常計分）、"other"＝其他（先正常計分，主管確認）、"rework"＝重工製作（做壞那輪 0 分、重工這輪 ×0.7）
-Report.startNow = async function (station, machine, kind, content) {
+Report.startNow = App.once("startNow", "#btnStart", async function (station, machine, kind, content) {
+  if (!Report.current) return;               // 前一次已經開好了
   const { data, error } = await sb.rpc("start_job", {
     p_work_order_no: Report.current.work_order_no,
     p_station: station,
     p_machine: machine || null,
   });
-  if (error) return toast(friendlyErr(error), "err");
+  if (error) { toast(friendlyErr(error), "err"); await Report.loadRunning(); return; }
   if (content && data && data.id) {
     const r = await sb.rpc("job_set_content", { p_job_id: data.id, p_text: content });
     if (r.error) toast(friendlyErr(r.error), "err");
   }
   // 記下是第幾道／這次是重工還是稍微處理（欄位／函式還沒建時靜靜略過，不影響開工）
+  let kindFail = false;
   const seq = Report.pickedSeq();
   if (seq && data && data.id) {
-    sb.rpc("set_job_seq", { p_job_id: data.id, p_seq: seq }).then(() => {}, () => {});
+    await sb.rpc("set_job_seq", { p_job_id: data.id, p_seq: seq }).then(() => {}, () => {});
   }
   if (kind && data && data.id) {
-    sb.rpc("set_job_kind", { p_job_id: data.id, p_kind: kind }).then(() => {}, () => {});
+    // 會影響獎金，沒寫進去就再試一次；還是不行要講出來
+    const setKind = () => sb.rpc("set_job_kind", { p_job_id: data.id, p_kind: kind }).then((r) => !r.error, () => false);
+    if (!(await setKind()) && !(await setKind())) kindFail = true;
   }
   Report.lastMachine.set(machine);     // 下次自動帶這台
   Report._flashId = data && data.id;   // 新卡片高亮用
-  toast(t("ok"), "ok");
+  toast(t(kindFail ? "rp_kind_fail" : "ok"), kindFail ? "err" : "ok");
   Report.stations = []; Report.machines = [];   // 下次重載（含剛新增的站/機台）
   await Report.ensureStations(); await Report.ensureMachines();
   Report.clearLookup();
   await Report.loadRunning();
-};
+});
 
 Report.loadAssignments = async function () {
   const box = $("#assignList");
@@ -719,7 +747,7 @@ Report.loadAssignments = async function () {
       const st = b.dataset.st;
       if (st) {
         const sel = $("#selStation");
-        if ([...sel.options].some((o) => o.value === st)) { sel.value = st; Report.updateDrawing(); }
+        if ([...sel.options].some((o) => o.value === st)) { sel.value = st; Report.updateDrawing(); Report.updateStationProgress(); }
       }
       $("#inWoNo").scrollIntoView({ behavior: "smooth", block: "center" });
     };
@@ -866,17 +894,21 @@ Report.action = async function (id, act) {
   if (act === "pause") {
     Report.openPause(id);
   } else if (act === "resume") {
+    await Report.resume(id);
+  } else if (act === "finish") {
+    if (!(Report.jobs || []).some((j) => j.id === id)) await Report.loadRunning();   // 從首頁按結束時清單可能還沒載入
+    Report.openFinish(id);
+  }
+};
+
+Report.resume = App.once("resume", null, async function (id) {
     // 順手把這次暫停的「恢復時間」補回 job_pauses（欄位還沒建就靜靜略過）
     sb.rpc("mark_pause_resumed", { p_job_id: id }).then(() => {}, () => {});
     const { error } = await sb.rpc("resume_job", { p_job_id: id });
     if (error) return toast(friendlyErr(error), "err");
     await Report.loadRunning();
     if (window.Home) Home.refreshIfActive();
-  } else if (act === "finish") {
-    if (!(Report.jobs || []).some((j) => j.id === id)) await Report.loadRunning();   // 從首頁按結束時清單可能還沒載入
-    Report.openFinish(id);
-  }
-};
+});
 
 // 暫停原因：先問原因再暫停。有原因才統計得出「停機主因」。
 // 原因寫進 job_pauses（透過 log_pause_reason RPC）；那張表還沒建的話
@@ -908,7 +940,7 @@ Report.openPause = function (id) {
   $("#btnPauseConfirm").onclick = Report.confirmPause;
 };
 
-Report.confirmPause = async function () {
+Report.confirmPause = App.once("pause", "#btnPauseConfirm", async function () {
   const id = $("#pauseJobId").value;
   let reason = Report._pauseReason;
   if (!reason) return toast(t("pause_pick"), "err");
@@ -925,7 +957,7 @@ Report.confirmPause = async function () {
   toast(t("ok"), "ok");
   await Report.loadRunning();
   if (window.Home) Home.refreshIfActive();
-};
+});
 
 // 結束報工小視窗
 // 本站完成度：點檔位就好，不用打字。必填，不影響分數。
@@ -1025,13 +1057,13 @@ Report.askEndPhase = function (j) {
 };
 
 // 只做架機就結束：不用填數量、完成度
-Report.endSetup = async function (j) {
+Report.endSetup = App.once("endJob", null, async function (j) {
   const { error } = await sb.rpc("end_job", { p_job_id: j.id, p_qty: 0, p_scrap: 0, p_note: null, p_work_content: j.phase === 3 ? "只做來料檢查" : "只做架機" });
   if (error) return toast(friendlyErr(error), "err");
   toast(t("jp_setup_done"), "ok");
   await Report.loadRunning();
   if (window.Home) Home.refreshIfActive();
-};
+});
 
 Report.openFinish = function (id, skipAsk) {
   const _j = (Report.jobs || []).find((x) => x.id === id);
@@ -1082,7 +1114,7 @@ Report.openOsEnd = function (j) {
   $("#osEndModal").classList.remove("hide");
 };
 
-Report.confirmOsEnd = async function (j) {
+Report.confirmOsEnd = App.once("endJob", "#btnOsEndConfirm", async function (j) {
   const send = j.job_kind === "os_send";
   const qtyEl = $(send ? "#osEndSendQty" : "#osEndBackQty");
   const qty = qtyEl.value.trim();
@@ -1098,13 +1130,17 @@ Report.confirmOsEnd = async function (j) {
   const rNg = round ? Number($("#osEndRoundNg").value || 0) : 0;
   if (round && (rQty === "" || !isFinite(Number(rQty)) || Number(rQty) < 0)) { $("#osEndRoundQty").focus(); return toast(t("qty_required"), "err"); }
   // 先登記委外追蹤（失敗就不結束，免得時間算了、數量沒記）
-  const r = send
+  // 登記過的步驟記在 _os：後面失敗再按一次，只補沒做完的，不會重複登記
+  const done = (j._os = j._os || {});
+  const r = done.first ? {} : send
     ? await sb.rpc("os_send", { p_wo: j.work_order_no, p_seq: seq, p_sent_at: today, p_qty: Number(qty), p_due_back: round ? null : $("#osEndDue").value || null })
     : await sb.rpc("os_back", { p_wo: j.work_order_no, p_seq: seq, p_back_at: today, p_qty: Number(qty), p_ng: ng });
   if (r.error) return toast(friendlyErr(r.error), "err");
-  if (round) {
+  done.first = true;
+  if (round && !done.back) {
     const r2 = await sb.rpc("os_back", { p_wo: j.work_order_no, p_seq: seq, p_back_at: today, p_qty: Number(rQty), p_ng: rNg });
     if (r2.error) return toast(friendlyErr(r2.error), "err");
+    done.back = true;
   }
   // 這一趟是跑腿，不是生產：生產數量記 0，不影響「這站做了幾顆」
   const { error } = await sb.rpc("end_job", { p_job_id: j.id, p_qty: 0, p_scrap: null, p_note: null, p_work_content: round ? "委外送出＋取回" : t(send ? "os_end_send" : "os_end_back") });
@@ -1113,7 +1149,7 @@ Report.confirmOsEnd = async function (j) {
   toast(t("ok"), "ok");
   await Report.loadRunning();
   if (window.Home) Home.refreshIfActive();
-};
+});
 
 // 完成度選 100%：結束後順手問要不要「關閉這一站」（v123）
 Report.offerClose = async function (job, pct) {
@@ -1129,7 +1165,7 @@ Report.offerClose = async function (job, pct) {
   Floor.bindRoute(box, () => { box.innerHTML = `<p class="muted" style="font-size:14px;margin:0 0 12px">${t("fl_closed")}</p>`; });
 };
 
-Report.confirmFinish = async function () {
+Report.confirmFinish = App.once("endJob", "#btnFinConfirm", async function () {
   const id = $("#finishJobId").value;
   // 生產數量必填：沒填就沒辦法累計「做了幾顆」，分批報工的進度會永遠停在 0。
   // 允許填 0（整批報廢的情況）。
@@ -1165,7 +1201,8 @@ Report.confirmFinish = async function () {
     if (worked < 1 && !confirm(t("zero_end_ask"))) return;
   }
   if (zj) {
-    const { data: wq } = await sb.from("work_orders").select("qty").eq("work_order_no", zj.work_order_no).maybeSingle();
+    const { data: wq, error: we } = await sb.from("work_orders").select("qty").eq("work_order_no", zj.work_order_no).maybeSingle();
+    if (we) return toast(t("err_qty_lookup"), "err");
     const room = zj.job_kind ? null : await App.stationRoom(zj.work_order_no, zj.station, zj.route_seq, wq && wq.qty);
     if (!App.qtyGuard(zj.work_order_no, qty, scrap, wq && wq.qty, (m) => { $("#finQty").focus(); toast(m, "err"); }, room)) return;
   }
@@ -1174,7 +1211,17 @@ Report.confirmFinish = async function () {
   const { data, error } = await sb.rpc("end_job", {
     p_job_id: id, p_qty: qty, p_scrap: scrap, p_note: note, p_work_content: workContent,
   });
-  if (error) return toast(friendlyErr(error), "err");
+  if (error) {
+    toast(friendlyErr(error), "err");
+    // 上一次其實有送到（網路慢、沒收到回覆）：關掉視窗、更新清單
+    if (/ALREADY_DONE/.test(error.message || "")) {
+      await sb.rpc("set_job_progress", { p_job_id: id, p_pct: Report._finPct }).then(() => {}, () => {});
+      $("#finishModal").classList.add("hide");
+      await Report.loadRunning();
+      if (window.Home) Home.refreshIfActive();
+    }
+    return;
+  }
   // 完成度另外寫；等它寫完再刷新畫面，失敗也不影響報工本身
   await sb.rpc("set_job_progress", { p_job_id: id, p_pct: Report._finPct }).then(() => {}, () => {});
   const st = data ? data.status : "";
@@ -1186,4 +1233,4 @@ Report.confirmFinish = async function () {
   await Report.loadRunning();
   Report.updateStationProgress();      // 剛結束的顆數要立刻反映在進度上
   if (window.Home) Home.refreshIfActive();
-};
+});

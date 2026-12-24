@@ -9,10 +9,71 @@ App.activeView = "home";
 window.$ = (sel, root) => (root || document).querySelector(sel);
 window.$$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
 
+const JOB_ERR = ["job_dup", "already_done", "qty_negative", "qty_over_wo", "qty_over_station", "rework_void", "rw_qty"];
+Object.assign(window.I18N.zh, {
+  err_rework_void: "這張重工單已經作廢，不能再開工", err_rw_qty: "重做顆數要大於 0，而且不能超過原單數量",
+  err_qty_lookup: "網路不穩，查不到這一站已經做了幾顆，請再按一次",
+  err_job_dup: "這一站你已經在做了，請到下面「進行中」繼續或結束", err_already_done: "這一筆已經結束了",
+  err_qty_negative: "數量不能是負數", err_qty_over_wo: "完成＋報廢超過工單數量，請再確認",
+  err_qty_over_station: "這一站累計數量會超過工單數量，請再確認",
+});
+Object.assign(window.I18N.vi, {
+  err_rework_void: "Lệnh làm lại này đã bị hủy, không thể bắt đầu", err_rw_qty: "Số lượng làm lại phải lớn hơn 0 và không vượt số lượng lệnh gốc",
+  err_qty_lookup: "Mạng không ổn định, chưa tra được số lượng đã làm của công đoạn này, hãy bấm lại",
+  err_job_dup: "Bạn đang làm công đoạn này rồi, hãy tiếp tục hoặc kết thúc ở mục «Đơn đang làm» bên dưới", err_already_done: "Lần báo công này đã kết thúc rồi",
+  err_qty_negative: "Số lượng không được là số âm", err_qty_over_wo: "Hoàn thành + phế vượt số lượng lệnh, hãy kiểm tra lại",
+  err_qty_over_station: "Tổng số lượng công đoạn này sẽ vượt số lượng lệnh, hãy kiểm tra lại",
+});
+
+// 防連按：同一個動作還沒做完就再按，不會再送一次。btn 有給就順便變灰
+App._busy = {};
+App.once = function (key, btn, fn) {
+  return async function (...a) {
+    if (App._busy[key]) return;
+    App._busy[key] = true;
+    const b = btn && $(btn);
+    if (b) b.disabled = true;
+    try { return await fn.apply(this, a); }
+    finally { delete App._busy[key]; if (b) b.disabled = false; }
+  };
+};
+
+// 一筆報工「真正算幾分鐘」：合併報工每張單都記整段時間，要用分攤後的工時才不會重複加
+App.jobMin = (j) => Number(j.alloc_minutes != null ? j.alloc_minutes : j.work_minutes) || 0;
+
+// 良率（%，小數一位）＝完成 ÷（完成＋報廢）。完成數量＝良品，不含報廢（2026-12-24 Tina 定案）；兩個都是 0 回 null
+App.yieldPct = (qty, scrap) => {
+  const q = Number(qty) || 0, s = Number(scrap) || 0;
+  return q + s > 0 ? Math.round(q / (q + s) * 1000) / 10 : null;
+};
+
+// 資料庫一次最多給 1000 筆：分頁抓到完。make() 每次都要回傳新的查詢，而且要有固定排序
+App.fetchAll = async function (make) {
+  const out = [];
+  for (let i = 0; ; i += 1000) {
+    const { data, error } = await make().range(i, i + 999);
+    if (error) throw error;
+    out.push(...(data || []));
+    if ((data || []).length < 1000) return out;
+  }
+};
+// 依一串號碼查詢：每 100 個一組，每組都抓到完
+App.fetchIn = async function (list, make) {
+  const ids = [...new Set(list)], parts = [];
+  for (let i = 0; i < ids.length; i += 100) parts.push(ids.slice(i, i + 100));
+  const out = [];
+  for (let i = 0; i < parts.length; i += 5) {
+    (await Promise.all(parts.slice(i, i + 5).map((p) => App.fetchAll(() => make(p))))).forEach((r) => out.push(...r));
+  }
+  return out;
+};
+
 // 把技術性錯誤轉成白話
 window.friendlyErr = function (e) {
   const m = ((e && e.message) ? e.message : String(e || "")).toLowerCase();
   if (m.includes("invalid login")) return t("err_login");
+  const code = JOB_ERR.find((k) => m.includes(k));       // 資料庫擋下重複報工、數量超過（v147）
+  if (code) return t("err_" + code);
   if (m.includes("failed to fetch") || m.includes("networkerror") || m.includes("load failed") || m.includes("fetch")) return t("err_network");
   if (m.includes("jwt") || m.includes("expired") || m.includes("not_authenticated") || m.includes("session")) return t("err_expired");
   return t("err_generic");
@@ -21,6 +82,7 @@ window.friendlyErr = function (e) {
 // RPC 裡用 raise exception 丟出來的訊息（P0001）本身就是給人看的中文，
 // 直接顯示；其他錯誤才走 friendlyErr 的白話轉換
 window.rpcErr = function (e) {
+  if (e && JOB_ERR.some((k) => String(e.message || "").toLowerCase().includes(k))) return friendlyErr(e);
   return (e && e.code === "P0001" && e.message) ? e.message : friendlyErr(e);
 };
 
@@ -245,10 +307,13 @@ App.shippedSet = async function (nos) {
 App.stationRoom = async function (wo, station, seq, total) {
   total = Number(total) || 0;
   if (!total || !station) return null;
-  const { data } = await sb.from("work_order_routes").select("seq,station,station_type").eq("work_order_no", wo).eq("station", station);
+  const { data, error } = await sb.from("work_order_routes").select("seq,station,station_type").eq("work_order_no", wo).eq("station", station);
+  if (error) return { failed: true };          // 查不到就不能當成 0 顆放行
   const rs = (data || []).filter((r) => r.station_type === "工作站").sort((a, b) => String(a.seq).localeCompare(String(b.seq)));
   if (!rs.length) return null;
-  let js = (await App.doneJobs([wo])).filter((j) => j.station === station), cap = total * rs.length;
+  const all = await App.doneJobs([wo]);
+  if (all.failed) return { failed: true };
+  let js = all.filter((j) => j.station === station), cap = total * rs.length;
   if (seq && rs.some((r) => String(r.seq) === String(seq))) {
     js = js.filter((j) => String(j.route_seq || rs[0].seq) === String(seq));
     cap = total;
@@ -263,6 +328,7 @@ App.qtyGuard = function (wo, qty, scrap, total, warn, room) {
   const p = { wo, q: qty, s: scrap, t: total || "—" };
   if (total && scrap > total) { warn(t("qg_scrap", p)); return false; }
   if (total && qty + scrap > total) { warn(t("qg_over_one", Object.assign({ n: qty + scrap }, p))); return false; }
+  if (room && room.failed) { warn(t("err_qty_lookup")); return false; }
   if (room && qty > 0 && room.done + qty > room.cap) {
     const r = Math.max(0, room.cap - room.done);
     warn(t(r ? "qg_over_sum" : "qg_full", { wo, d: room.done, q: qty, t: room.cap, r })); return false;
@@ -274,12 +340,21 @@ App.qtyGuard = function (wo, qty, scrap, total, warn, room) {
 // 這些工單「所有人」做完的報工（jobs 只讀得到自己的，進度要走資料庫函式 v130；還沒裝就退回直接讀）。
 App.doneJobs = async function (nos) {
   const list = [...new Set(nos)], out = [];
-  for (let i = 0; i < list.length; i += 40) {
-    const part = list.slice(i, i + 40);
+  const parts = [];
+  for (let i = 0; i < list.length; i += 40) parts.push(list.slice(i, i + 40));
+  while (parts.length) {
+    const part = parts.shift();
     const r = await sb.rpc("wo_done_jobs", { p_wos: part });
+    // 剛好滿 1000 筆＝後面被切掉了 → 拆成兩半重抓
+    if (!r.error && Array.isArray(r.data) && r.data.length >= 1000 && part.length > 1) {
+      const h = Math.ceil(part.length / 2);
+      parts.unshift(part.slice(0, h), part.slice(h));
+      continue;
+    }
     if (!r.error && Array.isArray(r.data)) { r.data.forEach((j) => out.push(Object.assign(j, { employees: { name: j.employee_name } }))); continue; }
-    const q = await sb.from("jobs").select("work_order_no,station,route_seq,qty,status,end_at,work_minutes,employee_id,employees(name)")
+    const q = await sb.from("jobs").select("work_order_no,station,route_seq,qty,status,end_at,work_minutes,alloc_minutes,employee_id,employees(name)")
       .eq("status", "done").in("work_order_no", part);
+    if (q.error || !/PGRST202|42883/.test(r.error && r.error.code || "")) out.failed = true;      // 不是「函式還沒裝」＝查詢失敗，資料不完整
     out.push(...(q.data || []));
   }
   return out;

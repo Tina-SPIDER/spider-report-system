@@ -161,7 +161,7 @@ Cal.build = async function (wos, mine) {
       const k = j.route_seq != null && j.route_seq !== "" ? String(j.route_seq) : first[j.station];
       if (k == null) return;
       const g = (got[k] = got[k] || { qty: 0, mins: 0 });
-      g.qty += Number(j.qty) || 0; g.mins += Number(j.work_minutes) || 0;
+      g.qty += Number(j.qty) || 0; g.mins += App.jobMin(j);
     });
     const total = Number(w.qty) || 0;
     const stations = rs.map((r) => {
