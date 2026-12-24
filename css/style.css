@@ -685,3 +685,6 @@ tr.ld-detail td{background:var(--card2);padding:10px 12px}
 .app-bar{position:fixed;left:12px;right:12px;bottom:12px;z-index:90;display:flex;align-items:center;justify-content:space-between;gap:12px;background:#3a2c06;color:#fde68a;border:1px solid #f59e0b;border-radius:10px;padding:10px 14px;font-size:16px;font-weight:600}
 .app-bar + .app-bar{bottom:78px}
 .nav-item{white-space:normal;overflow-wrap:anywhere}
+
+/* 點數關閉（js/points.js） */
+body.no-points .pts { display: none !important; }

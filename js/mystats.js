@@ -35,7 +35,7 @@ MyStats.render = async function () {
   const box = $("#myPtsBox");
   if (!box || !App.ME) return;
   const [{ data: pts, error }, { data: iss0 }, scIss] = await Promise.all([
-    sb.from("my_points").select("bucket,points,detail,synced_at").eq("employee_id", App.ME.id),
+    App.POINTS ? sb.from("my_points").select("bucket,points,detail,synced_at").eq("employee_id", App.ME.id) : { data: [], error: null },
     sb.from("my_issues").select("*").eq("employee_id", App.ME.id)
       .gte("work_date", MyStats.dayOffset(MyStats.LIST_DAYS)).order("work_date", { ascending: false }),
     MyStats.selfcheckIssues(MyStats.LIST_DAYS),
@@ -57,7 +57,7 @@ MyStats.render = async function () {
   const shipRows = MyStats.month === "all" ? months : months.filter((r) => r.bucket === MyStats.month);
   const flowRow = rows.find((r) => r.bucket === "unshipped");
   const sumD = (list) => list.reduce((acc, r) => { const d = r.detail; if (d) Object.keys(d).forEach((k) => { if (k === "items") acc.items = (acc.items || []).concat(d.items || []); else acc[k] = (acc[k] || 0) + Number(d[k] || 0); }); return acc; }, {});
-  box.innerHTML = `
+  box.innerHTML = !App.POINTS ? "" : `
     <div class="ms-total"><div class="lbl">${t("ms_total")}</div><div class="num">${msNum(shippedAll + unshipped)}</div></div>
     ${months.length ? `<div class="ms-chips"><span class="muted" style="align-self:center">${t("ms_ship_month")}</span>${chips}</div>` : ""}
     <div class="ms-cards">
@@ -279,7 +279,7 @@ MyStats.decorate = function (box, rows, issues) {
   const old = box.querySelector(".ms-score"); if (old) old.remove();
   const oldc = box.querySelector(".ms-ch"); if (oldc) oldc.remove();
   box.insertAdjacentHTML("afterbegin", score);
-  box.insertAdjacentHTML("beforeend", `<div class="ms-ch">${line}${pie}${wkHtml}</div>`);
+  box.insertAdjacentHTML("beforeend", `<div class="ms-ch">${App.POINTS ? line + pie : ""}${wkHtml}</div>`);
 
   // 互動
   const btn = box.querySelector("#msScBtn"); if (btn) btn.onclick = () => box.querySelector("#msScPop").classList.toggle("hide");
@@ -481,12 +481,12 @@ Object.assign(MyStats.TX.vi, {
 Object.assign(MyStats.TX.zh, {
   c_wo: "工單號碼", c_station: "工站", c_machine: "機台", c_start: "開始時間", c_nomc: "不用機台", c_was: "原本",
   c_add_btn: "忘記報工？申請補登", c_add_title: "補一筆忘記報的工", c_add_hint: "每一格都要填。主管通過後才會產生紀錄。", c_edit_hint: "只要改錯的地方，改過的格子會變黃色。主管通過後才生效。",
-  c_c_act_edit: "修改內容", c_all: "每一格都要填", c_order: "結束時間要晚於開始時間，而且不能晚於現在", c_nowo: "沒有這張工單號碼", c_batch: "合併報工只能改數量和備註。", c_mc: "這個工站要選機台",
+  c_c_act_edit: "修改內容", c_all: "每一格都要填", c_order: "結束時間要晚於開始時間，而且不能晚於現在", c_nowo: "沒有這張工單號碼", c_batch: "合併報工在這裡只能改數量和備註；要改結束時間，請在申訴選「忘記按結束／暫停」。", c_mc: "這個工站要選機台",
 });
 Object.assign(MyStats.TX.vi, {
   c_wo: "Số lệnh", c_station: "Công đoạn", c_machine: "Máy", c_start: "Giờ bắt đầu", c_nomc: "Không dùng máy", c_was: "Cũ",
   c_add_btn: "Quên báo công? Xin bổ sung", c_add_title: "Bổ sung lần báo công bị quên", c_add_hint: "Phải điền tất cả. Quản lý duyệt mới tạo bản ghi.", c_edit_hint: "Chỉ sửa chỗ sai, ô đã sửa sẽ có màu vàng. Quản lý duyệt mới có hiệu lực.",
-  c_c_act_edit: "Sửa nội dung", c_all: "Phải điền tất cả các ô", c_order: "Giờ kết thúc phải sau giờ bắt đầu và không được sau hiện tại", c_nowo: "Không có số lệnh này", c_batch: "Báo công gộp chỉ sửa được số lượng và ghi chú.", c_mc: "Công đoạn này phải chọn máy",
+  c_c_act_edit: "Sửa nội dung", c_all: "Phải điền tất cả các ô", c_order: "Giờ kết thúc phải sau giờ bắt đầu và không được sau hiện tại", c_nowo: "Không có số lệnh này", c_batch: "Ở đây báo công gộp chỉ sửa được số lượng và ghi chú; muốn sửa giờ kết thúc, hãy khiếu nại và chọn “Quên bấm kết thúc / tạm dừng”.", c_mc: "Công đoạn này phải chọn máy",
 });
 
 // j 有值＝修改那一筆（或作廢）；j 為 null＝忘記報工、申請補登

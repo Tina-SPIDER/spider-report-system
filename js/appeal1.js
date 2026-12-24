@@ -22,7 +22,7 @@
       add: "那天有做事，忘記報工（補登）", leave: "當天請假／提早下班", new: "新人，還在學習", team: "同單連坐不合理", other: "其他（紀錄沒有錯，請主管看說明）",
       time: "實際結束時間", note: "說明（必填）", cancel: "取消", send: "送出給主管", next: "下一步：填內容", sent: "已送出給主管",
       e_reason: "請選要怎麼處理", e_job: "請選要改哪一筆", e_time: "請填實際結束時間", e_note: "請寫說明", e_fail: "送出失敗，請稍後再試", e_late: "紅單已超過申訴期限", e_closed: "這張紅單已經在申訴中",
-      only_red: "撤銷紅單", run: "進行中", done_fix: "紀錄已更正", done_nofix: "紀錄不變", red_void: "紅單已撤銷", red_keep: "紅單保留",
+      only_red: "撤銷紅單", run: "進行中", batch: "合併報工", batch_all: "這是合併報工，同一批 {n} 張會一起改時間，送一次就好：", batch_open: "這批合併報工還沒結束。請先到「合併報工」按結束、填好數量，再回來申訴改時間。", done_fix: "紀錄已更正", done_nofix: "紀錄不變", red_void: "紅單已撤銷", red_keep: "紅單保留",
     },
     vi: {
       title: "Khiếu nại bất thường / phiếu đỏ", s1: "① Ngày nào?", s2: "② Mục nào?", s3: "③ Xử lý thế nào?", other_day: "Ngày khác", red_tag: "Phiếu đỏ", bad_tag: "Thiếu sót",
@@ -32,7 +32,7 @@
       add: "Hôm đó có làm, quên báo công (bổ sung)", leave: "Hôm đó nghỉ phép / về sớm", new: "Người mới, đang học", team: "Liên đới cùng lệnh không hợp lý", other: "Khác (ghi nhận không sai, xin quản lý xem giải thích)",
       time: "Giờ kết thúc thực tế", note: "Giải thích (bắt buộc)", cancel: "Hủy", send: "Gửi quản lý", next: "Tiếp: điền nội dung", sent: "Đã gửi quản lý",
       e_reason: "Hãy chọn cách xử lý", e_job: "Hãy chọn mục cần sửa", e_time: "Hãy nhập giờ kết thúc thực tế", e_note: "Hãy ghi giải thích", e_fail: "Gửi thất bại, thử lại sau", e_late: "Phiếu đỏ đã quá hạn khiếu nại", e_closed: "Phiếu đỏ này đang được khiếu nại",
-      only_red: "Xin hủy phiếu đỏ", run: "đang làm", done_fix: "đã sửa ghi nhận", done_nofix: "ghi nhận giữ nguyên", red_void: "đã hủy phiếu đỏ", red_keep: "phiếu đỏ giữ lại",
+      only_red: "Xin hủy phiếu đỏ", run: "đang làm", batch: "Báo công gộp", batch_all: "Đây là báo công gộp, {n} lệnh cùng lô sẽ được sửa giờ cùng lúc, chỉ cần gửi một lần:", batch_open: "Lô báo công gộp này chưa kết thúc. Hãy vào “Báo công gộp” bấm kết thúc, điền số lượng, rồi quay lại khiếu nại sửa giờ.", done_fix: "đã sửa ghi nhận", done_nofix: "ghi nhận giữ nguyên", red_void: "đã hủy phiếu đỏ", red_keep: "phiếu đỏ giữ lại",
     },
   };
   const tx = (k, p) => {
@@ -56,7 +56,7 @@
     pre = pre || {};
     const since = new Date(Date.now() - 45 * 864e5);
     const [jr, rr, ir] = await Promise.all([
-      sb.from("jobs").select("id,work_order_no,station,start_at,end_at,qty,status").eq("employee_id", App.ME.id).neq("status", "void").gte("start_at", since.toISOString()).order("start_at").limit(400),
+      sb.from("jobs").select("id,work_order_no,station,start_at,end_at,qty,status,batch_id").eq("employee_id", App.ME.id).neq("status", "void").gte("start_at", since.toISOString()).order("start_at").limit(400),
       sb.from("red_tickets").select("*").eq("target_id", App.ME.id).is("void_at", null).gte("created_at", since.toISOString()),
       sb.from("my_issues").select("*").eq("employee_id", App.ME.id),
     ]);
@@ -79,7 +79,9 @@
     if (window.Floor) Floor.close();
     const pickBtn = (on, attr, html) => `<button type="button" class="btn ghost" ${attr} style="display:block;width:100%;text-align:left;margin-top:6px;font-size:15px;${on ? "border-color:#60a5fa;background:#1e3a5f" : ""}">${html}</button>`;
     const issueOf = (j) => issues.find((x) => String(x.key || "").split("|")[1] === j.id);
-    const jobLine = (j) => `<b>${esc(j.work_order_no)}</b>${cust(j.work_order_no)}　${esc(j.station || "")}　${clock(j.start_at)} → ${j.end_at ? clock(j.end_at) : tx("run")}${j.qty != null ? "　" + esc(j.qty) : ""}`;
+    const jobLine = (j) => `<b>${esc(j.work_order_no)}</b>${cust(j.work_order_no)}　${esc(j.station || "")}　${clock(j.start_at)} → ${j.end_at ? clock(j.end_at) : tx("run")}${j.qty != null ? "　" + esc(j.qty) : ""}${j.batch_id ? ` <span class="badge">${tx("batch")}</span>` : ""}`;
+    const mates = (j) => (j && j.batch_id ? jobs.filter((x) => x.batch_id === j.batch_id) : []);
+    const isOpen = (j) => !!(j && j.batch_id && j.status !== "done");
 
     const draw = () => {
       const dayJobs = jobs.filter((j) => ymd(j.start_at) === f.day), dayReds = reds.filter((r) => redDay(r) === f.day);
@@ -103,13 +105,15 @@
         if (f.pick === "none") list = ["add", ...(redKinds.length ? redKinds : ["other"])];
         else if (onRed) list = [...(dayJobs.length ? ["end", "deny", "edit", "void"] : ["add"]), ...redKinds];
         else list = ["end", "deny", ...(sc ? ["sc"] : []), "edit", "void", "team", ...(redKinds.length ? redKinds : ["other"])];
+        if (!App.POINTS) list = list.filter((k) => k !== "team");      // 點數關掉就沒有連坐
         if (!list.includes(f.reason)) f.reason = "";
         const needJob = onRed && ["end", "deny", "edit", "void"].includes(f.reason);
         const hand = ["edit", "void", "add"].includes(f.reason);        // 這三種用「申請更正」的完整表單
         h += `<div style="font-weight:700;margin-top:14px">${tx("s3")}</div>
           <select id="a1Reason" style="${inp};margin-top:6px"><option value="">${tx("pick")}</option>${list.map((k) => `<option value="${k}"${f.reason === k ? " selected" : ""}>${tx(k)}</option>`).join("")}</select>
           ${needJob ? `<label style="display:block;font-size:13px;opacity:.7;margin-top:8px">${tx("which")}<select id="a1Job" style="${inp}"><option value="">${tx("pick")}</option>${dayJobs.map((j) => `<option value="${esc(j.id)}"${f.job === j.id ? " selected" : ""}>${esc(j.work_order_no)}${cust(j.work_order_no)}　${clock(j.start_at)} → ${j.end_at ? clock(j.end_at) : tx("run")}</option>`).join("")}</select></label>` : ""}
-          ${f.reason === "end" ? `<label style="display:block;font-size:13px;opacity:.7;margin-top:8px">${tx("time")}<input type="datetime-local" id="a1Time" value="${f.time || f.day + "T17:00"}" style="${inp}"></label>` : ""}
+          ${f.reason === "end" && mates(job).length ? `<div style="margin-top:8px;border-radius:8px;padding:8px 10px;font-size:14px;background:${isOpen(job) ? "rgba(220,38,38,.18)" : "rgba(96,165,250,.14)"}">${isOpen(job) ? tx("batch_open") : tx("batch_all", { n: mates(job).length }) + mates(job).map((x) => `<div><b>${esc(x.work_order_no)}</b>${cust(x.work_order_no)}</div>`).join("")}</div>` : ""}
+          ${f.reason === "end" && !isOpen(job) ? `<label style="display:block;font-size:13px;opacity:.7;margin-top:8px">${tx("time")}<input type="datetime-local" id="a1Time" value="${f.time || f.day + "T17:00"}" style="${inp}"></label>` : ""}
           ${f.reason && !hand ? `<label style="display:block;font-size:13px;opacity:.7;margin-top:8px">${tx("note")}<textarea id="a1Note" style="${inp};min-height:70px;font-family:inherit">${esc(f.note)}</textarea></label>` : ""}`;
       }
       const hand = ["edit", "void", "add"].includes(f.reason);
@@ -142,7 +146,8 @@
           if (radio) radio.click();
           return;
         }
-        if (f.reason === "end" && !f.time && !q("#a1Time").value) return fail("e_time");
+        if (f.reason === "end" && isOpen(theJob)) return fail("batch_open");
+        if (f.reason === "end" && !(q("#a1Time") && q("#a1Time").value)) return fail("e_time");
         if (!f.note.trim()) return fail("e_note");
         const is = theJob && issueOf(theJob);
         const where = theJob ? `${theJob.work_order_no} ${theJob.station || ""}` : "";
@@ -156,7 +161,11 @@
         if (isRedOnly) row.red_ticket_id = red.id;
         if (f.reason === "sc") row.selfcheck_id = String(sc.key).split("|")[2] || null;
         ev.target.disabled = true;
-        const dup = await App.appealDup(row);
+        let dup = await App.appealDup(row);
+        if (!dup && f.reason === "end" && theJob.batch_id) {      // 同一批的別張已經送過改時間
+          const { data: same } = await sb.from("appeals").select("id").eq("employee_id", App.ME.id).eq("status", "待處理").eq("kind", "fix").in("job_id", mates(theJob).map((x) => x.id)).limit(1);
+          dup = !!(same && same.length);
+        }
         const { error } = dup ? {} : await sb.from("appeals").insert(row);
         ev.target.disabled = false;
         if (dup) return toast(t("ap_dup"), "err");

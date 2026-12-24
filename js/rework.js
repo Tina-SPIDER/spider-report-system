@@ -151,7 +151,7 @@
         ${r.rework_wo ? `<div style="margin-top:8px">重工單 <b>${esc(r.rework_wo)}</b>（重做 ${esc(r.rework_qty)} 顆）已產生，現場可以先做</div>` : ""}
         <div style="font-weight:700;margin-top:10px">要開紅單給誰？<span class="muted" style="font-weight:400">${r.unsure ? "　回報人勾「不確定／外來原因」，預設不開給任何人" : "　可以取消勾選"}</span></div>
         ${list.flatMap((s) => s.people.map((p) => `<label style="${opt}"><input type="checkbox" data-emp="${esc(p.id)}" data-st="${esc(s.station)}"${r.unsure ? "" : " checked"} style="${chk}"><span><b>${esc(p.name)}</b>　${esc(s.station)}<div class="muted" style="font-size:12px">${esc(s.day)}</div></span></label>`)).join("") || '<div class="muted">這張工單沒有其他報工紀錄</div>'}
-        <div class="muted" style="font-size:12px;margin-top:8px">確認＝開紅單給打勾的人，這張工單照重工規則扣點（做壞那輪 0 分、重工那輪整張單 ×0.7）。${r.rework_wo ? "<br>不算重工＝" + esc(r.rework_wo) + " 作廢，不能再開工；已經做的報工會保留、不扣點。" : ""}</div>
+        <div class="muted" style="font-size:12px;margin-top:8px">確認＝開紅單給打勾的人${App.POINTS ? "，這張工單照重工規則扣點（做壞那輪 0 分、重工那輪整張單 ×0.7）" : ""}。${r.rework_wo ? "<br>不算重工＝" + esc(r.rework_wo) + " 作廢，不能再開工；已經做的報工會保留" + (App.POINTS ? "、不扣點" : "") + "。" : ""}</div>
         <div style="display:flex;gap:10px;margin-top:8px"><button class="btn primary" data-ok="1" style="flex:1">確認重工</button><button class="btn ghost" data-ok="0" style="flex:1">${r.rework_wo ? "不算重工（重工單作廢）" : "不算重工（只留紀錄）"}</button></div></div>`;
     }).join("");
     host.prepend(wrap);
@@ -159,11 +159,11 @@
       const card = b.closest("[data-rw]"), ok = b.dataset.ok === "1";
       const targets = [...card.querySelectorAll("[data-emp]:checked")].map((c) => ({ emp: c.dataset.emp, station: c.dataset.st }));
       if (!ok && /重工單作廢/.test(b.textContent) && !confirm("確定不算重工？這張重工單會作廢，不能再開工。")) return;
-      if (ok && !confirm(`確認算重工？開 ${targets.length} 張紅單，並照重工規則扣點。`)) return;
+      if (ok && !confirm(`確認算重工？開 ${targets.length} 張紅單${App.POINTS ? "，並照重工規則扣點" : ""}。`)) return;
       b.disabled = true;
       const res = await sb.rpc("rework_decide", { p_id: Number(card.dataset.rw), p_ok: ok, p_targets: targets });
       if (res.error) { b.disabled = false; return toast("失敗：" + res.error.message, "err"); }
-      toast(ok ? "已確認重工" : "已記錄，不扣點", "ok"); R.manager();
+      toast(ok ? "已確認重工" : App.POINTS ? "已記錄，不扣點" : "已記錄，不算重工", "ok"); R.manager();
     }));
   };
 

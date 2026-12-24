@@ -80,7 +80,7 @@ Appeals.render = async function () {
   const changed = (r) => {
     const c = r.mgr_change;
     if (!c || !Object.keys(c).length) return "";
-    const L = { cut: ["扣休息(分)"], wo: ["工單號碼"], station: ["工站"], machine: ["機台"], start: ["開始時間", 1], end: ["結束時間", 1], qty: ["完成數量"], scrap: ["報廢數量"] };
+    const L = { cut: ["扣休息(分)"], batch: ["整批一起改(張)"], mins: ["這批工時(分)"], wo: ["工單號碼"], station: ["工站"], machine: ["機台"], start: ["開始時間", 1], end: ["結束時間", 1], qty: ["完成數量"], scrap: ["報廢數量"] };
     return `<div style="margin-top:6px;font-size:13px">${r.kind === "add" ? "已補登" : "已改成"}：${Object.keys(L).filter((k) => c[k]).map((k) => `${L[k][0]} ${r.kind === "add" ? "" : `<span class="muted">${fmtV(c[k][0], L[k][1])}</span> → `}<b>${fmtV(c[k][1], L[k][1])}</b>`).join("；")}</div>`;
   };
   // 要處理的那筆報工已經不在（刪掉或已作廢）→ 沒有東西可以通過，只能結案
@@ -167,14 +167,31 @@ Appeals.render = async function () {
     return chk("ap-fix", agree ? "同意他的申訴" : "改紀錄", fixable(r) ? "他要：" + wants(r) : agree ? "紀錄不會自動改" : "紀錄沒有要改的東西", fixable(r) && !(r.kind === "fix" && !r.actual_end), !fixable(r) && !agree)
       + chk("ap-unred", "撤銷紅單", has ? "不勾＝紅單保留" : "沒有紅單", false, !has);
   };
+  // v150 合併報工改結束時間：整批一起改，先讓主管看結果
+  const batchFix = (r) => r.status === "待處理" && r.kind === "fix" && !!(curJob[r.job_id] || {}).batch_id;
+  const batchView = async (r, c) => {
+    const box = c.querySelector(".ap-batch"), end = c.querySelector(".ap-end");
+    if (!box || !end || !end.value) return;
+    const ask = end.value, { data: v, error } = await sb.rpc("batch_fix_preview", { p_job: r.job_id, p_end: new Date(ask).toISOString() });
+    if (end.value !== ask) return;                                                   // 又改了時間，等下一次的結果
+    if (error && /schema cache|PGRST202/i.test((error.message || "") + error.code)) return;   // 資料庫還沒升級
+    box.hidden = false;
+    box.style.borderColor = error ? "#ff7a87" : "#60a5fa";
+    if (error) { box.textContent = "⚠ " + error.message; return; }
+    const [b, a] = v.items, n = (x) => Math.round(Number(x) * 10) / 10;
+    box.innerHTML = `<b>合併報工，${a.length} 張一起改</b><div class="muted" style="font-size:12px">時間照數量分給每張單，加起來等於實際工時；完成數量不變。</div>
+      <table style="width:100%;margin-top:6px;font-size:14px"><tr><th style="text-align:left">工單</th><th style="text-align:right">原本（分）</th><th style="text-align:right">改成（分）</th></tr>
+      ${a.map((x, i) => `<tr><td>${esc(x.wo)}</td><td style="text-align:right" class="muted">${n(b[i].m)}</td><td style="text-align:right"><b>${n(x.m)}</b></td></tr>`).join("")}
+      <tr><td><b>合計</b></td><td style="text-align:right" class="muted">${n(v.mins[0])}</td><td style="text-align:right"><b>${n(v.mins[1])}</b></td></tr></table>`;
+  };
   const card = (r) => {
     const who = r.emp ? r.emp.name + "（" + (r.emp.team || "") + "）" : "?";
     const st = r.status === "待處理" ? ["#3a3217", "#f0b24d"] : r.status === "已通過" ? ["#12382a", "#3ccf93"] : ["#3a1e24", "#ff7a87"];
     const where = [r.work_order_no, r.station, r.work_date].filter(Boolean).map(esc).join(" · ");
     const pending = r.status === "待處理";
-    const warnV = (r.kind === "void" || r.kind === "edit") && !r.job_id ? '<div style="color:#f0b24d;font-size:12px;margin-top:4px">⚠ 這筆沒有對應的報工，無法自動處理。請駁回並請員工從「報工紀錄」那一列重新送，或你到「報工紀錄」手動處理。</div>' : (r.kind === "void" && pendingV(r) ? '<div style="font-size:12px;margin-top:4px;opacity:.75">按「通過」＝立刻把這筆報工作廢（不計工時、點數，紀錄會留著，可在報工紀錄還原）。</div>' : (r.kind === "edit" && pendingV(r) ? '<div style="font-size:12px;margin-top:4px;opacity:.75">按「通過」＝立刻改進那筆報工（改前的值會記下來），工時依開始、結束時間重算。</div>' : ""));
+    const warnV = (r.kind === "void" || r.kind === "edit") && !r.job_id ? '<div style="color:#f0b24d;font-size:12px;margin-top:4px">⚠ 這筆沒有對應的報工，無法自動處理。請駁回並請員工從「報工紀錄」那一列重新送，或你到「報工紀錄」手動處理。</div>' : (r.kind === "void" && pendingV(r) ? '<div style="font-size:12px;margin-top:4px;opacity:.75">按「通過」＝立刻把這筆報工作廢（不計工時，紀錄會留著，可在報工紀錄還原）。</div>' : (r.kind === "edit" && pendingV(r) ? '<div style="font-size:12px;margin-top:4px;opacity:.75">按「通過」＝立刻改進那筆報工（改前的值會記下來），工時依開始、結束時間重算。</div>' : ""));
     const dead = gone(r);
-    const warn = dead ? "" : warnV || (r.kind === "fix" && !r.job_id ? '<div style="color:#f0b24d;font-size:12px;margin-top:4px">⚠ 這筆不是從「最近缺失」送出的，系統找不到對應的報工，無法自動改時間。通過時請在「補點數」填要補的點數，或駁回請員工從缺失那筆重送。</div>' : "");
+    const warn = dead ? "" : warnV || (r.kind === "fix" && !r.job_id ? '<div style="color:#f0b24d;font-size:12px;margin-top:4px">⚠ 這筆不是從「最近缺失」送出的，系統找不到對應的報工，無法自動改時間。' + (App.POINTS ? "通過時請在「補點數」填要補的點數，或駁回" : "請駁回並") + '請員工從缺失那筆重送。</div>' : "");
     return `<div class="card" style="margin-bottom:10px" data-id="${r.id}">
       <div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b>${esc(who)}</b><span style="background:${st[0]};color:${st[1]};border-radius:99px;padding:2px 10px;font-size:12px">${esc(r.status)}</span></div>
       <div style="margin-top:4px"><b>${esc(r.item)}</b></div>
@@ -185,17 +202,17 @@ Appeals.render = async function () {
       ${dead ? `<div style="display:grid;gap:8px;margin-top:10px">
         <label style="font-size:12px" class="muted">結案原因（員工看得到，可以改）<input type="text" class="ap-note" value="${esc(GONE_NOTE(dead))}" style="width:100%;margin-top:3px"></label>
         <button class="btn primary ap-no">結案（不需要處理）</button></div>`
-      : pending ? `<div style="display:grid;gap:8px;margin-top:10px">
+      : pending ? `<div style="display:grid;gap:8px;margin-top:10px">${batchFix(r) ? '<div class="ap-batch" style="border:1px solid #60a5fa;border-radius:8px;padding:8px 10px;font-size:14px" hidden></div>' : ""}
         ${editable(r) ? jobForm(r, editable(r)) : r.kind === "fix" || (r.kind === "edit" && r.new_end) ? `<label style="font-size:12px" class="muted">通過時採用的實際結束時間（可以改）<input type="datetime-local" class="ap-end" value="${toLocal(r.kind === "edit" ? r.new_end : r.actual_end)}" style="width:100%;margin-top:3px"></label>` : ""}
-        ${r.kind === "void" || r.kind === "edit" || r.kind === "add" || r.selfcheck_id ? "" : `<label style="font-size:12px" class="muted">另外補點數（可空，例：25）<input type="number" class="ap-adj" step="1" placeholder="0" style="width:100%;margin-top:3px"></label>`}
+        ${!App.POINTS || r.kind === "void" || r.kind === "edit" || r.kind === "add" || r.selfcheck_id ? "" : `<label style="font-size:12px" class="muted">另外補點數（可空，例：25）<input type="number" class="ap-adj" step="1" placeholder="0" style="width:100%;margin-top:3px"></label>`}
         <label style="font-size:12px" class="muted">處理說明（駁回一定要寫原因）<input type="text" class="ap-note" style="width:100%;margin-top:3px"></label>
         ${one ? oneBox(r) + '<div class="ap-sum" style="border:1px dashed #60a5fa;border-radius:8px;padding:8px 10px;font-size:14px"></div><button class="btn primary ap-go">送出</button>'
           : '<div style="display:flex;gap:10px"><button class="btn primary ap-ok" style="flex:1">通過</button><button class="btn ghost ap-no" style="flex:1">駁回</button></div>'}</div>`
-      : `<div style="margin-top:8px;font-size:13px">${window.Appeal1 && Appeal1.result(r) ? '<div style="color:#3ccf93">' + esc(Appeal1.result(r)) + "</div>" : ""}${r.manager_note ? "主管說明：" + esc(r.manager_note) : ""}${Number(r.adj_points) ? "　補點數：＋" + esc(r.adj_points) : ""}${r.decided_at ? '<span class="muted">　' + esc(fmtDate(r.decided_at)) + "</span>" : ""}</div>${changed(r)}`}
+      : `<div style="margin-top:8px;font-size:13px">${window.Appeal1 && Appeal1.result(r) ? '<div style="color:#3ccf93">' + esc(Appeal1.result(r)) + "</div>" : ""}${r.manager_note ? "主管說明：" + esc(r.manager_note) : ""}${App.POINTS && Number(r.adj_points) ? "　補點數：＋" + esc(r.adj_points) : ""}${r.decided_at ? '<span class="muted">　' + esc(fmtDate(r.decided_at)) + "</span>" : ""}</div>${changed(r)}`}
     </div>`;
   };
   box.innerHTML = `<div class="ms-chips" style="margin-bottom:10px"><button class="chip ${Appeals.tab === "pending" ? "on" : ""}" data-t="pending">待處理（${pend.length + legacy.length}）</button><button class="chip ${Appeals.tab === "done" ? "on" : ""}" data-t="done">已處理（${done.length}）</button></div>
-    <p class="muted" style="font-size:12px;margin:0 0 10px">通過後，電腦每小時重算點數時會自動套用（最慢 1 小時後員工的點數就會更新）。「作廢」類則是通過當下就生效。</p>
+    <p class="muted" style="font-size:12px;margin:0 0 10px">${App.POINTS ? "通過後，電腦每小時重算點數時會自動套用（最慢 1 小時後員工的點數就會更新）。" : "通過後，員工的缺失最慢約 2 小時內更新。"}「作廢」類則是通過當下就生效。</p>
     ${Appeals.tab === "pending" ? legacy.map(legacyCard).join("") : ""}
     ${cur.length || (Appeals.tab === "pending" && legacy.length) ? cur.map(card).join("") : '<p class="muted">目前沒有' + (Appeals.tab === "pending" ? "待處理的" : "已處理的") + "申訴。</p>"}`;
   box.querySelectorAll("[data-t]").forEach((b) => { b.onclick = () => { Appeals.tab = b.dataset.t; Appeals.render(); }; });
@@ -249,6 +266,8 @@ Appeals.render = async function () {
       if (e2) { toast("失敗：" + (e2.message || e2), "err"); return; }
       toast(fixEl ? "已送出" : "已" + (status === "已通過" ? "通過" : "駁回"), "ok"); Appeals.render();
     };
+    const bfix = all.find((x) => String(x.id) === c.dataset.id);
+    if (bfix && batchFix(bfix) && c.querySelector(".ap-end")) { c.querySelector(".ap-end").addEventListener("change", () => batchView(bfix, c)); batchView(bfix, c); }
     // v134 扣午休／晚餐：依畫面上的開始、結束時間算可扣分鐘
     const rr = all.find((x) => String(x.id) === c.dataset.id), jj = rr && editable(rr);
     if (jj && c.querySelector(".ap-cut-lunch")) {

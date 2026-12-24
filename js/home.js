@@ -351,7 +351,7 @@ Home.paint = function () {
   $("#homeStats").innerHTML = `
     <div class="stat"><div class="num">${d.running.length}</div><div class="lbl">${t("status_running")}</div></div>
     <div class="stat"><div class="num">${undoneWo}</div><div class="lbl">${t("home_wo")}</div></div>
-    <div class="stat"><div class="num">${d.score.toFixed(2)}</div><div class="lbl">${t("today_score")}</div></div>`;
+    <div class="stat pts"><div class="num">${d.score.toFixed(2)}</div><div class="lbl">${t("today_score")}</div></div>`;
 
   Home.paintTarget();
   Home.paintRunning();

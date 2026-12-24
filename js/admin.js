@@ -2800,7 +2800,7 @@ Admin.loadEmployees = async function () {
   if (error) return toast(t("err") + ": " + error.message, "err");
   const rows = data || [];
   const head = `<tr><th>${t("emp_account")}</th><th>${t("name")}</th><th>${t("team")}</th>
-    <th>${t("role")}</th><th>${t("lang")}</th><th class="r">${t("home_target")}</th>
+    <th>${t("role")}</th><th>${t("lang")}</th><th class="r pts">${t("home_target")}</th>
     <th title="${t("emp_exempt_tip")}">${t("emp_exempt")}</th>
     <th>${t("active")}</th><th>${t("actions")}</th></tr>`;
   const body = rows.map((e) => `
@@ -2817,7 +2817,7 @@ Admin.loadEmployees = async function () {
         <option value="zh" ${e.lang === "zh" ? "selected" : ""}>中文</option>
         <option value="vi" ${e.lang === "vi" ? "selected" : ""}>Tiếng Việt</option>
       </select></td>
-      <td class="r"><input type="number" class="cell r" style="max-width:80px" min="0" step="1"
+      <td class="r pts"><input type="number" class="cell r" style="max-width:80px" min="0" step="1"
         data-target="${e.id}" value="${Home.targets.get(e.id) != null ? Home.targets.get(e.id) : ""}"
         title="${t("home_target_tip")}"></td>
       <td style="text-align:center"><input type="checkbox" data-f="report_exempt" ${e.report_exempt ? "checked" : ""} title="${t("emp_exempt_tip")}"></td>
