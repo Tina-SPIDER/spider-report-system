@@ -51,10 +51,10 @@
     </div>`;
   };
 
-  // 放的位置跟巡檢一樣：沒在計時放頁面下面（巡檢卡上方），計時中移到最上面
+  // 沒在計時放「開始報工」下面，計時中移到最上面
   PM.paint = function () {
-    ["home", "report"].forEach((view) => {
-      const bottom = document.getElementById(view + "Insp"), top = document.getElementById(view + "Floor");
+    ["home"].forEach((view) => {
+      const bottom = document.getElementById(view + "PmSlot"), top = document.getElementById(view + "Floor");
       if (!bottom || !top) return;
       let el = document.getElementById(view + "Pm");
       if (!el) { el = document.createElement("div"); el.id = view + "Pm"; }

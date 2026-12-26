@@ -7,6 +7,8 @@ window.I18N = {
     login: "登入", logout: "登出",
     account: "帳號", password: "密碼", login_btn: "登入",
     welcome: "歡迎",
+    nav_fold: "收起選單",
+    hl_lv_free: "尚有餘裕", hl_lv_ok: "負載適中", hl_lv_near: "接近滿載", hl_lv_full: "本週滿載", hl_lv_over: "負載偏高",
     nav_board: "主管看板", bd_none: "看板資料還沒有，請先讓電腦跑一次更新。", bd_stamp: "看板資料更新於", bd_newtab: "另開新視窗看",
     os_round: "這趟順便拿回來了（不用再報取回）", os_trip_title: "委外：這一趟是？", os_k_send: "委外送出", os_k_back: "委外取回", os_trip_send_sub: "把零件送去廠商 → 按下去開始計時，回到公司按「結束」", os_trip_back_sub: "去廠商把零件拿回來 → 按下去開始計時，回到公司按「結束」", os_trip_sent: "已於 {d} 送出", os_trip_need_send: "還沒有人登記「送出」，要先送出才能取回。", os_end_send: "結束送出", os_end_back: "結束取回",
     ms_n: "筆", ms_tap: "👆 點有 ▾ 的項目，可以看是哪幾張工令、為什麼。", ms_ship_month: "出貨月份：", ms_ledger: "點數怎麼算出來的", ms_shipped_s: "已出貨", ms_unshipped_s: "未出貨", ms_l_orig: "原始獎金（照工時本來可拿）", ms_l_self: "自己違規歸零", ms_l_night: "過夜折算", ms_l_rework: "重工", ms_l_team: "同單連坐 ×0.7", ms_l_lead: "隊長加給", ms_l_adj: "主管調整", ms_l_real: "實領",
@@ -292,6 +294,8 @@ window.I18N = {
     login: "Đăng nhập", logout: "Đăng xuất",
     account: "Tài khoản", password: "Mật khẩu", login_btn: "Đăng nhập",
     welcome: "Xin chào",
+    nav_fold: "Thu gọn menu",
+    hl_lv_free: "Còn dư tải", hl_lv_ok: "Tải vừa phải", hl_lv_near: "Gần đầy tải", hl_lv_full: "Đầy tải", hl_lv_over: "Tải hơi cao",
     nav_board: "Bảng quản lý", bd_none: "Chưa có dữ liệu bảng.", bd_stamp: "Dữ liệu cập nhật lúc", bd_newtab: "Mở cửa sổ mới",
     os_round: "Đã lấy hàng về luôn trong chuyến này (không cần báo lấy về)", os_trip_title: "Gia công ngoài: chuyến này là?", os_k_send: "Gửi đi", os_k_back: "Lấy về", os_trip_send_sub: "Mang chi tiết đến nhà thầu → bấm để bắt đầu tính giờ, về công ty bấm \"Kết thúc\"", os_trip_back_sub: "Đến nhà thầu lấy chi tiết về → bấm để bắt đầu tính giờ, về công ty bấm \"Kết thúc\"", os_trip_sent: "Đã gửi ngày {d}", os_trip_need_send: "Chưa ai đăng ký \"Gửi đi\", phải gửi trước mới lấy về được.", os_end_send: "Kết thúc gửi đi", os_end_back: "Kết thúc lấy về",
     ms_n: "mục", ms_tap: "👆 Bấm vào mục có ▾ để xem lệnh nào và vì sao.", ms_ship_month: "Tháng xuất hàng:", ms_ledger: "Điểm được tính thế nào", ms_shipped_s: "Đã xuất", ms_unshipped_s: "Chưa xuất", ms_l_orig: "Thưởng gốc (theo giờ làm)", ms_l_self: "Vi phạm của bản thân (về 0)", ms_l_night: "Quy đổi qua đêm", ms_l_rework: "Làm lại", ms_l_team: "Liên đới cùng lệnh ×0.7", ms_l_lead: "Thưởng đội trưởng", ms_l_adj: "Điều chỉnh của quản lý", ms_l_real: "Thực nhận",
@@ -607,3 +611,29 @@ window.I18N.zh.qg_scrap = "工單 {wo}：報廢 {s} 顆大於工單數量 {t} �
 window.I18N.vi.qg_scrap = "Đơn {wo}: phế phẩm {s} lớn hơn số lượng đơn {t}, không gửi được";
 window.I18N.zh.qg_full = "工單 {wo}：這一站已經報滿 {t} 顆了。完成請填 0 就能結束，工作時間照樣有記";
 window.I18N.vi.qg_full = "Đơn {wo}: trạm này đã báo đủ {t}. Nhập hoàn thành = 0 để kết thúc, thời gian làm vẫn được ghi";
+
+// 看板＋報工合成一頁（2026-12-27）
+Object.assign(window.I18N.zh, {
+  hb_new: "開始報工", hb_one: "單張報工", hb_one_s: "一次做一張", hb_many: "合併報工", hb_many_s: "多張一起做", hb_wo_ph: "輸入工單號碼", hb_change: "換一張",
+  hb_mine: "我手上的工單", hb_empty: "手上沒有工單", hb_do: "需要您處理的事", hb_now: "現場現在的狀況", hb_live: "看即時看板", hb_todo: "優先待辦", hb_no_todo: "沒有待辦",
+  hb_wo: "今天要做的工單（點一下就能報工）", hb_later: "之後還有 {n} 張", hb_only_today: "只看今天的", hb_done_of: "已做 {n} / {t}", hb_n_wo: "（{n} 張）",
+  hb_off: "已停 {n} 分", hb_abn: "異常", hb_by_abn: "異常結束後會自動繼續", hb_away: "你在處理異常，這一批先算其他人的時間", hb_batch_n: "合併報工 {n} 張", hb_with: "一起做的人：",
+  hb_cd: "下班收工", hb_cd_s: "明天可繼續", hb_abn_start: "異常開始", hb_insp: "開始巡檢", hb_insp_end: "結束巡檢", hb_red: "開紅單", hb_more: "看明細", hb_less: "收起明細",
+  hb_all_sum: "全廠已排 {a} / 可用 {b} 分（{n} 人）", hb_r_boss: "主管", hb_r_lead: "組長", hb_r_insp: "巡檢員", hb_r_emp: "員工",
+  hb_go: "去處理", hb_none: "目前沒有要處理的事 👍", hb_broken: "有些資料沒有讀到，請重新整理再看一次", hb_etc: " 等", hb_wait: "最早一件已經等了 {n} 天", hb_wait0: "今天送來的",
+  hb_do_ap: "申訴等您審核", hb_do_red: "紅單申訴等您審核", hb_do_rw: "重工／異常修整等您確認", hb_do_late: "工單逾期還沒出貨", hb_do_ab: "異常處理中", hb_do_inc: "異常回報待處理", hb_do_old: "之前的報工還沒結束",
+  hb_since: "{d} 開始", hb_hm: "{h} 時 {m} 分", hb_m: "{m} 分", hb_pz: "暫停", hb_nobody: "現在沒有人在報工", hb_c_run: "人在報工", hb_c_ab: "人異常", hb_c_pz: "人暫停", hb_c_wo: "張工單進行中",
+  hb_plus: "＋另外 {n} 筆", hb_more_ppl: "還有 {n} 人", hb_fold: "收起",
+});
+Object.assign(window.I18N.vi, {
+  hb_new: "Bắt đầu báo công", hb_one: "Báo từng lệnh", hb_one_s: "Mỗi lần một lệnh", hb_many: "Báo gộp", hb_many_s: "Nhiều lệnh cùng lúc", hb_wo_ph: "Nhập số lệnh", hb_change: "Đổi lệnh",
+  hb_mine: "Lệnh tôi đang làm", hb_empty: "Chưa có lệnh nào", hb_do: "Việc cần bạn xử lý", hb_now: "Tình hình xưởng hiện tại", hb_live: "Xem bảng trực tiếp", hb_todo: "Việc ưu tiên", hb_no_todo: "Không có việc cần làm",
+  hb_wo: "Đơn cần làm hôm nay (chạm để báo công)", hb_later: "Còn {n} đơn sau hôm nay", hb_only_today: "Chỉ xem hôm nay", hb_done_of: "Đã làm {n} / {t}", hb_n_wo: " ({n} lệnh)",
+  hb_off: "Đã dừng {n} phút", hb_abn: "Bất thường", hb_by_abn: "Sẽ tự tiếp tục khi kết thúc bất thường", hb_away: "Bạn đang xử lý bất thường, lô này chỉ tính giờ người khác", hb_batch_n: "Báo gộp {n} lệnh", hb_with: "Người làm chung: ",
+  hb_cd: "Tan ca", hb_cd_s: "Mai làm tiếp", hb_abn_start: "Bắt đầu bất thường", hb_insp: "Bắt đầu tuần tra", hb_insp_end: "Kết thúc tuần tra", hb_red: "Mở phiếu đỏ", hb_more: "Xem chi tiết", hb_less: "Thu gọn",
+  hb_all_sum: "Toàn xưởng đã xếp {a} / khả dụng {b} phút ({n} người)", hb_r_boss: "Quản lý", hb_r_lead: "Tổ trưởng", hb_r_insp: "Nhân viên tuần tra", hb_r_emp: "Nhân viên",
+  hb_go: "Xử lý", hb_none: "Hiện không có việc cần xử lý 👍", hb_broken: "Một số dữ liệu chưa tải được, hãy tải lại trang", hb_etc: " v.v.", hb_wait: "Việc sớm nhất đã chờ {n} ngày", hb_wait0: "Gửi hôm nay",
+  hb_do_ap: "Khiếu nại chờ duyệt", hb_do_red: "Khiếu nại phiếu đỏ chờ duyệt", hb_do_rw: "Làm lại / sửa lỗi chờ xác nhận", hb_do_late: "Đơn quá hạn chưa xuất", hb_do_ab: "Đang xử lý bất thường", hb_do_inc: "Báo cáo bất thường chờ xử lý", hb_do_old: "Báo công cũ chưa kết thúc",
+  hb_since: "từ {d}", hb_hm: "{h} giờ {m} phút", hb_m: "{m} phút", hb_pz: "Dừng", hb_nobody: "Hiện không có ai báo công", hb_c_run: "người đang làm", hb_c_ab: "người gặp bất thường", hb_c_pz: "người tạm dừng", hb_c_wo: "lệnh đang làm",
+  hb_plus: "+ {n} mục khác", hb_more_ppl: "Còn {n} người", hb_fold: "Thu gọn",
+});

@@ -4,16 +4,16 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
   <title>通產工業 生產報工系統</title>
-  <link rel="stylesheet" href="css/style.css?v=151">
+  <link rel="stylesheet" href="css/style.css?v=152">
 </head>
 <body>
 
   <!-- 頂列 -->
   <header>
     <button id="btnMenu" class="hdr-btn menu-btn hide" aria-label="選單">☰</button>
-    <img src="logo.png?v=151" class="header-logo" alt="logo">
+    <img src="logo.png?v=152" class="header-logo" alt="logo">
     <h1 data-i18n="app_title">通產工業 生產報工系統</h1>
-    <span id="whoami"></span>
+    <span id="hdDate" class="hd-date hide"></span>
     <button id="btnTools" class="hdr-btn hide" data-i18n="hdr_tools">📥 工具/下載</button>
     <span class="bell-wrap">
       <button id="btnBell" class="hdr-btn hide" aria-label="通知">🔔<span id="bellDot" class="bell-dot hide">0</span></button>
@@ -25,11 +25,20 @@
         <div id="notifyList" class="notify-list"></div>
       </div>
     </span>
-    <span class="lang-switch">
+    <span class="lang-switch" id="langBox">
       <button id="langZh">中文</button>
       <button id="langVi">VN</button>
     </span>
-    <button id="btnLogout" data-i18n="logout" class="hide">登出</button>
+    <span class="hd-me hide" id="hdMe">
+      <button id="btnMe" class="hdr-btn" aria-haspopup="true"></button>
+      <div class="hd-menu hide" id="meMenu">
+        <div class="who" id="meName"></div>
+        <div class="muted" id="whoami"></div>
+        <div class="muted" style="margin-top:12px">語言 / Ngôn ngữ</div>
+        <span class="seg soft" id="meLang"><button type="button" data-l="zh">中文</button><button type="button" data-l="vi">Tiếng Việt</button></span>
+        <button id="btnLogout" data-i18n="logout" class="btn block hide">登出</button>
+      </div>
+    </span>
   </header>
   <div id="navScrim" class="nav-scrim"></div>
 
@@ -37,7 +46,7 @@
   <section id="loginView">
     <div class="login-wrap">
       <div class="login-card">
-        <img src="logo.png?v=151" class="login-logo" alt="logo">
+        <img src="logo.png?v=152" class="login-logo" alt="logo">
         <h2 data-i18n="login">登入</h2>
         <form id="loginForm">
           <label data-i18n="account">帳號</label>
@@ -61,102 +70,99 @@
       <!-- 選單內容由 js/nav.js 依角色產生 -->
       <nav id="nav"></nav>
 
-      <!-- 我的看板（登入後首頁）-->
+      <!-- 我的看板＝報工（2026-12-27 合成一頁）：左邊開始報工，右邊我手上的工單 -->
       <div id="view-home" class="view">
-        <!-- 現場工具（v123）：紅單紅卡、巡檢、異常計時。資料庫沒升級時是空的 -->
+        <!-- 最上面：紅單。電腦上計時中的「協助生產管理」也移到這裡 -->
         <div id="homeFloor"></div>
-        <div class="card home-head"><div id="homeHead"></div></div>
-        <!-- 今天要做的工單放最上面（2026-12-08 Tina） -->
-        <div class="card">
-          <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:12px">
-            <h3 data-i18n="home_wo" style="margin:0">今天要做的工單</h3>
-            <button id="btnHomeReport" class="btn go" data-i18n="home_go_report">🛠️ 我要報工</button>
+        <div id="homeGrid" class="hb">
+          <div class="hb-c hb-new" id="hbNew">
+            <div class="card">
+              <h3 data-i18n="hb_new">開始報工</h3>
+              <div class="rp-tab">
+                <button type="button" data-tab="one"><span data-i18n="hb_one">單張報工</span><small data-i18n="hb_one_s">一次做一張</small></button>
+                <button type="button" data-tab="many" class="hide"><span data-i18n="hb_many">合併報工</span><small data-i18n="hb_many_s">多張一起做</small></button>
+                <div id="homeInsp"></div>
+              </div>
+              <div id="newOne">
+                <div class="rp-in">
+                  <label data-i18n="wo_no">工單號碼</label>
+                  <div class="row">
+                    <input id="inWoNo" class="grow" data-i18n-ph="hb_wo_ph" placeholder="輸入工單號碼" autocomplete="off">
+                    <button id="btnQueryWo" class="btn primary" data-i18n="query">查詢</button>
+                  </div>
+                  <div id="woNotFound" class="hide" style="margin-top:10px"></div>
+                </div>
+                <div id="homeWo"></div>
+                <div id="woInfo" class="hide">
+                  <div class="rp-sel"><span><b id="woNoTxt"></b><small><span id="woCust">-</span>　<span id="woProduct">-</span></small></span>
+                    <button type="button" class="btn small" id="btnWoChange" data-i18n="hb_change">換一張</button></div>
+                  <details style="margin-top:8px">
+                    <summary class="muted" style="cursor:pointer;font-size:15px" data-i18n="detail">詳細資料</summary>
+                    <div class="wo-info" style="margin-top:8px">
+                      <span class="k" data-i18n="sku">貨編</span><span id="woSku">-</span>
+                      <span class="k" data-i18n="spec">規格</span><span id="woSpec">-</span>
+                      <span class="k" data-i18n="material_body">材質:本體</span><span id="woMat1">-</span>
+                      <span class="k" data-i18n="material_second">材質:第二添加&拋光</span><span id="woMat2">-</span>
+                      <span class="k" data-i18n="surface">表面處理</span><span id="woSurf">-</span>
+                    </div>
+                  </details>
+                  <label><span data-i18n="station">工序站</span> <span class="req">*</span></label>
+                  <select id="selStation"></select>
+                  <select id="selNewStation" class="hide" style="margin-top:8px"></select>
+                  <div id="stationProgress"></div>
+                  <div id="drawingBox" style="margin-top:8px"></div>
+                  <div id="machineBox">
+                    <label><span data-i18n="machine">使用機台</span> <span class="req">*</span></label>
+                    <select id="selMachine"></select>
+                    <input id="inNewMachine" class="hide" data-i18n-ph="new_machine_ph" placeholder="輸入機台名稱" style="margin-top:8px">
+                  </div>
+                  <div style="height:16px"></div>
+                  <button id="btnStart" class="btn go block">▶ <span data-i18n="start">開始工作</span></button>
+                </div>
+              </div>
+              <!-- 合併報工（v114）：資料庫還沒升級或不在試用名單時，上面的「合併報工」鈕不會出現 -->
+              <div id="newMany" class="hide"><div id="batchRoot"></div></div>
+            </div>
+            <div id="homePmSlot"></div>
           </div>
-          <div id="homeWo"></div>
-        </div>
-        <div class="stat-row" id="homeStats" style="margin-bottom:16px"></div>
-        <div class="card">
-          <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px">
-            <h3 style="margin:0" data-i18n="hl_title">本週生產負載</h3>
-            <span class="seg" id="hlSeg">
-              <button data-v="me" data-i18n="hl_me">個人</button>
-              <button data-v="team" data-i18n="hl_team">團隊</button>
-            </span>
+          <div class="card hb-run" id="myRun">
+            <h3 data-i18n="hb_mine">我手上的工單</h3>
+            <div id="homeAbn"></div>
+            <div id="btNotices"></div>
+            <div id="resumeList"></div>
+            <div id="btOpen"></div>
+            <div id="runningList"></div>
           </div>
-          <div id="hlBody"><p class="muted" data-i18n="loading">載入中…</p></div>
+          <div class="card hb-do-c hide" id="hbDoCard">
+            <h3 data-i18n="hb_do">需要您處理的事</h3>
+            <div id="hbDo"><p class="muted" data-i18n="loading">載入中…</p></div>
+          </div>
+          <div class="card hb-now-c hide" id="hbNowCard">
+            <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px">
+              <h3 style="margin:0" data-i18n="hb_now">現場現在的狀況</h3>
+              <button type="button" class="btn small" id="btnHbLive" data-i18n="hb_live">看即時看板</button>
+            </div>
+            <div id="hbNow"><p class="muted" data-i18n="loading">載入中…</p></div>
+          </div>
+          <div class="card hb-load">
+            <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px">
+              <h3 style="margin:0" data-i18n="hl_title">本週生產負載</h3>
+              <span class="seg soft" id="hlSeg">
+                <button data-v="me" data-i18n="hl_me">個人</button>
+                <button data-v="team" data-i18n="hl_team">團隊</button>
+              </span>
+            </div>
+            <div id="hlBody"><p class="muted" data-i18n="loading">載入中…</p></div>
+          </div>
+          <div class="card hb-todo">
+            <h3 data-i18n="hb_todo">優先待辦</h3>
+            <div id="homeTodo"></div>
+          </div>
         </div>
-        <div class="card pts">
+        <div class="card pts" style="margin-top:16px">
           <h3><span data-i18n="home_target">本月目標</span> <small class="proto-tag" data-i18n="proto">原型</small></h3>
           <div id="homeTarget"></div>
         </div>
-        <div class="card">
-          <h3 data-i18n="home_running">現在進行中</h3>
-          <div id="homeRunning"></div>
-        </div>
-        <div class="card">
-          <h3 data-i18n="home_todo">今天要完成的待辦</h3>
-          <div id="homeTodo"></div>
-        </div>
-        <div id="homeInsp"></div>
-      </div>
-
-      <!-- 報工 -->
-      <div id="view-report" class="view hide">
-        <!-- 現場工具（v123）：紅單、巡檢、異常計時 -->
-        <div id="reportFloor"></div>
-        <!-- 合併報工（v114）：資料庫還沒升級或不在試用名單時，這一塊不會出現 -->
-        <div class="card hide" id="batchCard">
-          <h3 data-i18n="bt_title">合併報工（多張工單一起做）</h3>
-          <div id="batchRoot"></div>
-        </div>
-        <div class="card">
-          <h3 data-i18n="my_assignments">我的指派工單</h3>
-          <div id="assignList"></div>
-        </div>
-        <div class="card">
-          <h3 data-i18n="wo_no">工單號碼</h3>
-          <div class="row">
-            <input id="inWoNo" class="grow" data-i18n-ph="wo_no" placeholder="工單號碼" autocomplete="off">
-            <button id="btnQueryWo" class="btn primary" data-i18n="query">查詢</button>
-          </div>
-          <div id="woNotFound" class="hide" style="margin-top:10px"></div>
-
-          <div id="woInfo" class="hide">
-            <div class="wo-head">
-              <div style="font-size:15px;color:var(--muted)"><span data-i18n="customer">客戶</span>：<strong style="font-size:19px;color:var(--txt)" id="woCust">-</strong></div>
-              <div style="font-size:15px;color:var(--muted);margin-top:2px"><span data-i18n="product">品名</span>：<strong style="font-size:19px;color:var(--txt)" id="woProduct">-</strong></div>
-            </div>
-            <details>
-              <summary class="muted" style="cursor:pointer;font-size:14px" data-i18n="detail">詳細資料</summary>
-              <div class="wo-info" style="margin-top:8px">
-                <span class="k" data-i18n="sku">貨編</span><span id="woSku">-</span>
-                <span class="k" data-i18n="spec">規格</span><span id="woSpec">-</span>
-                <span class="k" data-i18n="material_body">材質:本體</span><span id="woMat1">-</span>
-                <span class="k" data-i18n="material_second">材質:第二添加&拋光</span><span id="woMat2">-</span>
-                <span class="k" data-i18n="surface">表面處理</span><span id="woSurf">-</span>
-              </div>
-            </details>
-            <label data-i18n="station">工序站</label>
-            <select id="selStation"></select>
-            <select id="selNewStation" class="hide" style="margin-top:8px"></select>
-            <div id="stationProgress"></div>
-            <div id="drawingBox" style="margin-top:8px"></div>
-            <div id="machineBox">
-              <label><span data-i18n="machine">使用機台</span> <span class="req">*</span></label>
-              <select id="selMachine"></select>
-              <input id="inNewMachine" class="hide" data-i18n-ph="new_machine_ph" placeholder="輸入機台名稱" style="margin-top:8px">
-            </div>
-            <div style="height:12px"></div>
-            <button id="btnStart" class="btn go block" data-i18n="start">開始工作</button>
-          </div>
-        </div>
-
-        <div class="card">
-          <h3 data-i18n="running_jobs">進行中工單</h3>
-          <div id="runningList"></div>
-        </div>
-        <!-- 巡檢（只有巡檢員、主管）：沒在巡檢時放最下面 -->
-        <div id="reportInsp"></div>
       </div>
 
       <!-- 行事曆 -->
@@ -918,31 +924,31 @@
     if (!window.supabase) document.body.insertAdjacentHTML("beforeend", '<div style="position:fixed;inset:0;z-index:999;background:#0b1220;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center;font-size:20px"><b>網路不穩，系統沒有載入完成</b><span style="font-size:16px">Mạng không ổn định, hệ thống chưa tải xong</span><button class="btn primary" onclick="location.reload()">重新載入 / Tải lại</button></div>');
   </script>
   <!-- 設定與程式（?v= 版本號：更新後改數字即可避免快取） -->
-  <script src="js/config.js?v=151"></script>
-  <script src="js/i18n.js?v=151"></script>
-  <script src="js/vi.js?v=151"></script>
-  <script src="js/auth.js?v=151"></script>
-  <script src="js/report.js?v=151"></script>
-  <script src="js/learn.js?v=151"></script>
-  <script src="js/batch.js?v=151"></script>
-  <script src="js/floor.js?v=151"></script>
-  <script src="js/incident.js?v=151"></script>
-  <script src="js/todo.js?v=151"></script>
-  <script src="js/home.js?v=151"></script>
-  <script src="js/score.js?v=151"></script>
-  <script src="js/mystats.js?v=151"></script>
-  <script src="js/board.js?v=151"></script>
-  <script src="js/appeals.js?v=151"></script>
-  <script src="js/admin.js?v=151"></script>
-  <script src="js/osfix.js?v=151"></script>
-  <script src="js/scoreplan.js?v=151"></script>
-  <script src="js/calendar.js?v=151"></script>
-  <script src="js/nav.js?v=151"></script>
-  <script src="js/notify.js?v=151"></script>
-  <script src="js/pm.js?v=151"></script>
-  <script src="js/appeal1.js?v=151"></script>
-  <script src="js/photo.js?v=151"></script>
-  <script src="js/rework.js?v=151"></script>
-  <script src="js/points.js?v=151"></script>
+  <script src="js/config.js?v=152"></script>
+  <script src="js/i18n.js?v=152"></script>
+  <script src="js/vi.js?v=152"></script>
+  <script src="js/auth.js?v=152"></script>
+  <script src="js/report.js?v=152"></script>
+  <script src="js/learn.js?v=152"></script>
+  <script src="js/batch.js?v=152"></script>
+  <script src="js/floor.js?v=152"></script>
+  <script src="js/incident.js?v=152"></script>
+  <script src="js/todo.js?v=152"></script>
+  <script src="js/home.js?v=152"></script>
+  <script src="js/score.js?v=152"></script>
+  <script src="js/mystats.js?v=152"></script>
+  <script src="js/board.js?v=152"></script>
+  <script src="js/appeals.js?v=152"></script>
+  <script src="js/admin.js?v=152"></script>
+  <script src="js/osfix.js?v=152"></script>
+  <script src="js/scoreplan.js?v=152"></script>
+  <script src="js/calendar.js?v=152"></script>
+  <script src="js/nav.js?v=152"></script>
+  <script src="js/notify.js?v=152"></script>
+  <script src="js/pm.js?v=152"></script>
+  <script src="js/appeal1.js?v=152"></script>
+  <script src="js/photo.js?v=152"></script>
+  <script src="js/rework.js?v=152"></script>
+  <script src="js/points.js?v=152"></script>
 </body>
 </html>

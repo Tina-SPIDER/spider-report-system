@@ -219,7 +219,8 @@ App.showLogin = function () {
   $("#loginView").classList.remove("hide");
   $("#appView").classList.add("hide");
   $("#btnLogout").classList.add("hide");
-  $("#whoami").textContent = "";
+  $("#btnMenu").classList.add("hide");
+  App.paintMe();
 };
 
 App.login = async function (account, password) {
@@ -255,10 +256,12 @@ App.loadProfile = async function () {
   finally { App._busy.profile = false; clearTimeout(slow); }
   if (bad) { toast(t(bad), "err"); return App.logout(); }
   if ($("#offlineView")) $("#offlineView").classList.add("hide");
+  // 語言：這台裝置上他自己選過的優先，沒選過才用員工資料裡的
+  const lang = localStorage.getItem("lang_" + data.id) || data.lang;
+  if (lang) { data.lang = lang; setLang(lang); }
   App.ME = data;
-  if (data.lang) setLang(data.lang);
 
-  $("#whoami").textContent = `${t("welcome")}, ${data.name}` + (data.team ? ` (${data.team})` : "");
+  App.paintMe();
   $("#btnLogout").classList.remove("hide");
   $("#btnMenu").classList.remove("hide");
   // 「工具/下載」只有主管用得到
@@ -273,8 +276,8 @@ App.loadProfile = async function () {
 
   $("#loginView").classList.add("hide");
   $("#appView").classList.remove("hide");
-  // 員工一天最常做的就是報工，直接落在報工頁；主管才需要先看看板
-  App.go(data.role === "主管" ? "home" : "report");
+  Report._remind = true;               // 登入後提醒還沒結束的報工
+  App.go("home");
   if (window.MyStats) MyStats.dailyPopup();   // 每天第一次登入：跳出最近沒做好的事
 };
 
@@ -359,18 +362,43 @@ App.more = function (sel, n) {
   box.appendChild(b);
 };
 
+// 看板和報工是同一頁（2026-12-27），"report" 一律到看板的「開始報工」
 App.go = function (view) {
+  const toNew = view === "report";
+  if (toNew) view = "home";
   App._dirty = false;
   App.checkVersion();
   App.activeView = view;
-  if (view === "report") Report._remind = true;   // 進報工頁要提醒未完成
   $$(".view").forEach((v) => v.classList.toggle("hide", v.id !== "view-" + view));
   if (window.Nav) Nav.setActive();
   window.renderActiveView();
+  if (toNew) { Home.setTab("one"); Home.toNew(); }
 };
+
+// 右上角：日期、姓名選單（組別、語言、登出）
+App.paintMe = function () {
+  const on = !!App.ME, d = new Date();
+  $("#hdDate").classList.toggle("hide", !on);
+  $("#hdMe").classList.toggle("hide", !on);
+  $("#langBox").classList.toggle("hide", on);
+  if (!on) return $("#meMenu").classList.add("hide");
+  const [y, m, dd] = fmtDate(d).split("-");
+  $("#hdDate").innerHTML = `<span class="hd-y">${y}-</span>${m}-${dd} · ${t("wd" + d.getDay())}`;
+  $("#btnMe").textContent = App.ME.name + " ▾";
+  $("#meName").textContent = App.ME.name;
+  $("#whoami").textContent = [t(App.ME.role === "主管" ? "hb_r_boss" : App.ME.role === "組長" ? "hb_r_lead" : window.Floor && Floor.insp ? "hb_r_insp" : "hb_r_emp"), App.ME.team].filter(Boolean).join(" · ");
+  $$("#meLang button").forEach((b) => {
+    b.classList.toggle("on", b.dataset.l === window.LANG);
+    b.onclick = () => { localStorage.setItem("lang_" + App.ME.id, b.dataset.l); App.ME.lang = b.dataset.l; setLang(b.dataset.l); };
+  });
+  $("#btnMe").onclick = (e) => { e.stopPropagation(); App.paintMe(); $("#meMenu").classList.toggle("hide"); };
+  $("#meMenu").onclick = (e) => e.stopPropagation();
+};
+document.addEventListener("click", () => { const m = $("#meMenu"); if (m) m.classList.add("hide"); });
 
 window.renderActiveView = function () {
   if (!App.ME) return;
+  App.paintMe();
   // 離開管理頁就停掉看板自動更新
   if (App.activeView !== "admin" && window.Admin && Admin.dashTimer) {
     clearInterval(Admin.dashTimer); Admin.dashTimer = null;
@@ -380,7 +408,6 @@ window.renderActiveView = function () {
     clearInterval(Home.timer); Home.timer = null;
   }
   if (App.activeView === "home") Home.render();
-  else if (App.activeView === "report") Report.render();
   else if (App.activeView === "cal") Cal.render();
   else if (App.activeView === "incident") Incident.render();
   else if (App.activeView === "todo") Todo.render();

@@ -18,7 +18,7 @@ Nav.GROUPS = [
   // 即時看板、機台使用率、站別回報要全廠資料才準，只給主管；
   // 錢和人（給分、鎖定、出貨、交期、員工、下載）留給主管。
   { key: "floor", icon: "🛠️", label: "grp_floor", items: [
-    { view: "report", label: "nav_report" },
+    { view: "report", label: "nav_report" },                         // 跟看板同一頁，按了到「開始報工」
     { view: "admin", atab: "assign", label: "admin_assign" },        // 員工唯讀
     { view: "admin", atab: "jobs", label: "admin_jobs" },            // 組長、員工唯讀
     { view: "admin", atab: "ship", label: "admin_ship", roles: ["主管"] },
@@ -84,7 +84,7 @@ Nav.render = function () {
     ).join("");
     return `<div class="nav-group${Nav.open === g.key ? " open" : ""}" data-g="${g.key}">
       <button class="nav-glabel" data-g="${g.key}">
-        <span class="nav-gtext">${g.icon} ${t(g.label)}</span><span class="nav-caret">▸</span>
+        <span class="nav-gtext">${t(g.label)}</span><span class="nav-caret">▸</span>
       </button>
       <div class="nav-items">${btns}</div>
     </div>`;
@@ -93,9 +93,11 @@ Nav.render = function () {
   // 系統管理組：有任何一項看得到才顯示（組長只會看到「計分比例」）
   const sysHtml = group(Nav.SYS);
   $("#nav").innerHTML =
+    `<button type="button" class="nav-foldbtn" id="btnNavFold">« ${t("nav_fold")}</button>` +
     `<div class="nav-main">${Nav.GROUPS.map(group).join("")}</div>` +
     (sysHtml ? `<div class="nav-sys">${sysHtml}</div>` : "");
 
+  $("#btnNavFold").onclick = Nav.fold;
   // 點大標：展開／收合，一次只開一組
   $$("#nav .nav-glabel").forEach((b) => {
     b.onclick = () => {
@@ -128,10 +130,22 @@ Nav.setActive = function () {
   Nav.markActive();
 };
 
-// 手機版抽屜
+// 電腦：收起／打開左欄（選單上的「收起選單」和左上角 ☰ 共用）
+Nav.fold = function () {
+  const on = document.body.classList.toggle("nav-fold");
+  try { localStorage.setItem("nav_fold", on ? "1" : "0"); } catch (_) {}
+};
+
+// 左上角 ☰：手機開關抽屜；電腦收合左欄（這台電腦會記住）
 Nav.bindDrawer = function () {
   const btn = $("#btnMenu");
-  if (btn) btn.onclick = (e) => { e.stopPropagation(); document.body.classList.toggle("nav-open"); };
+  document.body.classList.toggle("nav-fold", localStorage.getItem("nav_fold") === "1");
+  if (btn) btn.onclick = (e) => {
+    e.stopPropagation();
+    if (window.matchMedia("(min-width:900px)").matches) {
+      Nav.fold();
+    } else document.body.classList.toggle("nav-open");
+  };
   const sc = $("#navScrim");
   if (sc) sc.onclick = () => document.body.classList.remove("nav-open");
 };

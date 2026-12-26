@@ -36,46 +36,32 @@ Report.ensureStations = async function () {
   return Report.stations;
 };
 
-Report.render = async function () {
-  await Report.ensureStations();
-  await Report.ensureMachines();
-  Report.bind();
-  if (window.Floor) Floor.refresh();      // 紅單／巡檢／異常（v123）
-  Report.clearLookup();
-  await Report.loadAssignments();
-  await Report.loadRunning();
-  if (window.Batch) Batch.render();
+// 報工已經併進「我的看板」（Home.render）。從行事曆、通知帶過來的工單在這裡打開
+Report.openPending = async function () {
+  const p = Report._pendingWo;
+  if (!p) return;
+  Report._pendingWo = null;
+  Report._remind = false;            // 是來開新工單的，不再彈提醒
+  Home.setTab("one");
+  await Report.pick(p.wo, p.st);
+};
 
-  // 從「我的看板」按報工進來 → 自動帶入工單並選好站別
-  if (Report._pendingWo) {
-    const p = Report._pendingWo;
-    Report._pendingWo = null;
-    Report._remind = false;          // 看板已看過進行中清單，不再彈提醒
-    $("#inWoNo").value = p.wo;
-    await Report.queryWo();
-    if (p.st) {
-      const sel = $("#selStation");
-      if ([...sel.options].some((o) => o.value === p.st)) { sel.value = p.st; Report.updateDrawing(); Report.updateStationProgress(); }
-    }
-    $("#inWoNo").scrollIntoView({ behavior: "smooth", block: "center" });
+// 帶入一張工單，有指定工站就一起選好
+Report.pick = async function (wo, st) {
+  $("#inWoNo").value = wo;
+  await Report.queryWo();
+  if (st) {
+    const sel = $("#selStation");
+    if ([...sel.options].some((o) => o.value === st)) { sel.value = st; Report.updateDrawing(); Report.updateStationProgress(); }
   }
-
-  // 一進報工頁，若有未完成的報工就跳出提醒
-  if (Report._remind) {
-    Report._remind = false;
-    Report.showReminder();
-  }
-
-  // 進行中工單每秒更新計時
-  clearInterval(Report.timer);
-  Report.timer = setInterval(Report.tick, 1000);
+  Home.toNew();
 };
 
 const beforeToday = (j) => new Date(j.start_at).toDateString() !== new Date().toDateString();
 
 // 頁面開著過夜：隔天回到畫面時，昨天以前還沒結束的再提醒一次
 document.addEventListener("visibilitychange", async () => {
-  if (document.hidden || !window.App || !App.ME || App.activeView !== "report") return;
+  if (document.hidden || !window.App || !App.ME || App.activeView !== "home") return;
   if (!Report.remindedOn || Report.remindedOn === new Date().toDateString()) return;
   Report.remindedOn = new Date().toDateString();
   await Report.loadRunning();
@@ -112,7 +98,8 @@ Report.showReminder = function () {
 };
 
 Report.bind = function () {
-  $("#btnQueryWo").onclick = Report.queryWo;
+  $("#btnQueryWo").onclick = () => Report.queryWo();
+  $("#btnWoChange").onclick = () => { Report.clearLookup(); $("#inWoNo").focus(); };
   $("#inWoNo").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); Report.queryWo(); } };
   // 打完工單號自動查，不用再按一次「查詢」。
   // 等 600ms 沒再按鍵才查，避免每打一個字就打一次資料庫。
@@ -121,7 +108,7 @@ Report.bind = function () {
     const v = $("#inWoNo").value.trim();
     if (v.length < 4) return;
     Report._autoQ = setTimeout(() => {
-      if ($("#inWoNo").value.trim() === v && (!Report.current || Report.current.work_order_no !== v)) Report.queryWo();
+      if ($("#inWoNo").value.trim() === v && (!Report.current || Report.current.work_order_no !== v)) Report.queryWo(true);
     }, 600);
   };
   $("#btnStart").onclick = Report.start;
@@ -138,9 +125,19 @@ Report.startInsp = async function () {
   await Report.loadRunning();
 };
 
+// 選好工單後，輸入框和工單清單收起來，只留所選的那一張。打字自動查到的先留著輸入框，免得還在打就不見
+Report.picked = function (on, typing) {
+  $("#newOne").classList.toggle("picked", !!on);
+  $("#newOne").classList.toggle("typing", !!(on && typing));
+  $("#woNoTxt").textContent = on && Report.current ? Report.current.work_order_no : "";
+};
+
 Report.clearLookup = function () {
   Report.current = null;
+  clearTimeout(Report._autoQ);
+  Report._qReq = (Report._qReq || 0) + 1;      // 還在路上的查詢作廢
   $("#woInfo").classList.add("hide");
+  Report.picked(false);
   $("#inWoNo").value = "";
   $("#selStation").innerHTML = "";
   if ($("#selNewStation")) { $("#selNewStation").value = ""; $("#selNewStation").classList.add("hide"); }
@@ -207,9 +204,10 @@ Report.fillNewStationSel = function () {
 Report.setupTemp = function (no) {
   Report.current = { work_order_no: no, temp: true };
   Report._routes = [];
+  Report.picked(true);
   $("#woNotFound").classList.add("hide");
-  $("#woCust").textContent = "—";
-  $("#woProduct").textContent = no + " " + t("wo_temp_tag");
+  $("#woCust").textContent = "";
+  $("#woProduct").textContent = t("wo_temp_tag");
   ["woSku", "woSpec", "woMat1", "woMat2", "woSurf"].forEach((id) => ($("#" + id).textContent = "—"));
 
   // 臨時工單的主下拉本來就是固定站別清單，不再提供手打站名
@@ -246,7 +244,7 @@ Report.setupTemp = function (no) {
   $("#woInfo").classList.remove("hide");
 };
 
-Report.queryWo = async function () {
+Report.queryWo = async function (typing) {
   const no = $("#inWoNo").value.trim();
   if (!no) return;
   const req = (Report._qReq = (Report._qReq || 0) + 1);
@@ -257,9 +255,10 @@ Report.queryWo = async function () {
     // 查無工單 ≠ 不能做——現場常常 ERP 還來不及開單就要先動工。
     // 給一條「先開工」的路：直接用打的文字（中文也行）當識別開工，之後再補單。
     Report.current = null;
+    Report.picked(false);
     $("#woInfo").classList.add("hide");
     $("#woNotFound").classList.remove("hide");
-    $("#woNotFound").innerHTML = `<div class="job-card" style="border-left-color:var(--warn)">
+    $("#woNotFound").innerHTML = `<div class="job-card paused">
       <div class="job-head"><strong>${t("wo_nf_title", { no: esc(no) })}</strong></div>
       <div class="job-sub">${t("wo_nf_hint")}</div>
       <div class="job-btns"><button id="btnTempStart" class="btn small go">⚡ ${t("wo_nf_btn")}</button></div></div>`;
@@ -268,6 +267,7 @@ Report.queryWo = async function () {
   }
   $("#woNotFound").classList.add("hide");
   Report.current = data;
+  Report.picked(true, typing === true);
   $("#woSku").textContent = data.sku || "-";
   $("#woProduct").textContent = (data.product_name || "-") + (window.Rework && data.rework_of ? "　" + Rework.tag(data) : "");
   $("#woSpec").textContent = data.spec || "-";
@@ -672,89 +672,8 @@ Report.startNow = App.once("startNow", "#btnStart", async function (station, mac
   await Report.ensureStations(); await Report.ensureMachines();
   Report.clearLookup();
   await Report.loadRunning();
+  Home.toRun();
 });
-
-Report.loadAssignments = async function () {
-  const box = $("#assignList");
-  if (!box) return;
-  const { data, error } = await sb.from("assignments").select("work_order_no,station,due_date,assigned_by").eq("employee_id", App.ME.id).order("due_date", { ascending: true, nullsFirst: false });
-  if (error) { box.innerHTML = ""; return; }
-  let list = data || [];
-  const gone = await App.shippedSet(list.map((a) => a.work_order_no));   // 出貨的不再列
-  list = list.filter((a) => !gone.has(a.work_order_no));
-  if (list.length === 0) { box.innerHTML = `<p class="muted">${t("no_assignments")}</p>`; return; }
-  const nos = [...new Set(list.map((a) => a.work_order_no))];
-  const { data: wos } = await sb.from("work_orders").select("work_order_no,customer,product_name,qty").in("work_order_no", nos);
-  const map = {}; (wos || []).forEach((w) => (map[w.work_order_no] = w));
-
-  // 做完的指派就別再擋在清單上。判定跟後台一致：
-  //   有指定站別 → 自己在那一站做滿工單數量
-  //   沒指定站別 → 整張單的廠內站都做滿（各站顆數不能相加，那是同一批貨走不同站）
-  const [{ data: rts }, js] = await Promise.all([
-    sb.from("work_order_routes").select("*").in("work_order_no", nos),
-    App.doneJobs(nos),
-  ]);
-  const closedSt = new Set((rts || []).filter((r) => r.closed_at).map((r) => r.work_order_no + "|" + r.station));
-  const mineQty = {}, anyQty = {};
-  (js || []).forEach((j) => {
-    const wk = j.work_order_no + "|" + (j.station || "");
-    anyQty[wk] = (anyQty[wk] || 0) + (Number(j.qty) || 0);
-    if (j.employee_id === App.ME.id) mineQty[wk] = (mineQty[wk] || 0) + (Number(j.qty) || 0);
-  });
-  const routeMap = {};
-  (rts || []).forEach((r) => { (routeMap[r.work_order_no] = routeMap[r.work_order_no] || []).push(r); });
-  const isDone = (a) => {
-    if (a.station && closedSt.has(a.work_order_no + "|" + a.station)) return true;     // 已關閉這一站
-    const total = Number((map[a.work_order_no] || {}).qty);
-    const hasTotal = isFinite(total) && total > 0;
-    if (a.station) {
-      const d = mineQty[a.work_order_no + "|" + a.station] || 0;
-      return hasTotal ? d >= total : d > 0;
-    }
-    const inhouse = (routeMap[a.work_order_no] || []).filter((r) => r.station_type !== "加工戶");
-    if (!inhouse.length) return false;
-    return inhouse.every((r) => {
-      if (r.closed_at) return true;
-      const d = anyQty[a.work_order_no + "|" + r.station] || 0;
-      return hasTotal ? d >= total : d > 0;
-    });
-  };
-  const doneCount = list.filter(isDone).length;
-  list = list.filter((a) => !isDone(a));
-  if (list.length === 0) {
-    box.innerHTML = `<p class="muted">${t("no_assignments")}${doneCount ? "（" + t("as_done_hidden", { n: doneCount }) + "）" : ""}</p>`;
-    return;
-  }
-  const ids = [...new Set(list.map((a) => a.assigned_by).filter(Boolean))];
-  const aMap = {};
-  if (ids.length) { const { data: es } = await sb.from("employees").select("id,name").in("id", ids); (es || []).forEach((e) => (aMap[e.id] = e.name)); }
-  box.innerHTML = list.map((a) => {
-    const w = map[a.work_order_no] || {};
-    const wo = String(a.work_order_no).replace(/"/g, "&quot;");
-    const st = a.station ? String(a.station).replace(/"/g, "&quot;") : "";
-    const stTag = a.station ? ` · 🔧 ${esc(stName(a.station))}` : "";
-    const dateTag = a.due_date ? `<span class="badge go">📅 ${a.due_date}</span>` : "";
-    const assigner = a.assigned_by && aMap[a.assigned_by] ? ` · ${t("assigner")}: ${esc(aMap[a.assigned_by])}` : "";
-    return `<div class="job-card" style="border-left-color:var(--primary)">
-      <div class="job-head"><strong>${esc(a.work_order_no)}</strong>
-        <button class="btn small primary" data-wo="${wo}" data-st="${st}">${t("act_report")}</button></div>
-      <div class="job-sub">${esc(w.customer)} ${esc(w.product_name)}${stTag}</div>
-      ${dateTag || assigner ? `<div class="job-sub">${dateTag}${assigner}</div>` : ""}</div>`;
-  }).join("") + (doneCount
-    ? `<p class="muted" style="font-size:14px;margin:8px 0 0">${t("as_done_hidden", { n: doneCount })}</p>` : "");
-  $$("#assignList button[data-wo]").forEach((b) => {
-    b.onclick = async () => {
-      $("#inWoNo").value = b.dataset.wo;
-      await Report.queryWo();
-      const st = b.dataset.st;
-      if (st) {
-        const sel = $("#selStation");
-        if ([...sel.options].some((o) => o.value === st)) { sel.value = st; Report.updateDrawing(); Report.updateStationProgress(); }
-      }
-      $("#inWoNo").scrollIntoView({ behavior: "smooth", block: "center" });
-    };
-  });
-};
 
 Report.loadRunning = async function () {
   const { data, error } = await sb.from("jobs")
@@ -783,14 +702,36 @@ Report.loadRunning = async function () {
       (Report.routeSeq[k] = Report.routeSeq[k] || []).push(r.seq);
     });
   }
+  // 暫停中的顯示原因
+  Report.pauseWhy = {};
+  const pz = Report.jobs.filter((j) => j.status === "paused").map((j) => j.id);
+  if (pz.length) {
+    const { data: ps } = await sb.from("job_pauses").select("job_id,reason,created_at").in("job_id", pz).order("created_at", { ascending: true });
+    (ps || []).forEach((x) => (Report.pauseWhy[x.job_id] = x.reason));
+  }
   Report.renderRunning();
+  Home.place();
   Report.loadResume().catch((e) => console.error(e));
 };
+
+// 工單卡最上面那一條：綠色「進行中」、黃色「暫停中：原因　已停 N 分」（單張、合併共用）
+Report.stBar = function (paused, why, since) {
+  const off = since ? Math.max(0, Math.floor((Date.now() - new Date(since).getTime()) / 60000)) : 0;
+  return `<div class="run-st"><i class="ico${paused ? " p" : ""}"></i><span>${paused ? t("bt_paused") + (why && why !== "未填原因" ? "：" + esc(Report.whyName(why)) : "") : t("status_running")}</span>${paused && since ? `<em data-off="${esc(since)}">${t("hb_off", { n: off })}</em>` : ""}</div>`;
+};
+Report.whyName = (w) => {
+  const s = String(w), ab = s.match(/^異常：(.*)$/);
+  if (ab) return t("hb_abn") + (window.Floor && Floor.catName ? "・" + Floor.catName(ab[1]) : "");
+  const r = Report.PAUSE_REASONS.find((x) => x.code === s);
+  return r ? t(r.k) : s;
+};
+// 因為現在這個異常而停下來的
+Report.byAbn = (id, key) => !!(window.Floor && Floor.abn && (Floor.abn[key] || []).map(String).includes(String(id)));
 
 Report.renderRunning = function () {
   const box = $("#runningList");
   if (!Report.jobs || Report.jobs.length === 0) {
-    box.innerHTML = `<p class="muted">${t("no_running")}</p>`;
+    box.innerHTML = window.Batch && (Batch.open || []).length ? "" : `<p class="muted" style="margin:0">${t("hb_empty")}</p>`;
     return;
   }
   const stMap = {};
@@ -819,7 +760,7 @@ Report.renderRunning = function () {
       : j.job_kind === "os_back" ? ` <span class="badge warn">📥 ${t("os_k_back")}</span>` : "";
     const flash = (Report._flashId && j.id === Report._flashId) ? " flash" : "";
     const _dp = (Report.routeDraw || {})[j.work_order_no + "|" + j.station];
-    const drawBtn = `<button class="btn small ghost" data-act="drawing" data-draw="${_dp ? String(_dp).replace(/"/g, "&quot;") : ""}" data-dtitle="📐 ${String(stBase).replace(/"/g, "&quot;")} ${t("drawing")}">📐 ${t("drawing")}</button>`;
+    const drawBtn = `<button class="btn" data-act="drawing" data-draw="${_dp ? String(_dp).replace(/"/g, "&quot;") : ""}" data-dtitle="📐 ${String(stBase).replace(/"/g, "&quot;")} ${t("drawing")}">${t("drawing")}</button>`;
     // 三段時間（單張也分）：資料庫只在「真正的機台」那幾筆填 phase
     let phaseBox = "";
     if (j.phase != null) {
@@ -840,31 +781,33 @@ Report.renderRunning = function () {
       <div class="bt-phase-now">${t("bt_ph_now", { p: "<b>" + t("bt_ph" + j.phase) + "</b>" })}
         ${next != null ? `<button class="btn small" data-act="phase" data-p="${next}">${t("bt_ph_next")}</button>` : ""}</div>`;
     }
+    const byAbn = paused && Report.byAbn(j.id, "paused_jobs");
     return `
-    <div class="job-card ${paused ? "paused" : ""}${over ? " over" : ""}${flash}" data-id="${j.id}">
-      <div class="job-head">
-        <strong>${esc(j.work_order_no)}</strong>
-        <span class="badge ${paused ? "warn" : "go"}">${paused ? t("status_paused") : t("status_running")}</span>${kindTag}${overTag}
-      </div>
+    <div class="run${paused ? " off" : ""}${flash}" data-id="${j.id}">
+      ${Report.stBar(paused, Report.pauseWhy[j.id], j.paused_at)}<div class="run-b">
+      <div><strong>${esc(j.work_order_no)}</strong>${kindTag}${overTag}</div>
       ${woLine}
       <div class="job-sub">${esc(stName)}</div>
       ${wc}
       ${phaseBox}
       ${window.Learn && Learn.needsProg(j.station) ? `<div class="job-sub" data-lastprog="${esc(j.work_order_no)}"></div>
       ${j.phase == null ? `<button class="btn small ghost ln-prog" data-act="prog" data-wo="${esc(j.work_order_no)}" data-st="${esc(j.station)}">${t("ln_prog_btn")}（${Learn.progStation(j.station).split("-")[1]}）</button>` : ""}` : ""}
-      <div class="job-timer" data-timer>${t("elapsed")}: …</div>
+      <div class="run-tm" data-timer>…</div>
+      ${byAbn ? `<p class="run-note">${t("hb_by_abn")}</p>` : ""}
+      <div class="job-btns">
+        ${paused
+          ? `<button class="btn${byAbn ? "" : " go-on"}" data-act="resume">▶ ${t("resume")}</button>`
+          : `<button class="btn" data-act="pause">${t("pause")}</button>`}
+        <button class="btn" data-act="finish">${t(j.phase != null ? "bt_quit" : "finish")}</button>
+      </div>
       <div class="job-btns">
         ${drawBtn}
-        ${paused
-          ? `<button class="btn small" data-act="resume">${t("resume")}</button>`
-          : `<button class="btn small ghost" data-act="pause">${t("pause")}</button>`}
-        <button class="btn small primary" data-act="finish">${t(j.phase != null ? "bt_quit" : "finish")}</button>
-        ${Report.canCloseDay(j) ? `<button class="btn small ghost" data-act="closeday">🌙 ${t("cd_btn")}</button>` : ""}
+        ${Report.canCloseDay(j) ? `<button class="btn" data-act="closeday">${t("hb_cd")}<small>${t("hb_cd_s")}</small></button>` : ""}
       </div>
-    </div>`;
+    </div></div>`;
   }).join("");
 
-  $$("#runningList .job-card").forEach((card) => {
+  $$("#runningList .run").forEach((card) => {
     const id = card.dataset.id;
     card.querySelectorAll("button").forEach((b) => {
       b.onclick = () => { if (b.dataset.act === "prog") Learn.startProg(b.dataset.wo, b.dataset.st); else if (b.dataset.act === "phase") Report.switchPhase(id, Number(b.dataset.p)); else if (b.dataset.act === "drawing") Report.viewDrawing(b.dataset.draw, b.dataset.dtitle); else if (b.dataset.act === "closeday") Report.openCloseDay(id); else Report.action(id, b.dataset.act); };
@@ -877,10 +820,11 @@ Report.renderRunning = function () {
 
 // 每秒更新各卡片計時器（時:分:秒）；暫停時凍結
 Report.tick = function () {
+  $$("#myRun [data-off]").forEach((el) => { el.textContent = t("hb_off", { n: Math.max(0, Math.floor((Date.now() - new Date(el.dataset.off).getTime()) / 60000)) }); });
   if (!Report.jobs) return;
   const now = Date.now();
   const p2 = (n) => String(n).padStart(2, "0");
-  $$("#runningList .job-card").forEach((card) => {
+  $$("#runningList .run").forEach((card) => {
     const j = Report.jobs.find((x) => x.id === card.dataset.id);
     if (!j) return;
     let openPauseMs = 0;
@@ -890,7 +834,7 @@ Report.tick = function () {
     const hh = Math.floor(sec / 3600); sec %= 3600;
     const mm = Math.floor(sec / 60); const ss = sec % 60;
     const el = card.querySelector("[data-timer]");
-    if (el) el.textContent = `⏱ ${p2(hh)}:${p2(mm)}:${p2(ss)}`;
+    if (el) el.textContent = `${p2(hh)}:${p2(mm)}:${p2(ss)}`;
   });
 };
 
@@ -1094,7 +1038,7 @@ Report.openFinish = function (id, skipAsk) {
   $("#btnFinAgain").onclick = () => {
     $("#finishModal").classList.add("hide");
     App.go("report");
-    // 清空並對準工單號，直接打下一張
+    // 對準工單號，直接打下一張
     setTimeout(() => { const i = $("#inWoNo"); if (i) { i.value = ""; i.focus(); i.scrollIntoView({ behavior: "smooth", block: "center" }); } }, 60);
   };
 };
@@ -1265,8 +1209,7 @@ Report.openCloseDay = function (id) {
 
 // 每張工單＋工站只看最後一筆；最後一筆是收工的才列
 Report.loadResume = async function () {
-  let box = $("#resumeList");
-  if (!box) { box = document.createElement("div"); box.id = "resumeList"; $("#runningList").before(box); }
+  const box = $("#resumeList");
   const since = new Date(Date.now() - 7 * 864e5).toISOString();
   const { data, error } = await sb.from("jobs").select("work_order_no,station,machine,route_seq,status,work_content,note,batch_id,progress_pct,start_at")
     .eq("employee_id", App.ME.id).neq("status", "void").gte("start_at", since).order("start_at", { ascending: false });
@@ -1283,6 +1226,7 @@ Report.loadResume = async function () {
     if (same) return same.items.push(j);
     list.push(Object.assign(j, { items: [j] }));
   });
+  Report.resumeN = list.length; Home.place();
   box.innerHTML = !list.length ? "" : `<p class="muted" style="margin:0 0 6px">${t("cd_resume_h")}</p>` + list.map((j, i) => `
     <div class="job-card paused">
       <div class="job-head"><strong>${esc(j.items.map((x) => x.work_order_no).join("、"))}</strong>${j.items.length === 1 && j.progress_pct != null ? `<span class="badge mute">${j.progress_pct}%</span>` : ""}</div>
@@ -1295,6 +1239,7 @@ Report.loadResume = async function () {
 // 幫他把工單、工站、機台帶好，再走平常的「開始」（自主檢、數量檢查照舊）
 Report.resumeDay = async function (j) {
   if (j.batch_id) return Report.resumeBatch(j);
+  Home.setTab("one");
   $("#inWoNo").value = j.work_order_no;
   await Report.queryWo();
   const sel = $("#selStation"), opts = [...sel.options];
@@ -1330,4 +1275,5 @@ Report.resumeBatch = App.once("resumeBatch", null, async function (j) {
   if (error) return toast(Batch.msg(error).text, "err");
   toast(t("bt_started", { no: data.batch_no }), "ok");
   await Batch.refreshMachines(); await Batch.load(); await Report.loadRunning();
+  Home.toRun();
 });

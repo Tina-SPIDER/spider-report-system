@@ -10,60 +10,93 @@ const homeEsc = (s) => String(s == null ? "" : s)
   .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const homeAttr = (s) => String(s == null ? "" : s).replace(/"/g, "&quot;");
 
+// 看板＝報工頁（2026-12-27 合成一頁）。進來時整頁準備好；之後的更新走 Home.refresh，不會洗掉正在填的東西
 Home.render = async function () {
   if (!App.ME) return;
-  await Report.ensureStations();
-
-  const now = new Date();
-  Home.today = fmtDate(now);
-  $("#homeHead").innerHTML = `
-    <div class="home-date">${Home.today} · ${t("wd" + now.getDay())}</div>
-    <div class="home-hello">${t("welcome")}，${homeEsc(App.ME.name)}${App.ME.team ? ` <span class="muted">(${homeEsc(App.ME.team)})</span>` : ""}</div>`;
-
-  // 「我要報工」直達報工頁——不用再去選單裡找
-  const rb = $("#btnHomeReport");
-  if (rb) rb.onclick = () => App.go("report");
-
-  if (window.Floor) Floor.refresh();      // 紅單／巡檢／異常（不擋住下面的內容）
-  await Promise.all([Home.loadRunning(), Home.loadWos(), Home.loadTodos(), Home.loadScore()]);
-  Home.paint();
-  Home.renderLoadCard();     // 負載卡另外算，不擋住上面的內容
-
-  clearInterval(Home.timer);
-  Home.timer = setInterval(Home.tick, 1000);
-};
-
-// 進行中／暫停中的報工
-Home.loadRunning = async function () {
-  const { data, error } = await sb.from("jobs")
-    .select("*").eq("employee_id", App.ME.id)
-    .in("status", ["running", "paused"])
-    .order("start_at", { ascending: true });
-  if (error) { Home.data.running = []; return; }
-  Home.data.running = (data || []).filter((j) => !j.batch_id);   // 批次的在報工頁「合併報工」操作
-  Home.woMap = {};
-  const nos = [...new Set(Home.data.running.map((j) => j.work_order_no))];
-  if (nos.length) {
-    const { data: wos } = await sb.from("work_orders")
-      .select("work_order_no,customer,product_name").in("work_order_no", nos);
-    (wos || []).forEach((w) => (Home.woMap[w.work_order_no] = w));
+  const me = App.ME.id, boss = App.ME.role === "主管";
+  if (Home.who !== me) {                       // 換人登入：先清掉上一個人的畫面
+    Home.who = me; Home.tab = "one"; Home.allWo = Home.hlOpen = false; Home.boss = null; Home.data = { running: [], wos: [], todos: [], score: 0, future: 0 };
+    Report.jobs = []; Report.oldBatch = []; Report.resumeN = 0;
+    ["btNotices", "btOpen", "resumeList", "runningList", "homeWo", "homeTodo", "homeAbn"].forEach((id) => ($("#" + id).innerHTML = ""));
+    Home.hlView = localStorage.getItem("hl_view") || (boss ? "team" : "me");
   }
+  Home.today = fmtDate(new Date());
+  $("#hbDoCard").classList.toggle("hide", !boss);
+  $("#hbNowCard").classList.toggle("hide", !boss);
+  $("#btnHbLive").onclick = () => { Admin.tab = "dashboard"; App.go("admin"); };
+  $$(".rp-tab [data-tab]").forEach((b) => (b.onclick = () => Home.setTab(b.dataset.tab)));
+  Home.setTab(Home.tab);
+  Home.place();
+  Report.bind();
+  Report.clearLookup();
+  if (window.Floor) Floor.refresh();           // 紅單／巡檢／異常（不擋住下面的內容）
+  await Promise.all([Report.ensureStations(), Report.ensureMachines()]);
+  const pending = Report.openPending();
+  const batch = window.Batch ? Batch.render() : null;
+  await Promise.all([Report.loadRunning(), Home.loadWos(), Home.loadTodos(), Home.loadScore()]);
+  if (!App.ME || App.ME.id !== me) return;
+  Home.paint();
+  Home.renderLoadCard();                       // 負載卡、主管兩塊另外算，不擋住上面的內容
+  if (boss) Home.loadBoss();
+  clearInterval(Home.timer);
+  if (App.activeView === "home") Home.timer = setInterval(Report.tick, 1000);
+  await pending;
+  await batch;
+  if (Report._remind) { Report._remind = false; Report.showReminder(); }   // 登入後：還沒結束的報工提醒一次
 };
 
-// 指派給我的工單 → 只留「今天要做的」（逾期 / 今天 / 未指定日期）
+// 報工動作做完：只更新清單
+Home.refresh = async function () {
+  Home.today = fmtDate(new Date());
+  const sig = () => JSON.stringify([Home.data.wos.map((a) => [a.work_order_no, a.station, a.doneQty]), Home.data.woDone]), old = sig();
+  await Home.loadWos();
+  if (!App.ME || App.activeView !== "home") return;
+  Home.paintWos();
+  if (sig() !== old) Home.renderLoadCard();
+  if (App.ME.role === "主管") Home.loadBoss();
+};
+Home.refreshIfActive = function () {
+  if (App.activeView === "home" && App.ME) return Home.refresh();
+};
+
+// 單張／合併
+Home.setTab = function (tab) {
+  if (tab === "many" && !Home.hasBatch) tab = "one";
+  Home.tab = tab;
+  $$(".rp-tab [data-tab]").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
+  $("#newOne").classList.toggle("hide", tab !== "one");
+  $("#newMany").classList.toggle("hide", tab !== "many");
+};
+Home.batchOn = function (on) {
+  Home.hasBatch = on;
+  $('.rp-tab [data-tab="many"]').classList.toggle("hide", !on);
+  if (!on && Home.tab === "many") Home.setTab("one");
+};
+// 版面：員工兩欄；主管手上有工單時，「我手上的工單」排到開始報工旁邊
+Home.place = function () {
+  if (!App.ME) return;
+  const boss = App.ME.role === "主管", g = $("#homeGrid");
+  const busy = (Report.jobs || []).length || (window.Batch && (Batch.open || []).length) || Report.resumeN || (window.Floor && Floor.abn);
+  g.classList.toggle("boss", boss);
+  g.classList.toggle("busy", !!(boss && busy));
+};
+const homeTop = (sel) => { const el = $(sel); if (el && App.activeView === "home") el.scrollIntoView({ behavior: "smooth", block: "start" }); };
+Home.toNew = () => homeTop("#hbNew");
+Home.toRun = () => { if (window.innerWidth < 900) homeTop("#myRun"); };   // 手機：開始後直接看到計時
+
+// 指派給我的工單。先列「今天要做的」（逾期／今天／未指定日期），之後的收在「之後還有 N 張」
 Home.loadWos = async function () {
   const { data, error } = await sb.from("assignments")
-    .select("work_order_no,station,due_date")
+    .select("work_order_no,station,due_date,assigned_by")
     .eq("employee_id", App.ME.id)
     .order("due_date", { ascending: true, nullsFirst: false });
   if (error) { Home.data.wos = []; return; }
   const all = data || [];
   const today = Home.today;
 
-  // 未來才要做的，只顯示數量提示
   const gone = await App.shippedSet(all.map((a) => a.work_order_no));   // 出貨的不再列
-  Home.data.future = all.filter((a) => a.due_date && a.due_date > today && !gone.has(a.work_order_no)).length;
-  const list = all.filter((a) => (!a.due_date || a.due_date <= today) && !gone.has(a.work_order_no));
+  const list = all.filter((a) => !gone.has(a.work_order_no));
+  Home.data.woDone = 0;
   if (!list.length) { Home.data.wos = []; return; }
 
   const nos = [...new Set(list.map((a) => a.work_order_no))];
@@ -82,17 +115,24 @@ Home.loadWos = async function () {
     qtyMap[k] = (qtyMap[k] || 0) + (Number(j.qty) || 0);
   });
 
-  const rank = { over: 0, today: 1, none: 2 };
+  // 派工的人
+  const by = {}, ids = [...new Set(list.map((a) => a.assigned_by).filter((x) => x && x !== App.ME.id))];
+  if (ids.length) { const { data: es } = await sb.from("employees").select("id,name").in("id", ids); (es || []).forEach((e) => (by[e.id] = e.name)); }
+
+  const rank = { over: 0, today: 1, none: 2, future: 3 };
   Home.data.woDone = 0;
   Home.data.wos = list.map((a) => {
     const w = wMap[a.work_order_no] || {};
-    const when = !a.due_date ? "none" : (a.due_date < today ? "over" : "today");
+    const when = !a.due_date ? "none" : a.due_date < today ? "over" : a.due_date > today ? "future" : "today";
     const total = Number(w.qty);
     const hasTotal = isFinite(total) && total > 0;
     const doneQty = a.station ? (qtyMap[a.work_order_no + "|" + a.station] || 0) : 0;
     // 只有「數量做滿」才算完成；沒有總數就一律不標完成，免得分批做的被誤判
-    const finished = !!(a.station && ((hasTotal && doneQty >= total) || closed.has(a.work_order_no + "|" + a.station)));
-    return { ...a, customer: w.customer, product_name: w.product_name, when, finished, doneQty, total: hasTotal ? total : null };
+    const full = (st) => closed.has(a.work_order_no + "|" + st) || (hasTotal ? (qtyMap[a.work_order_no + "|" + st] || 0) >= total : false);
+    // 沒指定站別的：廠內每一站都做滿才算完成
+    const inhouse = a.station ? [] : (rts || []).filter((r) => r.work_order_no === a.work_order_no && r.station_type !== "加工戶");
+    const finished = a.station ? full(a.station) : inhouse.length > 0 && inhouse.every((r) => full(r.station));
+    return { ...a, by: by[a.assigned_by] || "", customer: w.customer, product_name: w.product_name, when, finished, doneQty, total: hasTotal ? total : null };
   }).filter((a) => { if (a.finished) { Home.data.woDone++; return false; } return true; })   // 做完的不用再擋在看板上
     .sort((x, y) => rank[x.when] - rank[y.when]);
 };
@@ -127,8 +167,29 @@ Home.loadTodos = async function () {
 //    可用 = 本週工作天(扣週末) × 480 分
 // ============================================================
 Home.HL_PER_DAY = 480;
-Home.hlView = localStorage.getItem("hl_view") || "me";
+Home.hlView = "me";
 Home.hlOpen = false;
+
+// 負載分五段文字；顏色只分藍（100% 以內）和紅（超過），黃色留給「暫停中」。用四捨五入後的整數判斷，才會跟畫面上的 % 對得起來
+Home.loadLv = function (p) {
+  const n = Math.round(p);
+  return n > 100 ? { k: "hl_lv_over", c: "#FB7185" }
+    : n === 100 ? { k: "hl_lv_full", c: "#60A5FA" }
+    : n >= 76 ? { k: "hl_lv_near", c: "#60A5FA" }
+    : n >= 31 ? { k: "hl_lv_ok", c: "#60A5FA" }
+    : { k: "hl_lv_free", c: "#60A5FA" };
+};
+Home.loadPill = function (p) {
+  const v = Home.loadLv(p);
+  return `<span class="hl-pill" style="--lv:${v.c}">${t(v.k)}</span>`;
+};
+
+Home.loadBar = function (p, ticks, color) {
+  const over = p > 100 ? Math.min(60, p - 100) : 0, k = 100 / (100 + over);   // 超過 100% 時整條等比縮，100% 的刻度往左移
+  const at = [25, 50, 75, 100].map((q) => [q, q * k]);
+  return `<span class="hl-bar" style="--lv:${color || Home.loadLv(p).c}"><span class="f" style="width:${Math.min(100, p) * k}%"></span>${over ? `<span class="x" style="width:${over * k}%"></span>` : ""}${ticks ? at.map(([, x]) => `<span class="k" style="left:${x === 100 ? "calc(100% - 1px)" : x + "%"}"></span>`).join("") : ""}</span>`
+    + (ticks ? `<div class="hl-ticks">${at.map(([q, x]) => `<span${x === 100 ? ' class="end"' : ""} style="left:${x}%">${q}%</span>`).join("")}</div>` : "");
+};
 
 Home.renderLoadCard = async function () {
   const body = $("#hlBody");
@@ -146,24 +207,25 @@ Home.renderLoadCard = async function () {
     body.innerHTML = `<p class="muted">${t("hl_no_team")}</p>`;
     return;
   }
-  body.innerHTML = `<p class="muted">${t("loading")}</p>`;
+  const req = (Home._hl = (Home._hl || 0) + 1);
+  if (!body.querySelector(".hl-pct")) body.innerHTML = `<p class="muted">${t("loading")}</p>`;   // 已經有數字的就等新的算好再換，不閃
 
-  let emps;
+  let emps, all = false;
   if (Home.hlView === "me") emps = [{ id: App.ME.id, name: App.ME.name }];
   else {
     const { data } = await sb.from("employees")
       .select("id,name").eq("active", true).eq("team", App.ME.team).in("role", ["員工", "組長"]).order("name");
     emps = data || [];
+    if (!emps.length && App.ME.role === "主管") {        // 主管自己那組沒有現場人員 → 看全廠
+      const r2 = await sb.from("employees").select("id,name").eq("active", true).not("team", "is", null).in("role", ["員工", "組長"]).order("name");
+      emps = r2.data || []; all = true;
+    }
   }
   const r = await Home.calcLoad(emps.map((x) => x.id));
-  if (!$("#hlBody")) return;   // 期間切走頁面
+  if (req !== Home._hl || !App.ME) return;   // 期間換了個人／團隊或換人
 
   const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  const colOf = (p) => (p > 100 ? "var(--err)" : p >= 85 ? "var(--warn)" : "var(--go)");
-  const bar = (p, h) => {
-    const w1 = Math.min(100, p), w2 = p > 100 ? Math.min(60, p - 100) : 0;
-    return `<span class="ld-bar" style="height:${h}px"><span class="ld-fill" style="width:${w1}%;background:${p > 100 ? "var(--warn)" : colOf(p)}"></span>${w2 ? `<span class="ld-over" style="width:${w2}%"></span>` : ""}<span class="ld-line"></span></span>`;
-  };
+  const colOf = (p) => Home.loadLv(p).c;
 
   const totalMins = emps.reduce((s, e) => s + ((r.per[e.id] || {}).mins || 0), 0);
   const availAll = r.avail * (Home.hlView === "me" ? 1 : emps.length);
@@ -172,7 +234,7 @@ Home.renderLoadCard = async function () {
   const free = Math.max(0, availAll - totalMins);
   const sumLine = Home.hlView === "me"
     ? t("hl_sched", { a: Math.round(totalMins).toLocaleString(), b: availAll.toLocaleString() })
-    : t("hl_team_sum", { a: Math.round(totalMins).toLocaleString(), b: availAll.toLocaleString(), n: emps.length });
+    : t(all ? "hb_all_sum" : "hl_team_sum", { a: Math.round(totalMins).toLocaleString(), b: availAll.toLocaleString(), n: emps.length });
   const subLine = over > 0
     ? `<span style="color:var(--err)">${t("ld_over", { n: Math.round(over), h: (over / 60).toFixed(1) })}</span>`
     : t("hl_free", { n: Math.round(free), h: (free / 60).toFixed(1) });
@@ -189,26 +251,25 @@ Home.renderLoadCard = async function () {
       const m = (r.per[e.id] || {}).mins || 0;
       return { name: e.name, mins: m, pct: r.avail > 0 ? m / r.avail * 100 : 0, me: e.id === App.ME.id };
     }).sort((a, b) => b.pct - a.pct);
-    detail = rows.map((x) => `<div class="mrow"><span class="mname"${x.me ? ' style="color:#7ee2a0;font-weight:700"' : ""}>${esc(x.name)}</span><span class="mbar">${bar(x.pct, 14)}</span><span class="mpct" style="color:${x.pct ? colOf(x.pct) : "var(--muted)"}">${x.pct.toFixed(0)}%</span></div>`).join("");
+    detail = rows.map((x) => `<div class="mrow"><span class="mname"${x.me ? ' style="font-weight:700"' : ""}>${esc(x.name)}</span><span class="mbar">${Home.loadBar(x.pct, 0, Math.round(x.pct) > 100 ? "" : "#7c8ba1")}</span><span class="mpct"${Math.round(x.pct) > 100 ? ` style="color:${colOf(x.pct)}"` : ""}>${x.pct.toFixed(0)}%</span></div>`).join("");
   }
 
   body.innerHTML = `
-    <button class="hl-head" id="hlToggle" title="${t("hl_click")}">
-      <span class="hl-pct" style="color:${colOf(pct)}">${pct.toFixed(0)}%</span>
+    <div class="hl-head">
+      <span class="hl-pct"${Math.round(pct) > 100 ? ` style="color:${colOf(pct)}"` : ""}>${pct.toFixed(0)}%</span>
       <span class="muted">${sumLine}</span>
-      <span class="hl-caret">${Home.hlOpen ? "▾" : "▸"}</span>
-    </button>
-    <div style="margin:8px 0 6px">${bar(pct, 18)}</div>
+      ${Home.loadPill(pct)}
+    </div>
+    <div style="margin:10px 0 6px">${Home.loadBar(pct, 1)}</div>
     <div class="job-sub">${subLine}</div>
-    <div id="hlDetail" class="${Home.hlOpen ? "" : "hide"}" style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px">
+    <button type="button" class="run-more" id="hlToggle"></button>
+    <div id="hlDetail" style="border-top:1px solid var(--line);padding-top:8px">
       ${detail}
       <p class="muted" style="font-size:13px;margin:8px 0 0">${t("hl_note")}</p>
     </div>`;
-  $("#hlToggle").onclick = () => {
-    Home.hlOpen = !Home.hlOpen;
-    $("#hlDetail").classList.toggle("hide", !Home.hlOpen);
-    $("#hlToggle .hl-caret").textContent = Home.hlOpen ? "▾" : "▸";
-  };
+  const show = () => { $("#hlDetail").classList.toggle("hide", !Home.hlOpen); $("#hlToggle").textContent = t(Home.hlOpen ? "hb_less" : "hb_more") + " ›"; };
+  $("#hlToggle").onclick = () => { Home.hlOpen = !Home.hlOpen; show(); };
+  show();
 };
 
 // 與 Admin.loadLoad 同一套估算（同貨編同站實際中位數 → ERP 工時 → 全廠同站中位數）
@@ -344,108 +405,111 @@ Home.paintTarget = function () {
 
 // ---------- 畫面 ----------
 Home.paint = function () {
-  const d = Home.data;
-  const undoneWo = d.wos.filter((a) => !a.finished).length;
-
-  // 待辦不列進統計：待辦通常跨好幾天，放「今天幾件」會誤導
-  $("#homeStats").innerHTML = `
-    <div class="stat"><div class="num">${d.running.length}</div><div class="lbl">${t("status_running")}</div></div>
-    <div class="stat"><div class="num">${undoneWo}</div><div class="lbl">${t("home_wo")}</div></div>
-    <div class="stat pts"><div class="num">${d.score.toFixed(2)}</div><div class="lbl">${t("today_score")}</div></div>`;
-
   Home.paintTarget();
-  Home.paintRunning();
   Home.paintWos();
   Home.paintTodos();
 };
 
-Home.paintRunning = function () {
-  const box = $("#homeRunning");
-  const list = Home.data.running;
-  if (!list.length) { box.innerHTML = `<p class="muted">${t("no_running")}</p>`; return; }
-  const stMap = {};
-  (Report.stations || []).forEach((s) => (stMap[s.code] = s));
-  box.innerHTML = list.map((j) => {
-    const st = stMap[j.station];
-    let stName = st ? stationName(st) : window.stName(j.station);
-    if (j.machine) stName += ` · 🛠 ${j.machine}`;
-    const paused = j.status === "paused";
-    const w = Home.woMap[j.work_order_no] || {};
-    const sub = (w.customer || w.product_name)
-      ? `<div class="job-sub">${homeEsc(w.customer || "")}${w.product_name ? " · " + homeEsc(w.product_name) : ""}</div>` : "";
-    const mins = (Date.now() - new Date(j.start_at).getTime()) / 60000 - Number(j.paused_minutes || 0);
-    const over = !paused && mins > 480;
-    return `
-    <div class="job-card ${paused ? "paused" : ""}${over ? " over" : ""}" data-id="${j.id}">
-      <div class="job-head"><strong>${homeEsc(j.work_order_no)}</strong>
-        <span class="badge ${paused ? "warn" : "go"}">${paused ? t("status_paused") : t("status_running")}</span>
-        ${over ? `<span class="badge err">⚠ ${t("overtime")}</span>` : ""}</div>
-      ${sub}
-      <div class="job-sub">${homeEsc(stName)}</div>
-      <div class="job-timer" data-timer>${t("elapsed")}: …</div>
-      <div class="job-btns">
-        ${paused
-          ? `<button class="btn small" data-act="resume">${t("resume")}</button>`
-          : `<button class="btn small ghost" data-act="pause">${t("pause")}</button>`}
-        <button class="btn small primary" data-act="finish">${t(j.phase != null ? "bt_quit" : "finish")}</button>
-      </div>
-    </div>`;
-  }).join("");
-
-  $$("#homeRunning .job-card").forEach((card) => {
-    const id = card.dataset.id;
-    card.querySelectorAll("button[data-act]").forEach((b) => {
-      b.onclick = () => Report.action(id, b.dataset.act);
-    });
-  });
-  Home.tick();
-};
-
+// 今天要做的工單：整列都能按，按了直接帶入報工
 Home.paintWos = function () {
-  const box = $("#homeWo");
-  const list = Home.data.wos;
-  const notes = [
-    Home.data.woDone ? t("as_done_hidden", { n: Home.data.woDone }) : "",
-    Home.data.future ? t("home_future_n", { n: Home.data.future }) : "",
-  ].filter(Boolean);
-  const more = notes.length
-    ? `<p class="muted" style="font-size:14px;margin:10px 0 0">${notes.join("　·　")}</p>` : "";
-  if (!list.length) { box.innerHTML = `<p class="muted">${t("home_no_wo")}</p>` + more; return; }
-
-  box.innerHTML = list.map((a) => {
-    const tag = a.when === "over"
-      ? `<span class="badge err">${t("home_overdue")} ${a.due_date}</span>`
-      : a.when === "today"
-        ? `<span class="badge go">${t("home_today")}</span>`
-        : `<span class="badge mute">${t("home_no_date")}</span>`;
-    const stTag = a.station ? ` · 🔧 ${homeEsc(stName(a.station))}` : "";
-    // 就算做完了也保留報工鈕：可能要補做、或退貨重做
-    const btn = `<button class="btn small ${a.finished ? "ghost" : "primary"}" data-wo="${homeAttr(a.work_order_no)}" data-st="${homeAttr(a.station || "")}">${t("act_report")}</button>`;
-    // 顆數進度：有總數就顯示 2 / 5，沒有就只在做過時顯示已完成幾顆
-    let qtyTag = "";
-    if (a.station) {
-      if (a.total) {
-        qtyTag = a.finished
-          ? `<span class="badge go">✓ ${t("st_all_done", { n: a.doneQty, t: a.total })}</span>`
-          : `<span class="badge ${a.doneQty > 0 ? "warn" : "mute"}">${t("st_of_total", { n: a.doneQty, t: a.total, r: a.total - a.doneQty })}</span>`;
-      } else if (a.doneQty > 0) {
-        qtyTag = `<span class="badge warn">${t("st_done_n", { n: a.doneQty })}</span>`;
-      }
-    }
-    return `<div class="job-card${a.finished ? " home-done" : ""}" style="border-left-color:${a.finished ? "var(--muted)" : (a.when === "over" ? "var(--err)" : "var(--c1)")}">
-      <div class="job-head"><strong>${homeEsc(a.work_order_no)}</strong>${btn}</div>
-      <div class="job-sub">${homeEsc(a.customer || "")} ${homeEsc(a.product_name || "")}${stTag}</div>
-      <div class="job-sub">${tag} ${qtyTag}</div>
-    </div>`;
-  }).join("") + more;
-
-  $$("#homeWo button[data-wo]").forEach((b) => {
-    b.onclick = () => {
-      Report._pendingWo = { wo: b.dataset.wo, st: b.dataset.st };
-      App.go("report");
-    };
-  });
+  const box = $("#homeWo"), all = Home.data.wos, now = all.filter((a) => a.when !== "future");
+  const later = all.length - now.length, list = Home.allWo ? all : now;
+  if (App.ME.role === "主管" && !all.length) { box.innerHTML = ""; return; }      // 主管多半沒有被派工，沒有就不佔位置
+  box.innerHTML = `<label style="margin-top:18px">${t("hb_wo")}</label>` + (list.map((a) => {
+    const tag = a.when === "over" ? `<span class="badge err">${t("home_overdue")} ${a.due_date}</span>`
+      : `<span class="badge mute">${a.when === "today" ? t("home_today") : a.when === "future" ? a.due_date : t("home_no_date")}</span>`;
+    const q = a.station && a.doneQty > 0 ? `<span class="badge mute">${a.total ? t("hb_done_of", { n: a.doneQty, t: a.total }) : t("st_done_n", { n: a.doneQty })}</span>` : "";
+    const sub = [homeEsc([a.customer, a.product_name].filter(Boolean).join(" ")), a.station ? homeEsc(stName(a.station)) : "", a.by ? t("assigner") + " " + homeEsc(a.by) : ""].filter(Boolean).join(" · ");
+    return `<button type="button" class="rp-as" data-wo="${homeAttr(a.work_order_no)}" data-st="${homeAttr(a.station || "")}"><span><b>${homeEsc(a.work_order_no)}</b><small>${sub}</small></span><em class="rp-tg">${tag}${q}</em><i>›</i></button>`;
+  }).join("") || `<p class="hb-line">${t("home_no_wo")}</p>`)
+    + (later ? `<button type="button" class="run-more" id="btnWoAll">${Home.allWo ? t("hb_only_today") : t("hb_later", { n: later })} ›</button>` : "")
+    + (Home.data.woDone ? `<p class="muted" style="font-size:14px;margin:8px 0 0">${t("as_done_hidden", { n: Home.data.woDone })}</p>` : "");
+  if (later) $("#btnWoAll").onclick = () => { Home.allWo = !Home.allWo; Home.paintWos(); };
+  $$("#homeWo [data-wo]").forEach((b) => (b.onclick = () => Report.pick(b.dataset.wo, b.dataset.st)));
 };
+
+// ============================================================
+//  主管兩塊：需要您處理的事、現場現在的狀況（都是真資料，每 3 分鐘更新）
+// ============================================================
+const hbMin = (ms) => { const m = Math.max(0, Math.floor(ms / 60000)), h = Math.floor(m / 60); return h ? t("hb_hm", { h, m: m % 60 }) : t("hb_m", { m }); };
+const hbMd = (d) => { const x = new Date(d); return x.getMonth() + 1 + "/" + x.getDate(); };
+
+Home.loadBoss = async function () {
+  const req = (Home._bq = (Home._bq || 0) + 1), today = Home.today;
+  const ok = (q) => Promise.resolve(q).then((r) => (r && !r.error ? r.data || [] : null), () => null);     // null＝讀不到，要講出來，不能當成沒有事
+  const [ap, red, rw, inc, late, ab, jobs, emps] = await Promise.all([
+    ok(sb.from("appeals").select("created_at").eq("status", "待處理").order("created_at").limit(1000)),
+    ok(sb.from("red_tickets").select("id,appeal_at").not("appeal_at", "is", null).is("decided_at", null).is("void_at", null).order("appeal_at")),
+    ok(sb.from("rework_reports").select("work_order_no,created_at").is("decided_at", null).order("created_at")),
+    ok(sb.from("incidents").select("category,created_at").eq("status", "待處理").order("created_at")),
+    ok(sb.from("work_orders").select("work_order_no,customer,product_name,due_date,list_hidden_at").is("shipped_at", null).lt("due_date", today).order("due_date").limit(1000)),
+    ok(sb.from("work_abnormals").select("*").is("ended_at", null).order("started_at")),
+    ok(sb.from("jobs").select("id,employee_id,status,start_at,paused_at,paused_minutes,work_order_no,station,batch_id").in("status", ["running", "paused"]).order("start_at")),
+    ok(sb.from("employees").select("id,name")),
+  ]);
+  const why = {}, pz = (jobs || []).filter((j) => j.status === "paused").map((j) => j.id);
+  if (pz.length) ((await ok(sb.from("job_pauses").select("job_id,reason,created_at").in("job_id", pz).order("created_at"))) || []).forEach((x) => (why[x.job_id] = x.reason));
+  if (req !== Home._bq || !App.ME) return;
+  const nm = {}; (emps || []).forEach((e) => (nm[e.id] = e.name));
+  Home.boss = { ap, red, rw, inc, late: late && late.filter((w) => !w.list_hidden_at), ab, jobs, why, nm };
+  Home.paintBoss();
+};
+
+Home.paintBoss = function () {
+  const d = Home.boss;
+  if (!d) return;
+  const who = (id) => homeEsc(d.nm[id] || "?"), wait = (iso) => { const n = Math.floor((Date.now() - new Date(iso).getTime()) / 864e5); return n > 0 ? t("hb_wait", { n }) : t("hb_wait0"); };
+  const few = (list, fn) => list.slice(0, 2).map(fn).join("、") + (list.length > 2 ? t("hb_etc") : "");
+  const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
+  const old = [], seen = new Set();                    // 同一批合併報工只算一次
+  (d.jobs || []).forEach((j) => { const k = j.employee_id + "|" + (j.batch_id || j.id); if (new Date(j.start_at) < midnight && !seen.has(k)) { seen.add(k); old.push(j); } });
+  const open = (d.ab || []).filter((a) => !a.paused_at);
+  const ROW = [
+    ["ap", d.ap, "", "hb_do_ap", (l) => wait(l[0].created_at)],
+    ["red", d.red, "", "hb_do_red", (l) => wait(l[0].appeal_at)],
+    ["rw", d.rw, "", "hb_do_rw", (l) => few(l, (r) => homeEsc(r.work_order_no))],
+    ["late", d.late, "bad", "hb_do_late", (l) => few(l, (w) => homeEsc([w.work_order_no, w.customer, w.product_name].filter(Boolean).join(" ")))],
+    ["ab", d.ab && open, "bad", "hb_do_ab", (l) => few(l, (a) => `${who(a.employee_id)}：${homeEsc(Floor.catName(a.category))} ${hbMin(Date.now() - new Date(a.started_at) - Number(a.paused_minutes || 0) * 60000)}`)],
+    ["inc", d.inc, "", "hb_do_inc", (l) => few(l, (r) => homeEsc(r.category || ""))],
+    ["old", d.jobs && old, "bad", "hb_do_old", (l) => few(l, (j) => `${who(j.employee_id)}：${homeEsc(j.work_order_no)} ${homeEsc(stName(j.station))}（${t("hb_since", { d: hbMd(j.start_at) })}）`)],
+  ];
+  const rows = ROW.filter((r) => r[1] && r[1].length), broken = ROW.some((r) => !r[1]);
+  $("#hbDo").innerHTML = rows.map(([k, l, cls, title, sub]) => `<button type="button" class="hb-do" data-do="${k}"><span class="c ${cls}">${l.length}</span><span class="m"><b>${t(title)}</b><small>${sub(l)}</small></span><span class="go">${t("hb_go")} ›</span></button>`).join("")
+    + (broken ? `<p class="hb-line">${t("hb_broken")}</p>` : rows.length ? "" : `<p class="hb-line">${t("hb_none")}</p>`);
+  const go = { late: "ship", ab: "dashboard", inc: "incident", old: "jobs" };
+  $$("#hbDo [data-do]").forEach((b) => (b.onclick = async () => {
+    const k = b.dataset.do;
+    if (k === "red" && !(window.Appeal1 && (await Appeal1.ready()))) return Floor.openReview();
+    if (!go[k]) { Appeals.tab = "pending"; return App.go("appeals"); }
+    if (k === "late") { Cal.lateOpen = true; return App.go("cal"); }
+    Admin.tab = go[k]; App.go("admin");
+  }));
+
+  if (!d.jobs) { $("#hbNow").innerHTML = `<p class="hb-line">${t("hb_broken")}</p>`; return; }
+  // 一個人一列：異常 > 進行中 > 暫停
+  const P = {}, now = Date.now();
+  d.jobs.forEach((j) => { (P[j.employee_id] = P[j.employee_id] || { js: [] }).js.push(j); });
+  open.forEach((a) => { (P[a.employee_id] = P[a.employee_id] || { js: [] }).ab = a; });
+  const list = Object.entries(P).map(([id, p]) => {
+    const j = p.js.find((x) => x.status === "running") || p.js[0], n = new Set(p.js.map((x) => x.batch_id || x.id)).size;
+    return { id, ab: p.ab, j, n, st: p.ab ? 0 : j.status === "running" ? 1 : 2 };
+  }).sort((x, y) => x.st - y.st || (x.j && y.j ? new Date(x.j.start_at) - new Date(y.j.start_at) : 0));
+  const cnt = [0, 1, 2].map((k) => list.filter((x) => x.st === k).length);
+  const wos = new Set(d.jobs.filter((j) => j.status === "running").map((j) => j.work_order_no)).size;
+  const tag = (x) => x.st === 0 ? `<span class="s ab"><i class="ico">⚠</i>${homeEsc(Floor.catName(x.ab.category))} ${hbMin(now - new Date(x.ab.started_at) - Number(x.ab.paused_minutes || 0) * 60000)}</span>`
+    : x.st === 1 ? `<span class="s"><i class="ico"></i>${t("status_running")} ${hbMin(now - new Date(x.j.start_at) - Number(x.j.paused_minutes || 0) * 60000)}</span>`
+    : `<span class="s off"><i class="ico p"></i>${t("hb_pz")}${d.why[x.j.id] ? "：" + homeEsc(Report.whyName(d.why[x.j.id])) : ""} ${x.j.paused_at ? hbMin(now - new Date(x.j.paused_at)) : ""}</span>`;
+  const TOP = 8;
+  $("#hbNow").innerHTML = !list.length ? `<p class="hb-line">${t("hb_nobody")}</p>` : `<div class="hb-now">
+      <div><b>${cnt[1]}</b><span>${t("hb_c_run")}</span></div><div><b${cnt[0] ? ' style="color:var(--bad)"' : ""}>${cnt[0]}</b><span>${t("hb_c_ab")}</span></div>
+      <div><b>${cnt[2]}</b><span>${t("hb_c_pz")}</span></div><div><b>${wos}</b><span>${t("hb_c_wo")}</span></div></div>`
+    + (Home.allNow ? list : list.slice(0, TOP)).map((x) => `<div class="hb-p"><span>${who(x.id)}　<span class="muted">${x.j ? homeEsc(x.j.work_order_no) + " " + homeEsc(stName(x.j.station)) : homeEsc(x.ab.work_order_no || "")}${x.n > 1 ? " " + t("hb_plus", { n: x.n - 1 }) : ""}</span></span>${tag(x)}</div>`).join("")
+    + (list.length > TOP ? `<button type="button" class="run-more" id="hbNowAll">${Home.allNow ? t("hb_fold") : t("hb_more_ppl", { n: list.length - TOP })} ›</button>` : "");
+  if ($("#hbNowAll")) $("#hbNowAll").onclick = () => { Home.allNow = !Home.allNow; Home.paintBoss(); };
+};
+const homeBossTick = () => { if (!document.hidden && App.ME && App.ME.role === "主管" && App.activeView === "home" && Home.today) Home.loadBoss(); };
+setInterval(homeBossTick, 180000);
+document.addEventListener("visibilitychange", homeBossTick);
 
 Home.paintTodos = function () {
   const box = $("#homeTodo");
@@ -453,7 +517,7 @@ Home.paintTodos = function () {
   const total = Home.data.todoTotal || 0;
   const more = total > list.length
     ? `<p class="muted" style="font-size:14px;margin:10px 0 0">${t("home_todo_more", { n: total - list.length })}</p>` : "";
-  if (!list.length) { box.innerHTML = `<p class="muted">${t("home_no_todo")}</p>`; return; }
+  if (!list.length) { box.innerHTML = `<p class="hb-line">${t("hb_no_todo")}</p>`; return; }
   box.innerHTML = list.map((r) => {
     const tag = r.when === "over"
       ? `<span class="badge err">${t("home_overdue")} ${r.due_date}</span>`
@@ -463,7 +527,7 @@ Home.paintTodos = function () {
       <span class="home-pri" style="background:${Todo.priColor(r.priority)}">${r.priority}</span>
       <span class="home-todo-txt">${homeEsc(r.content)}</span>
       <span class="home-todo-tag">${tag}<span class="muted" style="font-size:14px">${Number(r.progress) || 0}%</span></span>
-      <button class="btn small go" data-done="${r.id}">${t("home_mark_done")}</button>
+      <button class="btn small" data-done="${r.id}">${t("home_mark_done")}</button>
     </div>`;
   }).join("") + more;
 
@@ -476,28 +540,4 @@ Home.paintTodos = function () {
       Home.paint();
     };
   });
-};
-
-// 每秒更新進行中卡片的計時
-Home.tick = function () {
-  const list = Home.data.running;
-  if (!list || !list.length) return;
-  const now = Date.now();
-  const p2 = (n) => String(n).padStart(2, "0");
-  $$("#homeRunning .job-card").forEach((card) => {
-    const j = list.find((x) => x.id === card.dataset.id);
-    if (!j) return;
-    let openPauseMs = 0;
-    if (j.status === "paused" && j.paused_at) openPauseMs = now - new Date(j.paused_at).getTime();
-    const ms = (now - new Date(j.start_at).getTime()) - Number(j.paused_minutes || 0) * 60000 - openPauseMs;
-    let sec = Math.max(0, Math.floor(ms / 1000));
-    const hh = Math.floor(sec / 3600); sec %= 3600;
-    const el = card.querySelector("[data-timer]");
-    if (el) el.textContent = `⏱ ${p2(hh)}:${p2(Math.floor(sec / 60))}:${p2(sec % 60)}`;
-  });
-};
-
-// 報工動作（暫停/繼續/結束）完成後，若人在看板頁就即時刷新
-Home.refreshIfActive = function () {
-  if (App.activeView === "home" && App.ME) Home.render();
 };

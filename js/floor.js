@@ -199,8 +199,8 @@
   F.stop = function () {
     clearInterval(F.poll); clearInterval(F.timer); F.poll = F.timer = null;
     try { if (F.ch && sb.removeChannel) sb.removeChannel(F.ch); } catch (_) {}
-    F.ch = null; F.ready = false; F.abn = null; F.reds = []; F.inspJobs = []; F._seen = null;
-    ["homeFloor", "reportFloor", "homeInsp", "reportInsp"].forEach((id) => { const el = document.getElementById(id); if (el) el.innerHTML = ""; });
+    F.ch = null; F.ready = false; F.abn = null; F._abnKey = ""; F._myRedToday = 0; F.myRed = null; F.canInsp = F.canRed = F.insp = false; F.reds = []; F.inspJobs = []; F._seen = null;
+    ["homeFloor", "homeInsp", "homeAbn"].forEach((id) => { const el = document.getElementById(id); if (el) el.innerHTML = ""; });
   };
 
   // ============================================================
@@ -257,53 +257,47 @@
   F.inspTodayMs = (now) => F.inspJobs.reduce((s, j) => s + Math.max(0, F.jobMs(j, now)), 0);
 
   // ============================================================
-  //  畫面：首頁、報工頁最上面各放一塊；巡檢卡沒在巡檢時放頁面最下面
+  //  畫面：紅單在頁面最上面；巡檢在「開始報工」裡；異常在「我手上的工單」最上面
   // ============================================================
   F.repaint = function () {
-    ["homeFloor", "reportFloor"].forEach((id) => {
+    const on = F.ready && !!App.ME;
+    [["homeFloor", F.html], ["homeInsp", F.inspHtml], ["homeAbn", F.abnBox]].forEach(([id, fn]) => {
       const el = document.getElementById(id);
       if (!el) return;
-      if (!F.ready || !App.ME) { el.innerHTML = ""; return; }
-      el.innerHTML = F.html();
+      el.innerHTML = on ? fn() : "";
       F.bind(el);
     });
-    ["homeInsp", "reportInsp"].forEach((id) => {
-      const el = document.getElementById(id);
-      if (!el) return;
-      el.innerHTML = F.ready && App.ME && !F.inspActive() ? F.inspHtml() : "";
-      F.bind(el);
-    });
+    // 異常開始／結束：下面工單卡的說明也要跟著換
+    const key = F.abn ? String(F.abn.id) : "";
+    if (on && F._abnKey !== key) { F._abnKey = key; Report.renderRunning(); if (window.Batch) Batch.drawOpen(); Home.place(); }
     F.tick();
   };
 
-  // 巡檢卡（巡檢員＋主管）：去巡檢 → 發現異常才開紅單，所以紅單鈕只在巡檢中出現
+  // 巡檢（巡檢員＋主管）：員工要巡檢中才能開紅單，主管隨時可以
   F.inspActive = () => !!(F.canInsp && (F.inspOpen() || F.inspBatch()));
   F.inspHtml = function () {
     if (!F.canInsp) return "";
     const open = F.inspOpen(), inB = !open && F.inspBatch();
-    const cnt = F._myRedToday;
-    return `<div class="card fl-card fl-insp">
-        <div class="fl-row">
-          <h3 style="margin:0">🔍 ${t("fl_insp_title")}</h3>
-          ${open ? `<span class="badge go">${t("fl_insp_now")}</span><span class="fl-timer" data-fl-insp>…</span>`
-                 : inB ? `<span class="badge go">${t("fl_insp_batch")}</span>` : ""}
-        </div>
-        <div class="fl-sub" data-fl-insp-today>…</div>
-        <div class="fl-btns">
-          ${open ? `<button class="btn primary grow" data-act="insp-end">${t("fl_insp_end")}</button>`
-                 : inB ? "" : `<button class="btn go grow" data-act="insp-start">${t("fl_insp_start")}</button>`}
-          ${open || inB || (F.v133 && isBoss()) ? `<button class="btn fl-btn-red grow" data-act="red-new">${t("fl_red_open")}</button>` : ""}
-        </div>
-        ${open || inB ? "" : `<div class="fl-sub" style="margin-top:8px">${t("fl_red_how")}</div>`}
-        ${cnt ? `<div class="fl-sub" style="margin-top:10px"><a href="#" data-act="red-mine" style="color:#fca5a5">${t("fl_red_cnt", { n: cnt })}</a></div>` : ""}
-      </div>`;
+    const today = `<small data-fl-insp-today></small>`;
+    return (open ? `<button type="button" class="hb-in on" data-act="insp-end"><span>■ ${t("hb_insp_end")}</span><b data-fl-insp></b></button>`
+      : inB ? `<div class="hb-in on"><span>${t("fl_insp_batch")}</span></div>`
+      : `<button type="button" class="hb-in" data-act="insp-start"><span>${t("hb_insp")}</span>${today}</button>`)
+      + (open || inB || (F.v133 && isBoss()) ? `<button type="button" class="hb-in red" data-act="red-new">${t("hb_red")}</button>` : "");
+  };
+
+  // 異常計時：平常一整條紅色「異常開始」；異常中是紅框＋閃動的「異常結束」
+  F.abnBox = function () {
+    const a = F.abn;
+    if (!a) return `<button type="button" class="ab-go" data-act="abn-start" title="${esc(t("fl_abn_hint"))}">⚠ ${t("hb_abn_start")}</button>`;
+    // 資料庫有 v139 才有 paused_at 欄位；沒有就不顯示暫停鈕
+    const canPause = "paused_at" in a, held = !!a.paused_at, tm = `<span data-fl-abn></span>`;
+    return `<div class="ab-t"><b>${held ? "⏸ " + t("fl_abn_held") : "⚠ " + t("fl_abn_now")}：${esc(F.catName(a.category))}</b>　${esc(a.work_order_no || "")}${a.note ? `<br>${esc(a.note)}` : ""}${held ? `<br>${esc(a.pause_reason || "")}　${t("fl_abn_held_hint")}` : ""}</div>
+      <div class="ab-r">${held ? `<button type="button" class="ab-go" data-act="abn-resume">${t("fl_abn_resume")}　${tm}</button><button type="button" class="btn" data-act="abn-end">■ ${t("fl_abn_end")}</button>`
+      : `<button type="button" class="ab-go on" data-act="abn-end">■ ${t("fl_abn_end")}　${tm}</button>${canPause ? `<button type="button" class="btn" data-act="abn-pause">${t("fl_abn_pause")}</button>` : ""}`}</div>`;
   };
 
   F.html = function () {
-    let h = "";
-    // 紅單（最醒目）
-    if (F.reds.length) {
-      h += F.reds.map((r) => `
+    let h = F.reds.map((r) => `
         <div class="fl-red" data-red="${esc(r.id)}">
           <div class="fl-red-h"><span class="fl-red-tag">🟥 ${F.v133 ? F.kindName(r) : t("fl_red_title")}</span><b>${esc(r.work_order_no)}</b>${r.station ? `<span class="fl-red-st">${esc(stName(r.station))}</span>` : ""}</div>
           <div class="fl-red-d">${esc(F.desc(r))}</div>
@@ -312,33 +306,11 @@
           ${F.canAppeal(r) ? `<button class="btn fl-red-btn" data-act="appeal" data-id="${esc(r.id)}">${t("fl_ap_btn")}</button>
           <div class="fl-red-s">${t("fl_ap_until", { d: F.deadline(r).getMonth() + 1 + "/" + F.deadline(r).getDate() })}</div>` : ""}
         </div>`).join("");
-    }
-    // 巡檢中才放上面（要看計時、開紅單）
-    if (F.inspActive()) h += F.inspHtml();
-    // 我累積的紅單張數（有被開過才顯示）
+    // 我累積的紅單張數（有被開過才顯示）、今天我開了幾張
     if (F.myRed && (F.myRed.total || F.myRed.all)) h += F.v133
       ? `<div class="fl-mycnt"><a href="#" data-act="red-list" style="color:inherit">🟥 ${t("fl_my_red", { m: F.myRed.month, n: F.myRed.total })} ›</a></div>`
       : `<div class="fl-mycnt">🟥 ${t("fl_my_red", { m: F.myRed.month, n: F.myRed.total })}</div>`;
-    if (F.pendingAp) h += `<button class="btn fl-btn-red" style="width:100%;margin-bottom:10px" data-act="red-review">${t("fl_rv_btn", { n: F.pendingAp })}</button>`;
-    // 異常計時
-    if (F.abn) {
-      const a = F.abn;
-      // 資料庫有 v139 才有 paused_at 欄位；沒有就不顯示暫停鈕
-      const canPause = "paused_at" in a, held = !!a.paused_at;
-      h += `<div class="fl-abn on">
-        <div class="fl-row"><b>${held ? "⏸ " + t("fl_abn_held") : "⚠ " + t("fl_abn_now")}：${esc(F.catName(a.category))}</b>${a.work_order_no ? `<span class="fl-sub">${esc(a.work_order_no)}</span>` : ""}
-          <span class="fl-timer" data-fl-abn>…</span></div>
-        ${a.note ? `<div class="fl-sub">${esc(a.note)}</div>` : ""}
-        ${held ? `<div class="fl-abn-held">${esc(a.pause_reason || "")}　${t("fl_abn_held_hint")}</div>
-        <button class="btn go" style="width:100%;margin-top:8px" data-act="abn-resume">${t("fl_abn_resume")}</button>` : ""}
-        <div style="display:flex;gap:8px;margin-top:8px">
-          ${canPause && !held ? `<button class="btn ghost" style="flex:1" data-act="abn-pause">${t("fl_abn_pause")}</button>` : ""}
-          <button class="btn ${held ? "ghost" : "primary"}" style="flex:2" data-act="abn-end">■ ${t("fl_abn_end")}</button></div>
-      </div>`;
-    } else {
-      h += `<div class="fl-abn"><button class="btn danger small" data-act="abn-start">${t("fl_abn_start")}</button>
-        <span class="fl-sub">${t("fl_abn_hint")}</span></div>`;
-    }
+    if (F.canRed && F._myRedToday) h += `<div class="fl-mycnt"><a href="#" data-act="red-mine" style="color:inherit">${t("fl_red_cnt", { n: F._myRedToday })} ›</a></div>`;
     return h;
   };
 
@@ -372,12 +344,12 @@
   F.tick = function () {
     if (!F.ready) return;
     const now = Date.now();
-    document.querySelectorAll("[data-fl-abn]").forEach((el) => { if (F.abn) el.textContent = "⏱ " + hms((F.abn.paused_at ? new Date(F.abn.paused_at).getTime() : now) - new Date(F.abn.started_at).getTime() - Number(F.abn.paused_minutes || 0) * 60000); });
+    document.querySelectorAll("[data-fl-abn]").forEach((el) => { if (F.abn) el.textContent = hms((F.abn.paused_at ? new Date(F.abn.paused_at).getTime() : now) - new Date(F.abn.started_at).getTime() - Number(F.abn.paused_minutes || 0) * 60000); });
     const open = F.inspOpen();
-    document.querySelectorAll("[data-fl-insp]").forEach((el) => { if (open) el.textContent = "⏱ " + hms(F.jobMs(open, now)); });
+    document.querySelectorAll("[data-fl-insp]").forEach((el) => { if (open) el.textContent = hms(F.jobMs(open, now)); });
     const tot = F.inspTodayMs(now);
     document.querySelectorAll("[data-fl-insp-today]").forEach((el) => {
-      el.textContent = tot > 0 ? t("fl_insp_today", { t: hm(tot / 60000) }) : t("fl_insp_none");
+      el.textContent = tot > 0 ? t("fl_insp_today", { t: hm(tot / 60000) }) : "";
     });
   };
 
@@ -386,11 +358,10 @@
 
   // 報工或批次狀態變了 → 重新整理報工頁上的清單
   F.refreshLists = async function () {
-    if (App.activeView === "report") {
-      if (window.Report) await Report.loadRunning();
-      if (F.batchOn()) { try { await Batch.load(); } catch (_) {} }
-    }
-    if (App.activeView === "home" && window.Home) Home.render();
+    if (App.activeView !== "home") return;
+    await Report.loadRunning();
+    if (F.batchOn()) { try { await Batch.load(); } catch (_) {} }
+    Home.refreshIfActive();
   };
 
   // ============================================================
