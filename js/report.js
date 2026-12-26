@@ -717,7 +717,7 @@ Report.loadRunning = async function () {
 // 工單卡最上面那一條：綠色「進行中」、黃色「暫停中：原因　已停 N 分」（單張、合併共用）
 Report.stBar = function (paused, why, since) {
   const off = since ? Math.max(0, Math.floor((Date.now() - new Date(since).getTime()) / 60000)) : 0;
-  return `<div class="run-st"><i class="ico${paused ? " p" : ""}"></i><span>${paused ? t("bt_paused") + (why && why !== "未填原因" ? "：" + esc(Report.whyName(why)) : "") : t("status_running")}</span>${paused && since ? `<em data-off="${esc(since)}">${t("hb_off", { n: off })}</em>` : ""}</div>`;
+  return `<div class="run-st"><i class="ico${paused ? " p" : ""}"></i><span>${paused ? t("bt_paused") + (why && why !== "未填原因" && why !== "暫停" ? "：" + esc(Report.whyName(why)) : "") : t("status_running")}</span>${paused && since ? `<em data-off="${esc(since)}">${t("hb_off", { n: off })}</em>` : ""}</div>`;
 };
 Report.whyName = (w) => {
   const s = String(w), ab = s.match(/^異常：(.*)$/);

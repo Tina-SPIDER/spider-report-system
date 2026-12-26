@@ -203,7 +203,7 @@ Home.renderLoadCard = async function () {
       Home.renderLoadCard();
     };
   });
-  if (Home.hlView === "team" && !App.ME.team) {
+  if (Home.hlView === "team" && !App.ME.team && App.ME.role !== "主管") {
     body.innerHTML = `<p class="muted">${t("hl_no_team")}</p>`;
     return;
   }
@@ -213,7 +213,7 @@ Home.renderLoadCard = async function () {
   let emps, all = false;
   if (Home.hlView === "me") emps = [{ id: App.ME.id, name: App.ME.name }];
   else {
-    const { data } = await sb.from("employees")
+    const { data } = !App.ME.team ? { data: [] } : await sb.from("employees")      // 主管沒有組別：下面改看全廠
       .select("id,name").eq("active", true).eq("team", App.ME.team).in("role", ["員工", "組長"]).order("name");
     emps = data || [];
     if (!emps.length && App.ME.role === "主管") {        // 主管自己那組沒有現場人員 → 看全廠
@@ -438,7 +438,7 @@ Home.loadBoss = async function () {
   const req = (Home._bq = (Home._bq || 0) + 1), today = Home.today;
   const ok = (q) => Promise.resolve(q).then((r) => (r && !r.error ? r.data || [] : null), () => null);     // null＝讀不到，要講出來，不能當成沒有事
   const [ap, red, rw, inc, late, ab, jobs, emps] = await Promise.all([
-    ok(sb.from("appeals").select("created_at").eq("status", "待處理").order("created_at").limit(1000)),
+    ok(sb.from("appeals").select("created_at,red_ticket_id").eq("status", "待處理").order("created_at").limit(1000)),
     ok(sb.from("red_tickets").select("id,appeal_at").not("appeal_at", "is", null).is("decided_at", null).is("void_at", null).order("appeal_at")),
     ok(sb.from("rework_reports").select("work_order_no,created_at").is("decided_at", null).order("created_at")),
     ok(sb.from("incidents").select("category,created_at").eq("status", "待處理").order("created_at")),
@@ -451,7 +451,9 @@ Home.loadBoss = async function () {
   if (pz.length) ((await ok(sb.from("job_pauses").select("job_id,reason,created_at").in("job_id", pz).order("created_at"))) || []).forEach((x) => (why[x.job_id] = x.reason));
   if (req !== Home._bq || !App.ME) return;
   const nm = {}; (emps || []).forEach((e) => (nm[e.id] = e.name));
-  Home.boss = { ap, red, rw, inc, late: late && late.filter((w) => !w.list_hidden_at), ab, jobs, why, nm };
+  // 紅單申訴會同時記在申訴和紅單上，只算一次
+  const inAp = new Set((ap || []).map((x) => x.red_ticket_id).filter(Boolean));
+  Home.boss = { ap, red: red && red.filter((r) => !inAp.has(r.id)), rw, inc, late: late && late.filter((w) => !w.list_hidden_at), ab, jobs, why, nm };
   Home.paintBoss();
 };
 
@@ -498,7 +500,7 @@ Home.paintBoss = function () {
   const wos = new Set(d.jobs.filter((j) => j.status === "running").map((j) => j.work_order_no)).size;
   const tag = (x) => x.st === 0 ? `<span class="s ab"><i class="ico">⚠</i>${homeEsc(Floor.catName(x.ab.category))} ${hbMin(now - new Date(x.ab.started_at) - Number(x.ab.paused_minutes || 0) * 60000)}</span>`
     : x.st === 1 ? `<span class="s"><i class="ico"></i>${t("status_running")} ${hbMin(now - new Date(x.j.start_at) - Number(x.j.paused_minutes || 0) * 60000)}</span>`
-    : `<span class="s off"><i class="ico p"></i>${t("hb_pz")}${d.why[x.j.id] ? "：" + homeEsc(Report.whyName(d.why[x.j.id])) : ""} ${x.j.paused_at ? hbMin(now - new Date(x.j.paused_at)) : ""}</span>`;
+    : `<span class="s off"><i class="ico p"></i>${t("hb_pz")}${d.why[x.j.id] && d.why[x.j.id] !== "暫停" ? "：" + homeEsc(Report.whyName(d.why[x.j.id])) : ""} ${x.j.paused_at ? hbMin(now - new Date(x.j.paused_at)) : ""}</span>`;
   const TOP = 8;
   $("#hbNow").innerHTML = !list.length ? `<p class="hb-line">${t("hb_nobody")}</p>` : `<div class="hb-now">
       <div><b>${cnt[1]}</b><span>${t("hb_c_run")}</span></div><div><b${cnt[0] ? ' style="color:var(--bad)"' : ""}>${cnt[0]}</b><span>${t("hb_c_ab")}</span></div>
