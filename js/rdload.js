@@ -1,5 +1,5 @@
 // ============================================================
-//  RD 工作量分析（週／月）— 只有主管看得到
+//  RD 工作量分析（週／月）— 主管看兩人；兩位 RD 本人只看自己的（資料庫本來就只讓員工讀自己的報工）
 //  只讀現有資料，不寫入、不改資料表；選單與頁面框都由本檔自己掛上。
 //  一頁橫式：兩人各一個圓餅圖看時間花在哪，點一塊看工單明細。
 //  案件＝期間內有報工的不重複工單（跨多天仍算 1 件）。耗時不等於難度。
@@ -11,6 +11,8 @@
     { id: "2cd6adb8-31b1-4931-ab06-2f368178d561", name: "鍾政興", color: "#60a5fa" },
     { id: "4a2b53df-36e9-4003-8b14-d31b81e55462", name: "劉義春", color: "#34d399" },
   ];
+  // 這個人看得到誰的資料
+  RD.visible = () => !App.ME ? [] : App.ME.role === "主管" ? RD.PEOPLE : RD.PEOPLE.filter((x) => x.id === App.ME.id);
   // 工作類型＝報工選的工站。清單以外的站併到「其他工站」；要單獨列出就在這裡加一行
   RD.TYPES = [
     ["畫圖-客戶給圖畫圖", "#38bdf8"], ["畫圖-客戶給樣品", "#818cf8"], ["畫圖-從頭到尾設計", "#c084fc"],
@@ -114,7 +116,7 @@
     }
   }
   RD.fetch = async function (p) {
-    const ids = RD.PEOPLE.map((x) => x.id);
+    const ids = RD.visible().map((x) => x.id);
     const cols = "id,employee_id,work_order_no,station,status,start_at,work_content,job_kind,voided_at,end_at,work_minutes,alloc_minutes,qty";
     const [jobs, open, asg] = await Promise.all([
       pages(() => sb.from("jobs").select(cols).in("employee_id", ids).gte("start_at", historyStart(p).toISOString()).lt("start_at", p.e.toISOString()).order("start_at").order("id")),
@@ -214,7 +216,7 @@
 
   RD.render = async function () {
     const v = box();
-    if (!App.ME || App.ME.role !== "主管") { v.innerHTML = '<p class="muted">只有主管可以看。</p>'; return; }
+    if (!RD.visible().length) { v.innerHTML = '<p class="muted">這一頁只開給主管和 RD。</p>'; return; }
     if (!RD.anchor) RD.anchor = new Date();
     const p = RD.period(), seq = ++RD.seq;
     const week = RD.mode === "week";
@@ -259,7 +261,7 @@
     const { jobs, open, asg } = RD.data, p = RD.p, week = RD.mode === "week";
     RD.charts.forEach((c) => c.destroy()); RD.charts = [];
     const sum = (list) => list.reduce((a, j) => a + j.min, 0);
-    const P = RD.PEOPLE.map((x) => {
+    const P = RD.visible().map((x) => {
       const cs = RD.cases(jobs, x.id, p.s, p.e);
       const mine = jobs.filter((j) => j.employee_id === x.id && new Date(j.start_at) >= p.s && new Date(j.start_at) < p.e);
       const rest = {};
@@ -284,10 +286,9 @@
       });
     });
     RD.P = P;
-    RD.shared = new Set(P[0].cs.map((c) => c.no).filter((no) => P[1].cs.some((c) => c.no === no)));
-    const [a, b] = P;
+    RD.shared = new Set(P.length < 2 ? [] : P[0].cs.map((c) => c.no).filter((no) => P[1].cs.some((c) => c.no === no)));
     document.getElementById("rdBody").innerHTML = `
-      <div class="rd-2">${P.map((x, k) => `
+      <div class="rd-2"${P.length < 2 ? ' style="grid-template-columns:1fr"' : ""}>${P.map((x, k) => `
         <div class="card">
           <div class="rd-who"><span class="n" style="color:${x.color}">${x.name}</span><b class="h">${hr(x.min)}</b><span>小時</span><span>平均一天 <b>${x.days ? hr(x.min / x.days) : "0.0"}</b></span><span>工單 <b>${x.cs.length}</b> 張</span><span>手上 <b>${x.open}</b> 件</span><span>${x.was ? RD.prev(p).label + " <b>" + diff(x.min, x.was) + "</b>" : (week ? "上週沒紀錄" : "上月沒紀錄")}</span></div>
           ${x.min ? `<div class="rd-pie"><div class="rd-chart"><canvas id="rdPie${k}" role="img" aria-label="${x.name}時間分配：${RD.GROUPS.map((g, i) => g.k + " " + pct(x.g[i].min, x.min) + "%").join("、")}"></canvas></div>
@@ -338,7 +339,11 @@
   // ---------- 掛到系統上 ----------
   if (window.I18N) { window.I18N.zh.nav_rdload = "RD 工作量"; window.I18N.vi.nav_rdload = "Khối lượng RD"; }
   const grp = window.Nav && Nav.GROUPS.find((g) => g.key === "watch");
-  if (grp) grp.items.push({ view: "rdload", label: "nav_rdload", roles: ["主管"] });
+  if (grp) {
+    grp.items.push({ view: "rdload", label: "nav_rdload" });
+    const see = Nav.canSee;
+    Nav.canSee = (it) => (it.view === "rdload" ? RD.visible().length > 0 : see(it));
+  }
   const prev = window.renderActiveView;
   window.renderActiveView = function () {
     if (App.ME && App.activeView === "rdload") return RD.render();
