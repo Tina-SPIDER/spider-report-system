@@ -46,6 +46,7 @@ Admin.render = function () {
   else if (Admin.tab === "streport") Admin.initStReport();
   else if (Admin.tab === "os") Admin.initOs();
   else if (Admin.tab === "audit") Admin.initAudit();
+  else if (Admin.tab === "ot") Admin.initOvertime();
   else if (Admin.tab === "grade") Admin.initGrade();
   else if (Admin.tab === "download") Admin.initDownload();
   else if (Admin.tab === "scoreplan") ScorePlan.render();

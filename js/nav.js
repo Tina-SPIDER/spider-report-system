@@ -41,6 +41,7 @@ Nav.GROUPS = [
     { view: "appeals", label: "nav_appeals", roles: ["主管"] },
     { view: "admin", atab: "overview", label: "admin_overview", roles: ["主管"] },
     { view: "admin", atab: "audit", label: "admin_audit", roles: ["主管"] },
+    { view: "admin", atab: "ot", label: "admin_ot", roles: ["主管"] },
   ] },
 ];
 
