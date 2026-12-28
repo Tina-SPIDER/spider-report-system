@@ -217,7 +217,7 @@
   RD.render = async function () {
     const v = box();
     if (!RD.visible().length) { v.innerHTML = '<p class="muted">這一頁只開給主管和 RD。</p>'; return; }
-    if (!RD.anchor) RD.anchor = new Date();
+    if (!RD.anchor) RD.anchor = addDays(new Date(), -1);   // 預設看到昨天：週一看上週、1 號看上月，一早打開才不會是空的
     const p = RD.period(), seq = ++RD.seq;
     const week = RD.mode === "week";
     // 直接列出可選的週（近 8 週）或月份（近 6 個月），不用自己按日期
