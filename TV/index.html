@@ -109,7 +109,13 @@
     .kcmp div.alert { background: var(--red-bg); border-color: var(--red-line); }
     .kcmp div.alert span, .kcmp div.alert b { color: var(--red); }
 
-    .pbot { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; min-height: 0; }
+    .pbot { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; min-height: 0; }
+    .wks { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .8em; min-height: 8em; margin-top: .4em; }
+    .wk { display: flex; flex-direction: column; min-height: 0; text-align: center; }
+    .wk .wcol { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; min-height: 0; border-bottom: 1px solid rgba(148, 163, 184, .3); }
+    .wk .wcol i { width: 62%; background: var(--accent); opacity: .55; border-radius: .25em .25em 0 0; }
+    .wk.now .wcol i { opacity: 1; }
+    .wk small { margin-top: .3em; font-size: 1.1em; font-weight: 600; line-height: 1.35; color: var(--muted); white-space: nowrap; }
     .pv .ptitle { font-size: 1.45em; }
     .pv .ptitle small { font-size: .8em; }
 
@@ -285,7 +291,7 @@
 
   <div id="stale" class="hide" style="position:fixed;left:50%;top:1vh;transform:translateX(-50%);z-index:50;background:#d50000;color:#fff;font-weight:700;font-size:min(2vw,3.4vh);padding:.4em 1.2em;border-radius:.4em"></div>
   <div id="stage" class="hide"></div>
-  <div class="foot"><span id="foot"></span>　<a href="/TV/live.html">現場即時看板（今日工單、人員狀態、異常、紅單）→</a></div>
+  <div class="foot"><span id="foot"></span></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="/js/config.js?v=147"></script>
@@ -453,7 +459,7 @@ function viewPerson(v) {
       kpi('生產良率', `目標 ${PP.TARGET.yield}%`, S, m3, m3foot), kpiDeliv()].join('');
     return `<div class="view pv"><div class="vhead">${head}${periodChips()}</div>
       <div class="kpis">${k}</div>
-      <div class="pbot">${workPanel(person, PER[pi], S[pi])}${actionPanel(person, S[pi], PER[pi])}</div></div>`;
+      <div class="pbot">${workPanel(person, PER[pi], S[pi])}${weekPanel(person)}${actionPanel(person, S[pi], PER[pi])}</div></div>`;
   }
   return `<div class="view">
     <div class="vhead">${head}${periodChips()}</div>
@@ -496,6 +502,21 @@ function barList(rows, total) {
   return `<div class="wbars${rows.length > 3 ? ' many' : ''}">${rows.map(([name, n, code]) => `<div class="wb"><div class="wn">${esc(name)}${code ? `<small>${esc(code)}</small>` : ''}</div>
     <div class="wt"><i style="width:${n / max * 100}%"></i></div><div class="wv"><b>${f1(n / 60)} h</b><span>${Math.round(n / total * 100)}%</span></div></div>`).join('')}</div>`;
 }
+// 本月加班分週（週一到週日一根，跨月只算本月的天數）。依報工時間推算，只供參考：不寫上限、不警示
+function weekPanel(person) {
+  const W = [];
+  PP.monthChart(PD, person).forEach((c) => {
+    if (!W.length || new Date(c.d + 'T00:00:00').getDay() === 1) W.push({ a: c.d, b: c.d, ot: 0, now: false, future: c.future });
+    const w = W[W.length - 1];
+    w.b = c.d; w.ot += c.future ? 0 : c.ot;
+    if (c.d === PD.today) w.now = true;
+  });
+  const top = Math.max(1, ...W.map((w) => w.ot));
+  const bars = W.map((w) => `<div class="wk${w.now ? ' now' : ''}"><div class="wcol">${w.future ? '' : `<i style="height:${w.ot / top * 90}%"></i>`}</div>
+    <small>${w.now ? '本週<br>&nbsp;' : `${PP.md(w.a)}<br>–${PP.md(w.b)}`}</small></div>`).join('');
+  return `<div class="panel"><div class="ptitle">本月加班<small>依報工，僅供參考</small></div><div class="wks">${bars}</div></div>`;
+}
+
 function workPanel(person, p, s) {
   const st = mins(person, p, 'st'), total = Object.values(st).reduce((a, b) => a + b, 0), rd = person.rd || RD_IDS.includes(person.id);
   const stopH = (s.abn || []).reduce((a, x) => a + Number(x[2] || 0), 0) / 60;
