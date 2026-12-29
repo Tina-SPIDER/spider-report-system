@@ -1,6 +1,6 @@
 // 後台「委外追蹤」的修改／取消送出／取消回廠（要先在資料庫執行 _live_v142_os_fix.sql）
 Admin.osFixButtons = function (r) {
-  if (!["主管", "組長"].includes(App.ME && App.ME.role)) return "";
+  if (!App.can("os")) return "";
   const d = `data-wo="${String(r.work_order_no).replace(/"/g, "&quot;")}" data-seq="${String(r.seq).replace(/"/g, "&quot;")}"`;
   return ` <button class="btn small ghost" data-osfix="edit" ${d}>修改</button>
     <button class="btn small ghost" data-osfix="${r.state === "back" ? "back" : "send"}" ${d}>${r.state === "back" ? "取消回廠" : "取消送出"}</button>`;

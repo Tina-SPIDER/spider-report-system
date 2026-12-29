@@ -12,7 +12,7 @@
     { id: "4a2b53df-36e9-4003-8b14-d31b81e55462", name: "劉義春", color: "#34d399" },
   ];
   // 這個人看得到誰的資料
-  RD.visible = () => !App.ME ? [] : App.ME.role === "主管" ? RD.PEOPLE : RD.PEOPLE.filter((x) => x.id === App.ME.id);
+  RD.visible = () => !App.ME ? [] : App.can("daily", "v") ? RD.PEOPLE : RD.PEOPLE.filter((x) => x.id === App.ME.id);
   // 工作類型＝報工選的工站。清單以外的站併到「其他工站」；要單獨列出就在這裡加一行
   RD.TYPES = [
     ["畫圖-客戶給圖畫圖", "#38bdf8"], ["畫圖-客戶給樣品", "#818cf8"], ["畫圖-從頭到尾設計", "#c084fc"],

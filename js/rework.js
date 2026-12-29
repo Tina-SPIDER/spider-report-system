@@ -180,7 +180,7 @@
   // 主管端：「申訴處理」最上面的重工回報
   R.manager = async function () {
     const host = document.getElementById("appealsBox");
-    if (!host || !window.App || !App.ME || App.ME.role !== "主管") return;
+    if (!host || !window.App || !App.can("appeal", "v")) return;
     const { data, error } = await sb.from("rework_reports").select("*, emp:employees!rework_reports_reporter_id_fkey(name,team)").is("decided_at", null).order("created_at");
     const old = document.getElementById("rwBox");
     if (old) old.remove();

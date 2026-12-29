@@ -278,7 +278,7 @@ Cal.find = (no) => Cal.list.find((x) => x.no === no) || (Cal.lateList || []).fin
 
 // ---------- 改交期 ----------
 // 只有主管能改；員工看得到但拖不動
-Cal.canMove = (w) => !!(App.ME && App.ME.role === "主管" && (!w || !w.changed));
+Cal.canMove = (w) => App.can("due") && (!w || !w.changed);
 const calDrag = (w) => (Cal.canMove(w) ? ` draggable="true" data-drag="${calEsc(w.no)}"` : "");
 const calLock = (w) => (w.changed ? "🔒 " : "");
 const calTip = (w) => calEsc([w.cust, w.no, w.prod].filter(Boolean).join(" · "));
@@ -415,7 +415,7 @@ Cal.openDetail = function (no) {
       <td>${x.drawing ? `<button type="button" class="btn small ghost" data-draw="${i}">${t("cx_drawing")}</button>` : ""}</td></tr>`).join("")}</tbody></table>
     <div id="calDrawing"></div>` : `<p class="muted">${t("cx_noroute")}</p>`}
     ${Cal.canMove(w) ? `<div class="cx-row"><label for="calNewDue">${t("cx_newdue")}</label><input type="date" id="calNewDue" value="${calEsc(w.due)}"><span class="muted">${t("cx_newdue_h")}</span></div>` : ""}
-    ${App.ME.role === "主管" ? `<div class="cx-row"><label for="calShipDate">${t("cx_ship_label")}</label><input type="date" id="calShipDate" value="${calKey(new Date())}" max="${calKey(new Date())}"><button type="button" class="btn small" data-ship>${t("cx_ship_btn")}</button></div>` : ""}
+    ${App.can("ship") ? `<div class="cx-row"><label for="calShipDate">${t("cx_ship_label")}</label><input type="date" id="calShipDate" value="${calKey(new Date())}" max="${calKey(new Date())}"><button type="button" class="btn small" data-ship>${t("cx_ship_btn")}</button></div>` : ""}
     <div class="cx-row"><button type="button" class="btn primary" data-report>${t("act_report")}</button></div>`;
   d.classList.add("open");
   d.scrollTop = 0;

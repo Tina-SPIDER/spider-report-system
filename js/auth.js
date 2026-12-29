@@ -259,6 +259,7 @@ App.loadProfile = async function () {
   // 語言：這台裝置上他自己選過的優先，沒選過才用員工資料裡的
   const lang = localStorage.getItem("lang_" + data.id) || data.lang;
   if (lang) { data.lang = lang; setLang(lang); }
+  await App.loadPerm(data);            // 這個人能看、能改哪些區塊（perm.js）
   App.ME = data;
 
   App.paintMe();
@@ -266,7 +267,7 @@ App.loadProfile = async function () {
   $("#btnMenu").classList.remove("hide");
   // 「工具/下載」只有主管用得到
   const tools = $("#btnTools");
-  tools.classList.toggle("hide", data.role !== "主管");
+  tools.classList.toggle("hide", !App.can("dl", "v"));
   tools.onclick = () => { Admin.tab = "download"; App.go("admin"); };
 
   Nav.render();
@@ -282,7 +283,7 @@ App.loadProfile = async function () {
 };
 
 App.logout = async function () {
-  App.ME = null;
+  App.ME = null; App.PERM = {}; Perm.reset();
   if (window.Notify) Notify.stop();
   if (window.Floor) Floor.stop();
   document.body.classList.remove("nav-open");
@@ -386,7 +387,7 @@ App.paintMe = function () {
   $("#hdDate").innerHTML = `<span class="hd-y">${y}-</span>${m}-${dd} · ${t("wd" + d.getDay())}`;
   $("#btnMe").textContent = App.ME.name + " ▾";
   $("#meName").textContent = App.ME.name;
-  $("#whoami").textContent = [t(App.ME.role === "主管" ? "hb_r_boss" : App.ME.role === "組長" ? "hb_r_lead" : window.Floor && Floor.insp ? "hb_r_insp" : "hb_r_emp"), App.ME.team].filter(Boolean).join(" · ");
+  $("#whoami").textContent = [t(App.ME.role === "主管" ? "hb_r_boss" : App.ME.role === "組長" ? "hb_r_lead" : !App.can("report") ? "hb_r_view" : window.Floor && Floor.insp ? "hb_r_insp" : "hb_r_emp"), App.ME.team].filter(Boolean).join(" · ");
   $$("#meLang button").forEach((b) => {
     b.classList.toggle("on", b.dataset.l === window.LANG);
     b.onclick = () => { localStorage.setItem("lang_" + App.ME.id, b.dataset.l); App.ME.lang = b.dataset.l; setLang(b.dataset.l); };
@@ -465,7 +466,7 @@ App.qtyGuard = function (wo, qty, scrap, total, warn, room) {
   return true;
 };
 
-// 員工直接讀 jobs 只看得到自己的，算進度會少算 → 改用 doneJobs（所有人的）；主管照舊直接讀
+// 看不到全廠報工的人直接讀 jobs 會少算 → 用 doneJobs（所有人的）；看得到的（App.seesAll，perm.js）直接讀
 App.isBoss = () => !!(App.ME && App.ME.role === "主管");
 
 // 這些工單「所有人」做完的報工（jobs 只讀得到自己的，進度要走資料庫函式 v130；還沒裝就退回直接讀）。

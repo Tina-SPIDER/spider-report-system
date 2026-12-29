@@ -13,7 +13,7 @@ const homeAttr = (s) => String(s == null ? "" : s).replace(/"/g, "&quot;");
 // 看板＝報工頁（2026-12-27 合成一頁）。進來時整頁準備好；之後的更新走 Home.refresh，不會洗掉正在填的東西
 Home.render = async function () {
   if (!App.ME) return;
-  const me = App.ME.id, boss = App.ME.role === "主管";
+  const me = App.ME.id, boss = App.can("dash", "v");
   if (Home.who !== me) {                       // 換人登入：先清掉上一個人的畫面
     Home.who = me; Home.tab = "one"; Home.allWo = Home.hlOpen = false; Home.boss = null; Home.data = { running: [], wos: [], todos: [], score: 0, future: 0 };
     Report.jobs = []; Report.oldBatch = []; Report.resumeN = 0;
@@ -53,7 +53,7 @@ Home.refresh = async function () {
   if (!App.ME || App.activeView !== "home") return;
   Home.paintWos();
   if (sig() !== old) Home.renderLoadCard();
-  if (App.ME.role === "主管") Home.loadBoss();
+  if (App.can("dash", "v")) Home.loadBoss();
 };
 Home.refreshIfActive = function () {
   if (App.activeView === "home" && App.ME) return Home.refresh();
@@ -75,7 +75,7 @@ Home.batchOn = function (on) {
 // 版面：員工兩欄；主管手上有工單時，「我手上的工單」排到開始報工旁邊
 Home.place = function () {
   if (!App.ME) return;
-  const boss = App.ME.role === "主管", g = $("#homeGrid");
+  const boss = App.can("dash", "v"), g = $("#homeGrid");
   const busy = (Report.jobs || []).length || (window.Batch && (Batch.open || []).length) || Report.resumeN || (window.Floor && Floor.abn);
   g.classList.toggle("boss", boss);
   g.classList.toggle("busy", !!(boss && busy));
@@ -203,7 +203,7 @@ Home.renderLoadCard = async function () {
       Home.renderLoadCard();
     };
   });
-  if (Home.hlView === "team" && !App.ME.team && App.ME.role !== "主管") {
+  if (Home.hlView === "team" && !App.ME.team && !App.can("dash", "v")) {
     body.innerHTML = `<p class="muted">${t("hl_no_team")}</p>`;
     return;
   }
@@ -216,7 +216,7 @@ Home.renderLoadCard = async function () {
     const { data } = !App.ME.team ? { data: [] } : await sb.from("employees")      // 主管沒有組別：下面改看全廠
       .select("id,name").eq("active", true).eq("team", App.ME.team).in("role", ["員工", "組長"]).order("name");
     emps = data || [];
-    if (!emps.length && App.ME.role === "主管") {        // 主管自己那組沒有現場人員 → 看全廠
+    if (!emps.length && App.can("dash", "v")) {        // 主管自己那組沒有現場人員 → 看全廠
       const r2 = await sb.from("employees").select("id,name").eq("active", true).not("team", "is", null).in("role", ["員工", "組長"]).order("name");
       emps = r2.data || []; all = true;
     }
@@ -296,7 +296,7 @@ Home.calcLoad = async function (empIds) {
   const [{ data: wos }, { data: routes }, { data: jobs }] = await Promise.all([
     sb.from("work_orders").select("work_order_no,sku,qty,customer,product_name").in("work_order_no", nos),
     sb.from("work_order_routes").select("work_order_no,station,station_type,std_minutes").in("work_order_no", nos),
-    !App.isBoss() ? App.doneJobs(nos).then((data) => ({ data })) : App.fetchIn(nos, (part) => sb.from("jobs").select("work_order_no,station,qty,work_minutes,alloc_minutes,status").eq("status", "done").in("work_order_no", part).order("id")).then((data) => ({ data }), () => ({ data: [] })),
+    !App.seesAll() ? App.doneJobs(nos).then((data) => ({ data })) : App.fetchIn(nos, (part) => sb.from("jobs").select("work_order_no,station,qty,work_minutes,alloc_minutes,status").eq("status", "done").in("work_order_no", part).order("id")).then((data) => ({ data }), () => ({ data: [] })),
   ]);
   const woMap = {}; (wos || []).forEach((w) => (woMap[w.work_order_no] = w));
   const routeMap = {}, stdOf = {};
@@ -414,7 +414,7 @@ Home.paint = function () {
 Home.paintWos = function () {
   const box = $("#homeWo"), all = Home.data.wos, now = all.filter((a) => a.when !== "future");
   const later = all.length - now.length, list = Home.allWo ? all : now;
-  if (App.ME.role === "主管" && !all.length) { box.innerHTML = ""; return; }      // 主管多半沒有被派工，沒有就不佔位置
+  if (App.can("dash", "v") && !all.length) { box.innerHTML = ""; return; }      // 主管多半沒有被派工，沒有就不佔位置
   box.innerHTML = `<label style="margin-top:18px">${t("hb_wo")}</label>` + (list.map((a) => {
     const tag = a.when === "over" ? `<span class="badge err">${t("home_overdue")} ${a.due_date}</span>`
       : `<span class="badge mute">${a.when === "today" ? t("home_today") : a.when === "future" ? a.due_date : t("home_no_date")}</span>`;
@@ -475,8 +475,11 @@ Home.paintBoss = function () {
     ["inc", d.inc, "", "hb_do_inc", (l) => few(l, (r) => homeEsc(r.category || ""))],
     ["old", d.jobs && old, "bad", "hb_do_old", (l) => few(l, (j) => `${who(j.employee_id)}：${homeEsc(j.work_order_no)} ${homeEsc(stName(j.station))}（${t("hb_since", { d: hbMd(j.start_at) })}）`)],
   ];
-  const rows = ROW.filter((r) => r[1] && r[1].length), broken = ROW.some((r) => !r[1]);
-  $("#hbDo").innerHTML = rows.map(([k, l, cls, title, sub]) => `<button type="button" class="hb-do" data-do="${k}"><span class="c ${cls}">${l.length}</span><span class="m"><b>${t(title)}</b><small>${sub(l)}</small></span><span class="go">${t("hb_go")} ›</span></button>`).join("")
+  const need = { ap: "appeal", red: "appeal", rw: "appeal", inc: "incident" };          // 進不去的頁面就不列
+  const mine = ROW.filter((r) => !need[r[0]] || App.can(need[r[0]], "v"));
+  $("#hbDoCard h3").textContent = t(App.can("appeal") || App.can("incident") ? "hb_do" : "px_boss_do");
+  const rows = mine.filter((r) => r[1] && r[1].length), broken = mine.some((r) => !r[1]);
+  $("#hbDo").innerHTML = rows.map(([k, l, cls, title, sub]) => `<button type="button" class="hb-do" data-do="${k}"><span class="c ${cls}">${l.length}</span><span class="m"><b>${t(title)}</b><small>${sub(l)}</small></span><span class="go">${t(need[k] && !App.can(need[k]) ? "px_look" : "hb_go")} ›</span></button>`).join("")
     + (broken ? `<p class="hb-line">${t("hb_broken")}</p>` : rows.length ? "" : `<p class="hb-line">${t("hb_none")}</p>`);
   const go = { late: "ship", ab: "dashboard", inc: "incident", old: "jobs" };
   $$("#hbDo [data-do]").forEach((b) => (b.onclick = async () => {
@@ -509,7 +512,7 @@ Home.paintBoss = function () {
     + (list.length > TOP ? `<button type="button" class="run-more" id="hbNowAll">${Home.allNow ? t("hb_fold") : t("hb_more_ppl", { n: list.length - TOP })} ›</button>` : "");
   if ($("#hbNowAll")) $("#hbNowAll").onclick = () => { Home.allNow = !Home.allNow; Home.paintBoss(); };
 };
-const homeBossTick = () => { if (!document.hidden && App.ME && App.ME.role === "主管" && App.activeView === "home" && Home.today) Home.loadBoss(); };
+const homeBossTick = () => { if (!document.hidden && App.can("dash", "v") && App.activeView === "home" && Home.today) Home.loadBoss(); };
 setInterval(homeBossTick, 180000);
 document.addEventListener("visibilitychange", homeBossTick);
 

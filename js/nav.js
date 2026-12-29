@@ -52,10 +52,14 @@ Nav.SYS = { key: "sys", icon: "⚙️", label: "grp_sys", items: [
   { view: "admin", atab: "scoreplan", label: "admin_scoreplan", roles: ["主管", "組長"] },
   { view: "admin", atab: "wo", label: "admin_wo", roles: ["主管"] },
   { view: "admin", atab: "todos", label: "admin_todos", roles: ["主管"] },
-  { view: "admin", atab: "download", label: "admin_download", roles: ["主管"] },
+  { view: "admin", atab: "download", label: "admin_download" },
+  { view: "admin", atab: "perm", label: "admin_perm" },
 ] };
 
 Nav.canSee = function (it) {
+  if (it.view === "report" && !App.can("report")) return false;
+  if (it.view === "appeals") return App.can("appeal", "v");
+  if (it.atab && it.atab !== "scoreplan" && it.atab !== "grade") return App.canTab(it.atab);     // 每人權限（perm.js）
   if (!it.roles) return true;
   return !!(App.ME && it.roles.includes(App.ME.role));
 };

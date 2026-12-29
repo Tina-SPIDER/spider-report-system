@@ -16,8 +16,7 @@
   const when = (iso) => { const d = new Date(iso); return `${d.getMonth() + 1}/${d.getDate()} ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
   const dayStart = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
   const monthStart = () => { const d = dayStart(); d.setDate(1); return d; };
-  const isLead = () => !!(App.ME && ["主管", "組長"].includes(App.ME.role));
-  const isBoss = () => !!(App.ME && App.ME.role === "主管");
+  const isBoss = () => App.can("appeal");      // 開紅單、審紅單、巡檢
   const errMsg = (e) => {
     const m = String((e && e.message) || e || "");
     if (/ABN_ALREADY_OPEN/.test(m)) return t("fl_e_open");
@@ -864,9 +863,9 @@
     if (route.closed_at) {
       return `<div class="fl-closed"><span class="badge mute">${t("fl_closed")}</span>
         <span class="fl-sub">${esc(t("fl_closed_by", { n: route._closedBy || "", d: when(route.closed_at) }))}</span>
-        ${isBoss() ? `<button class="btn small ghost" data-route="reopen" data-wo="${esc(wo)}" data-seq="${esc(route.seq)}">${t("fl_reopen")}</button>` : ""}</div>`;
+        ${App.can("progress") ? `<button class="btn small ghost" data-route="reopen" data-wo="${esc(wo)}" data-seq="${esc(route.seq)}">${t("fl_reopen")}</button>` : ""}</div>`;
     }
-    if (!(isLead() || mineDone)) return "";
+    if (!(App.can("progress") || mineDone)) return "";
     return `<div class="fl-closed"><button class="btn small ghost" data-route="close" data-wo="${esc(wo)}" data-seq="${esc(route.seq)}" data-st="${esc(route.station)}">${t("fl_close_btn")}</button></div>`;
   };
 

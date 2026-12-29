@@ -16,7 +16,7 @@ Appeals.KIND = { fix: "補正：忘記按結束／暫停（員工填了實際時
 
 Appeals.render = async function () {
   const box = document.getElementById("appealsBox");
-  if (!box || !App.ME || App.ME.role !== "主管") return;
+  if (!box || !App.can("appeal", "v")) return;
   box.innerHTML = '<p class="muted">…</p>';
   await Report.ensureMachines();
   // 待處理的全部抓（再舊都要看得到），已處理的只列最近 200 筆

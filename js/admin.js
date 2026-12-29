@@ -3,23 +3,13 @@
 // ============================================================
 window.Admin = { tab: "dashboard" };
 
-// 各角色能進的後台分頁：主管全部；組長多了計分比例（只能存草稿）；
-// 員工也能「看」指派、紀錄、異常、四個看板——但只能看，操作按鈕不會出現。
-Admin.TABS = {
-  "主管": null,   // null＝全部
-  // 即時看板、機台使用率、站別回報要讀全廠的報工，員工只讀得到自己的 → 數字一定是錯的，不給看
-  "組長": ["progress", "os", "load", "assign", "jobs", "incident", "scoreplan"],
-  "員工": ["progress", "os", "load", "assign", "jobs", "incident"],
-};
 Admin.canTab = function (tab) {
-  if (!App.ME || !(App.ME.role in Admin.TABS)) return false;
-  const allow = Admin.TABS[App.ME.role];
-  return !allow || allow.includes(tab);
+  return !!App.ME && App.canTab(tab);          // 每人權限（perm.js）
 };
 
 Admin.render = function () {
-  if (!App.ME || !(App.ME.role in Admin.TABS)) return;
-  if (!Admin.canTab(Admin.tab)) Admin.tab = (Admin.TABS[App.ME.role] || ["dashboard"])[0];
+  if (!App.ME) return;
+  if (!Admin.canTab(Admin.tab)) Admin.tab = ["dashboard", "progress", "jobs"].find(Admin.canTab);
   // 離開看板就停掉自動更新
   if (Admin.dashTimer) { clearInterval(Admin.dashTimer); Admin.dashTimer = null; }
   $$("#adminTabs button").forEach((b) => {
@@ -47,6 +37,7 @@ Admin.render = function () {
   else if (Admin.tab === "os") Admin.initOs();
   else if (Admin.tab === "audit") Admin.initAudit();
   else if (Admin.tab === "ot") Admin.initOvertime();
+  else if (Admin.tab === "perm") Perm.render();
   else if (Admin.tab === "grade") Admin.initGrade();
   else if (Admin.tab === "download") Admin.initDownload();
   else if (Admin.tab === "scoreplan") ScorePlan.render();
@@ -112,12 +103,12 @@ Admin.loadLoad = async function () {
   ]);
   let assigns, runJobs;
   if (!ld.error && ld.data) { assigns = ld.data.assigns; runJobs = ld.data.running; }
-  else if (!App.isBoss()) return toast(friendlyErr(ld.error), "err");
+  else if (!App.seesAll()) return toast(friendlyErr(ld.error), "err");
   else [assigns, runJobs] = (await Promise.all([
     sb.from("assignments").select("employee_id,work_order_no,station,due_date"),
     sb.from("jobs").select("work_order_no,station,machine,start_at,status,employee_id").in("status", ["running", "paused"]),
   ])).map((r) => r.data);
-  const staff = emps || [];
+  const staff = App.reporters(emps);
   // 期間內或沒排日期的指派都算進來（沒排日期＝隨時可能要做）
   const gone = await App.shippedSet((assigns || []).map((a) => a.work_order_no));
   const asg = (assigns || []).filter((a) => (!a.due_date || (a.due_date >= sKey && a.due_date <= eKey)) && !gone.has(a.work_order_no));
@@ -988,6 +979,7 @@ Admin.jobsSelect = function (opts) {
   } else {
     sel = sel.gte("start_at", q.from).lt("start_at", q.toNext);
   }
+  if (!App.can("jobs", "v")) sel = sel.eq("employee_id", App.ME.id);      // 沒有「報工紀錄（全廠）」的人只看自己的
   return sel
     .order("start_at", { ascending: false })
     .order("id", { ascending: false });
@@ -1007,7 +999,7 @@ Admin.loadJobs = async function () {
   const rows = Admin._jobs;
   Admin.renderJobsPager(Admin._jobsCount);
   // 員工（含組長）看自己的紀錄時，每列多一顆「申請更正」，上面一顆「申請補登」；已有待處理的申請就顯示「申請中」
-  const canAsk = !Admin.canEditJobs() && !!(App.ME && App.ME.id);
+  const canAsk = !Admin.canEditJobs() && App.can("report");
   const addBtn = canAsk ? `<div style="margin-bottom:8px"><button type="button" class="btn small" id="jobAddAsk">${mt("c_add_btn")}</button></div>` : "";
   const bindAdd = () => { const b = document.getElementById("jobAddAsk"); if (b) b.onclick = () => MyStats.openCorrect(null, Admin.loadJobs); };
   if (rows.length === 0) { $("#jobsTable").innerHTML = addBtn + `<p class="muted">${t("no_data")}</p>`; bindAdd(); return; }
@@ -1054,7 +1046,7 @@ Admin.loadJobs = async function () {
         ${force}
         ${j.status === "done" && /^[A-Z][0-9]{4}/.test(j.machine || "") ? `<button class="btn small ghost" data-act="phase" data-id="${j.id}">各段時間</button>` : ""}
         <button class="btn small ghost" data-act="void" data-id="${j.id}">${t("act_void")}</button>`}
-        <button class="btn small danger" data-act="del" data-id="${j.id}">${t("act_delete")}</button>
+        ${App.can("jobdel") ? `<button class="btn small danger" data-act="del" data-id="${j.id}">${t("act_delete")}</button>` : ""}
       </td>` : ""}</tr>`;
   }).join("");
   $("#jobsTable").innerHTML = addBtn + `<table>${head}${body}</table>`;
@@ -1144,9 +1136,7 @@ Admin.renderJobsPager = function (total) {
 };
 
 // 報工紀錄的編輯／強制結束／刪除只有主管能做；組長、員工進來只能看
-Admin.canEditJobs = function () { return !!(App.ME && App.ME.role === "主管"); };
-// 指派、異常處理：主管和組長能操作；員工只能看
-Admin.canOperate = function () { return !!(App.ME && ["主管", "組長"].includes(App.ME.role)); };
+Admin.canEditJobs = function () { return App.can("jobs"); };
 
 Object.assign(window.I18N.zh, {
   jb_kw_ph: "搜尋工單號碼／姓名／工序站（填了就不限日期）",
@@ -1713,7 +1703,7 @@ Admin.loadOs = async function () {
     const part = nos.slice(i, i + 100);
     const [{ data: rs }, { data: js }] = await Promise.all([
       sb.from("work_order_routes").select("work_order_no,seq,station,station_type").in("work_order_no", part),
-      App.isBoss() ? sb.from("jobs").select("work_order_no,station,qty,status").in("work_order_no", part).eq("status", "done")
+      App.seesAll() ? sb.from("jobs").select("work_order_no,station,qty,status").in("work_order_no", part).eq("status", "done")
         : App.doneJobs(part).then((data) => ({ data })),
     ]);
     allRoutes.push(...(rs || []));
@@ -1773,7 +1763,7 @@ Admin.renderOs = function () {
   const rows = Admin.osTab === "todo" ? todo : (Admin.osTab === "back" ? back : out);
   if (!rows.length) { box.innerHTML = `<p class="muted">${t("os_empty")}</p>`; return; }
   const wo = (r) => `${esc(r.work_order_no)}<div class="job-sub">${esc((r.w || {}).product_name || "")}</div>`;
-  const canAssign = ["主管", "組長"].includes(App.ME && App.ME.role);
+  const canAssign = App.can("os");
 
   if (Admin.osTab === "todo") {
     rows.sort((a, b) => String((a.w || {}).due_date || "9999").localeCompare(String((b.w || {}).due_date || "9999")));
@@ -1856,7 +1846,7 @@ Admin.openOsModal = async function (mode, wo, seq) {
     $("#osModalSub").textContent = `${wo} · ${name} → ${r.station}`;
     const { data: emps } = await sb.from("employees").select("id,name,team")
       .eq("active", true).in("role", ["員工", "組長"]).order("name");
-    $("#osEmp").innerHTML = (emps || []).map((e) =>
+    $("#osEmp").innerHTML = App.reporters(emps).map((e) =>
       `<option value="${e.id}"${e.id === r.os_assigned_to ? " selected" : ""}>${esc(e.name)}${e.team ? "（" + esc(e.team) + "）" : ""}</option>`).join("");
   }
   $("#btnOsConfirm").onclick = Admin.confirmOs;
@@ -2351,7 +2341,7 @@ Admin.loadSelfcheck = async function () {
   let box = document.getElementById("scVoidBox");
   if (!box) { box = document.createElement("div"); box.id = "scVoidBox"; table.parentNode.insertBefore(box, table); }
   box.innerHTML = "";
-  if (!App.ME || App.ME.role !== "主管") return;
+  if (!App.seesAll() && !App.can("incident")) return;
   const since = new Date(Date.now() - 31 * 864e5).toISOString();
   const { data, error } = await sb.from("selfcheck_rejects")
     .select("id,work_order_no,station,prev_station,prev_employee_id,reported_by,created_at")
@@ -2386,7 +2376,7 @@ Admin.loadIncidents = async function () {
   if (error) return toast(t("err") + ": " + error.message, "err");
   const rows = data || [];
   if (rows.length === 0) { $("#incTable").innerHTML = `<p class="muted">${t("no_data")}</p>`; return; }
-  const op = Admin.canOperate();   // 員工只能看，不出現操作欄
+  const op = App.can("incident");   // 只能看的人不出現操作欄
   const head = `<tr><th>${t("date")}</th><th>${t("name")}</th><th>${t("inc_category")}</th>
     <th>${t("inc_content")}</th><th>${t("status")}</th>${op ? `<th>${t("actions")}</th>` : ""}</tr>`;
   const body = rows.map((r) => {
@@ -2423,9 +2413,9 @@ Admin.loadIncidents = async function () {
 Admin.initAssign = async function () {
   // 員工只能看已指派清單，上面的「派工」表單整塊藏起來
   const form = $("#asFormCard");
-  if (form) form.classList.toggle("hide", !Admin.canOperate());
+  if (form) form.classList.toggle("hide", !App.can("assign"));
   const emps = await sb.from("employees").select("id,name,team").eq("active", true).in("role", ["員工", "組長"]).order("name");
-  $("#asEmp").innerHTML = (emps.data || []).map((e) => `<option value="${e.id}">${esc(e.name)}${e.team ? " (" + esc(e.team) + ")" : ""}</option>`).join("");
+  $("#asEmp").innerHTML = App.reporters(emps.data).map((e) => `<option value="${e.id}">${esc(e.name)}${e.team ? " (" + esc(e.team) + ")" : ""}</option>`).join("");
   $("#asStation").innerHTML = `<option value="">${t("any_station")}</option>`;
   // 輸入工單號後，站別下拉只列該工單的製程站
   $("#asWo").onchange = Admin.loadAssignStations;
@@ -2577,7 +2567,7 @@ Admin.loadAssignList = async function () {
         woDone[wk] = (woDone[wk] || 0) + (Number(j.qty) || 0);
       } else { running[k] = true; woRun[wk] = true; }
     });
-    if (!App.isBoss()) {                       // 整張單的進度要算所有人的，不能只算自己的
+    if (!App.seesAll()) {                      // 整張單的進度要算所有人的，不能只算自己的
       Object.keys(woDone).forEach((k) => delete woDone[k]);
       (await App.doneJobs(nos)).forEach((j) => { const wk = j.work_order_no + "|" + (j.station || ""); woDone[wk] = (woDone[wk] || 0) + (Number(j.qty) || 0); });
     }
@@ -2619,7 +2609,7 @@ Admin.loadAssignList = async function () {
   $("#assignCount").textContent = t("jobs_total", { n: rows.length });
   if (!rows.length) { $("#assignTable").innerHTML = `<p class="muted">${t("no_data")}</p>`; return; }
 
-  const op = Admin.canOperate();   // 員工唯讀：站別、日期顯示文字，不給改，也沒有刪除鈕
+  const op = App.can("assign");   // 只能看的人唯讀：站別、日期顯示文字，不給改，也沒有刪除鈕
   const head = `<tr><th>${t("name")}</th><th>${t("team")}</th><th>${t("wo_no")}</th><th>${t("customer")}</th><th>${t("product")}</th><th>${t("station")}</th><th>${t("due_date")}</th><th>${t("status")}</th><th>${t("assigner")}</th>${op ? `<th>${t("actions")}</th>` : ""}</tr>`;
   const body = rows.map((a) => {
     const e = a.employees || {}; const w = woMap[a.work_order_no] || {};
@@ -2766,7 +2756,7 @@ Admin.showProgressDetail = async function (wo) {
   </div>`;
 
   // 關閉單站（v123）：欄位存在才顯示；主管、組長可以關／重新打開
-  const canClose = !!(window.Floor && Floor.ready && routes.length && ("closed_at" in routes[0]) && Admin.canOperate());
+  const canClose = !!(window.Floor && Floor.ready && routes.length && ("closed_at" in routes[0]) && App.can("progress"));
   const head = `<tr><th>#</th><th>${t("station")}</th><th>${t("status")}</th><th class="r">${t("st_qty_col")}</th>
     <th>${t("maker_done")}</th><th class="r">${t("pg_mins")}</th><th>${t("done_time")}</th>${canClose ? "<th></th>" : ""}</tr>`;
   const body = routes.map((r) => {
@@ -2801,7 +2791,7 @@ Admin.showProgressDetail = async function (wo) {
       : `<span class="muted">—</span>`;
     const wq = String(wo).replace(/"/g, "&quot;"), sq = String(r.seq).replace(/"/g, "&quot;"), stq = String(r.station).replace(/"/g, "&quot;");
     const closeCell = !canClose ? "" : `<td>${outsourced ? "" : r.closed_at
-      ? (App.ME.role === "主管" ? `<button class="btn small ghost" data-route="reopen" data-wo="${wq}" data-seq="${sq}">${t("fl_reopen")}</button>` : "")
+      ? `<button class="btn small ghost" data-route="reopen" data-wo="${wq}" data-seq="${sq}">${t("fl_reopen")}</button>`
       : `<button class="btn small ghost" data-route="close" data-wo="${wq}" data-seq="${sq}" data-st="${stq}">🔒</button>`}</td>`;
     return `<tr class="${cls}"><td>${r.seq}</td><td>${esc(r.station)}</td><td>${badge}</td>
       <td class="r">${qtyCell}</td><td>${esc(who)}</td><td class="r" style="white-space:nowrap">${minCell}</td><td>${last}</td>${closeCell}</tr>`;

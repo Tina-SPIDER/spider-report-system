@@ -79,7 +79,7 @@ Notify.load = async function () {
   }
 
   // 2) 主管：待處理的異常回報
-  if (["主管", "組長"].includes(App.ME.role)) {
+  if (App.can("incident")) {
     const { data: inc } = await sb.from("incidents")
       .select("id,category,content,created_at,status,employee_id")
       .eq("status", "待處理")
@@ -114,7 +114,7 @@ Notify.load = async function () {
 
 // 委外通知。欄位還沒建（v93 SQL 沒跑）時整段安靜跳過，不影響其他通知。
 Notify.loadOutsourcing = async function (items) {
-  const isMgr = ["主管", "組長"].includes(App.ME.role);
+  const isMgr = App.can("os") && App.seesAll();
   const { data: os, error } = await sb.from("work_order_routes")
     .select("work_order_no,seq,station,sent_at,back_at,os_assigned_to,os_assigned_at")
     .eq("station_type", "加工戶").is("sent_at", null).limit(500);

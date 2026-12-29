@@ -810,7 +810,7 @@ Object.assign(window.I18N.vi, {
   // ---------- 人員加入／先離開 ----------
   B.openMembers = function (b) {
     const act = (b.members || []).filter((m) => !m.left_at), ids = (b.members || []).map((m) => m.id);
-    const isOp = ["主管", "組長"].includes(App.ME.role);
+    const isOp = App.can("jobs");
     const cand = (B.boot.employees || []).filter((e) => !ids.includes(e.id));
     const c = B.modal(`
       <h3>${t("bt_mem_h")}　${esc(b.batch_no)}</h3>
@@ -857,7 +857,7 @@ Object.assign(window.I18N.vi, {
     try { B.rec = await B.rpc("batch_admin_list", { p_from: q1("#btRecFrom").value, p_to: q1("#btRecTo").value }); }
     catch (e) { return B.fail(e); }
     if (!B.rec.length) { box.innerHTML = `<p class="muted">${t("bt_rec_none")}</p>`; return; }
-    const isOp = ["主管", "組長"].includes(App.ME.role);
+    const isOp = App.can("jobs");
     box.innerHTML = `<div style="overflow-x:auto"><table class="bt-table">
       <tr><th>${t("bt_rec_no")}</th><th>${t("bt_rec_where")}</th><th>${t("bt_rec_who")}</th><th>${t("bt_rec_time")}</th><th>${t("bt_rec_work")}</th><th>${t("bt_rec_labor")}</th><th>${t("bt_rec_ph")}</th><th>${t("bt_rec_pz")}</th><th>${t("bt_rec_st")}</th></tr>
       ${B.rec.map((b, k) => {
