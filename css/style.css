@@ -845,3 +845,12 @@ body.no-points .pts { display: none !important; }
 .hb .card>h3{font-size:20px}
 .hb .card>:first-child h3{margin:0;font-size:20px}
 @media(max-width:640px){.hb,.hb-c{gap:20px}.hb .card{padding:0 14px 14px}.hb .card>h3,.hb .card>:first-child:has(h3){margin:0 -14px 14px;padding:10px 14px}}
+
+/* 報工紀錄：每次暫停的時間 */
+.pz{white-space:nowrap;line-height:1.45;margin-bottom:6px}
+.pz b{display:block;color:#FBBF24;font-variant-numeric:tabular-nums}
+.pz span,.pz em{display:block;font-size:14px;color:var(--muted);font-style:normal}
+.pz em{color:#fca5a5}
+.pz-sum{font-size:14px;border-top:1px solid var(--line);padding-top:4px;white-space:nowrap}
+.jb-act{min-width:158px;line-height:2.6}
+@media(min-width:641px){#jobsTable th,#jobsTable td{padding-left:6px;padding-right:6px}#jobsTable td.jb-act .btn{padding-left:10px;padding-right:10px}}

@@ -1025,7 +1025,7 @@ Admin.loadJobs = async function () {
     <th>${t("name")}</th><th>${t("team")}</th>
     <th>${t("wo_no")}</th><th>${t("station")}</th><th>${t("work_content")}</th>
     <th>${t("jb_start")}</th><th>${t("jb_end")}</th>
-    <th class="r">${t("jb_paused")}</th><th class="r">${t("work_min")}</th>
+    <th>${t("jb_pz")}</th><th class="r">${t("work_min")}</th>
     <th class="r">${t("qty")}</th><th class="r">${t("scrap")}</th><th class="r">${t("yield")}</th><th class="r">${t("pg_col")}</th>
     <th>${t("note")}</th><th>${t("status")}</th>${Admin.canEditJobs() || canAsk ? `<th>${t("actions")}</th>` : ""}</tr>`;
   const body = rows.map((j) => {
@@ -1038,18 +1038,18 @@ Admin.loadJobs = async function () {
     const yq = Number(j.qty) || 0, ys = Number(j.scrap_qty) || 0, yp = App.yieldPct(yq, ys);
     const yCell = yp == null ? "" : ys > 0
       ? `<span class="badge err"${ys > yq ? ' title="報廢比完成數量多，請確認有沒有填錯"' : ""}>${ys > yq ? "⚠ " : ""}${yp.toFixed(1)}</span>` : "100.0";
-    const stamp = (v) => v ? `${fmtDate(v)}<br><span class="muted" style="font-size:14px">${fmtTime(v)}</span>` : "";
+    const yr = fmtDate(new Date()).slice(0, 5), stamp = (v) => v ? `${fmtDate(v).replace(yr, "")}<br><span class="muted" style="font-size:14px">${fmtTime(v)}</span>` : "";
     return `<tr${isVoid ? ' data-void="1"' : ""}>
       <td>${esc(emp.name)}</td><td>${esc(emp.team)}</td>
       <td>${esc(j.work_order_no)}</td><td>${esc(j.station)}</td><td>${esc(j.work_content)}</td>
       <td style="white-space:nowrap">${stamp(j.start_at)}</td><td style="white-space:nowrap">${stamp(j.end_at)}</td>
-      <td class="r">${pm ? pm : ""}</td><td class="r">${wm}</td>
+      <td data-pz="${j.id}">${pm ? t("pz_sum", { n: Math.round(pm) }) : ""}</td><td class="r">${wm}</td>
       <td class="r">${j.qty != null ? j.qty : ""}</td><td class="r">${j.scrap_qty != null ? j.scrap_qty : ""}</td>
       <td class="r">${yCell}</td>
       <td class="r">${Admin.pgCell(j.progress_pct)}</td>
       <td>${esc(j.note)}</td><td${isVoid && j.void_reason ? ` title="${String(j.void_reason).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;")}"` : ""}>${stMap[j.status] || j.status}</td>
       ${canAsk ? `<td style="white-space:nowrap">${isVoid ? `<span class="muted">${t("status_void")}</span>` : j.employee_id !== App.ME.id ? "" : pendJobs.has(j.id) ? `<span class="badge warn">${mt("c_pend")}</span>` : `<button class="btn small ghost" data-act="ask" data-id="${j.id}">${mt("c_btn")}</button>`}</td>` : ""}
-      ${Admin.canEditJobs() ? `<td style="white-space:nowrap">
+      ${Admin.canEditJobs() ? `<td class="jb-act">
         ${isVoid ? `<button class="btn small" data-act="unvoid" data-id="${j.id}">${t("act_unvoid")}</button>` : `<button class="btn small ghost" data-act="edit" data-id="${j.id}">${t("act_edit")}</button>
         ${force}
         ${j.status === "done" && /^[A-Z][0-9]{4}/.test(j.machine || "") ? `<button class="btn small ghost" data-act="phase" data-id="${j.id}">各段時間</button>` : ""}
@@ -1060,6 +1060,7 @@ Admin.loadJobs = async function () {
   $("#jobsTable").innerHTML = addBtn + `<table>${head}${body}</table>`;
   bindAdd();
   App.cards("#jobsTable");
+  Admin.fillPauses(rows).catch((e) => console.error(e));
   if (window.Photo) Photo.decorate(rows, $$("#jobsTable tr")).catch((e) => console.error(e));
   if (Admin._flash) {      // 從稽核按「去處理」過來：捲到那一筆並標出來
     const at = rows.findIndex((j) => j.id === Admin._flash), tr = $$("#jobsTable tr")[at + 1];
@@ -1077,6 +1078,45 @@ Admin.loadJobs = async function () {
     };
   });
 };
+
+// 報工紀錄直接看得到每次暫停：幾點停、幾點再開始、原因、停幾分。
+// 查不到明細（沒有權限、舊資料）就維持只顯示總分鐘。
+Object.assign(window.I18N.zh, { jb_pz: "暫停 → 再開始", pz_sum: "共 {n} 分", pz_one: "{n} 分", pz_still: "還在暫停", pz_noresume: "沒按繼續，直接結束", pz_lost: "再開始沒記到", pz_resume_h: "再開始", pz_tip: "說明" });
+Object.assign(window.I18N.vi, { jb_pz: "Dừng → Tiếp tục", pz_sum: "Tổng {n} phút", pz_one: "{n} phút", pz_still: "Đang tạm dừng", pz_noresume: "Không bấm tiếp tục, kết thúc luôn", pz_lost: "Không ghi được giờ tiếp tục", pz_resume_h: "Tiếp tục", pz_tip: "Ghi chú" });
+Admin.fillPauses = async function (rows) {
+  const ids = rows.filter((j) => Number(j.paused_minutes) > 0 || j.status === "paused").map((j) => j.id);
+  const by = {};
+  await Promise.all(Array.from({ length: Math.ceil(ids.length / 100) }, async (_, i) => {
+    const { data } = await sb.from("job_pauses").select("job_id,reason,created_at,resumed_at")
+      .in("job_id", ids.slice(i * 100, i * 100 + 100)).order("created_at");
+    (data || []).forEach((p) => (by[p.job_id] = by[p.job_id] || []).push(p));
+  }));
+  rows.forEach((j) => {
+    const list = by[j.id], td = list && document.querySelector(`#jobsTable td[data-pz="${j.id}"]`);
+    if (!td) return;
+    td.classList.remove("nil");
+    td.innerHTML = Admin.pauseHtml(j, list);
+  });
+};
+// 每次暫停整理成 { a 停, to 再開始, why 原因, min 停幾分, tip 特別說明 }，畫面和 Excel 共用
+Admin.pauseInfo = (j, list) => list.map((p, i) => {
+  const last = i === list.length - 1;
+  let to = p.resumed_at, tip = "";
+  if (!to && last && j.status === "paused") tip = t("pz_still");
+  else if (!to && last && j.status === "done" && j.end_at) { to = j.end_at; tip = t("pz_noresume"); }
+  else if (!to) tip = t("pz_lost");
+  return { a: p.created_at, to, tip, why: p.reason && p.reason !== "暫停" ? Report.whyName(p.reason) : "",
+    min: to ? Math.round((new Date(to) - new Date(p.created_at)) / 60000) : null };
+});
+// 跟報工開始同一天只寫時間，跨天才加日期
+Admin.pauseAt = (j, v) => (fmtDate(v) === fmtDate(j.start_at) ? "" : fmtDate(v).slice(5) + " ") + fmtTime(v);
+Admin.pauseHtml = function (j, list) {
+  const total = Number(j.paused_minutes) || 0;
+  return Admin.pauseInfo(j, list).map((x) => `<div class="pz"><b>${Admin.pauseAt(j, x.a)} → ${x.to ? Admin.pauseAt(j, x.to) : "?"}</b><span>${esc([x.why, x.min == null ? "" : t("pz_one", { n: x.min })].filter(Boolean).join("　"))}</span>${x.tip ? `<em>${x.tip}</em>` : ""}</div>`).join("")
+    + (list.length > 1 && total ? `<div class="pz-sum">${t("pz_sum", { n: Math.round(total) })}</div>` : "");
+};
+Admin.pauseText = (j, list) => Admin.pauseInfo(j, list).map((x) =>
+  `${Admin.pauseAt(j, x.a)}→${x.to ? Admin.pauseAt(j, x.to) : "?"} ${[x.why, x.min == null ? "" : t("pz_one", { n: x.min }), x.tip ? `（${x.tip}）` : ""].filter(Boolean).join(" ")}`).join("；");
 
 // 分頁列：明確顯示總筆數，不會再有「悄悄被截斷」的情形
 Admin.renderJobsPager = function (total) {
@@ -1289,11 +1329,13 @@ Admin.exportJobs = async function () {
   // 合併報工（v114）：最後面多 3 欄。另外查，資料庫還沒升級或查不到時這 3 欄留空，原有欄位完全不受影響
   const bx = await Admin.jobsBatchInfo(jobIds);
   const ph = await Admin.jobsPhaseInfo(jobIds, bx);
-  const aoa = Admin.jobsExportAoa(rows, woSku, woNames, bx, ph);
+  const pz = {};
+  pauses.forEach((p) => (pz[p.job_id] = pz[p.job_id] || []).push(p));
+  const aoa = Admin.jobsExportAoa(rows, woSku, woNames, bx, ph, pz);
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), "報工紀錄");
+  XLSX.utils.book_append_sheet(wb, Admin.niceSheet(aoa), "報工紀錄");
   await Admin.addRedSheets(wb);
-  Admin._exportFinish(wb, rows, pauses);
+  Admin._exportFinish(wb, rows, pz);
 };
 
 // ---------- 匯出：月底統計異常用（申訴通過撤銷的紅單不算異常）----------
@@ -1399,11 +1441,19 @@ Admin.jobsBatchInfo = async function (jobIds) {
 };
 
 // 「報工紀錄」工作表的內容：原有 20 欄的名稱、順序、意義都不變，一張工單一列；最後加 6 欄
-Admin.jobsExportAoa = function (rows, woSku, woNames, bx, ph) {
-  const stMap = { running: t("status_running"), paused: t("status_paused"), done: t("status_done") };
+// 有給暫停明細（pz）時，「暫停(分)」右邊多一欄「暫停 → 再開始」
+// Excel 欄寬照內容抓、第一列可篩選
+Admin.niceSheet = function (aoa) {
+  const ws = XLSX.utils.aoa_to_sheet(aoa), w = (v) => [...String(v == null ? "" : v)].reduce((n, c) => n + (c.charCodeAt(0) > 255 ? 2 : 1), 0);
+  ws["!cols"] = aoa[0].map((_, i) => ({ wch: Math.min(60, Math.max(6, ...aoa.slice(0, 2000).map((r) => w(r[i])).map((n) => n + 2))) }));
+  ws["!autofilter"] = { ref: ws["!ref"] };
+  return ws;
+};
+Admin.jobsExportAoa = function (rows, woSku, woNames, bx, ph, pz) {
+  const stMap = { running: t("status_running"), paused: t("status_paused"), done: t("status_done"), void: t("status_void") };
   const aoa = [[t("name"), t("team"), t("wo_no"), t("sku"), t("product"), t("station"), t("machine"), t("work_content"),
     t("jb_start_d"), t("jb_start_t"), t("jb_end_d"), t("jb_end_t"),
-    t("jb_paused"), t("work_min"), t("qty"), t("scrap"), t("yield"), t("pg_col") + "(%)", t("note"), t("status"),
+    t("jb_paused"), ...(pz ? [t("jb_pz")] : []), t("work_min"), t("qty"), t("scrap"), t("yield"), t("pg_col") + "(%)", t("note"), t("status"),
     "批次編號", "加工數量", "分攤工時(分)", "架模校正(分)", "實機加工(分)", "品檢(分)", "來料檢查(分)"]];
   rows.forEach((j) => {
     const x = (bx || {})[j.id] || {};
@@ -1413,7 +1463,7 @@ Admin.jobsExportAoa = function (rows, woSku, woNames, bx, ph) {
       j.station, j.machine || "", j.work_content || "",
       j.start_at ? fmtDate(j.start_at) : "", j.start_at ? fmtTime(j.start_at) : "",
       j.end_at ? fmtDate(j.end_at) : "", j.end_at ? fmtTime(j.end_at) : "",
-      Number(j.paused_minutes) || 0,
+      Number(j.paused_minutes) || 0, ...(pz ? [pz[j.id] ? Admin.pauseText(j, pz[j.id]) : ""] : []),
       j.work_minutes != null ? Math.round(j.work_minutes) : "", j.qty != null ? j.qty : "",
       j.scrap_qty != null ? j.scrap_qty : "", App.yieldPct(yq, ys) ?? "",
       j.progress_pct != null ? Number(j.progress_pct) : "",
@@ -1425,23 +1475,21 @@ Admin.jobsExportAoa = function (rows, woSku, woNames, bx, ph) {
 };
 
 // 匯出的後半段：暫停明細工作表＋存檔
-Admin._exportFinish = function (wb, rows, pauses) {
-
-  if (pauses.length) {
-    const byId = {};
-    rows.forEach((j) => (byId[j.id] = j));
-    const pa = [[t("date"), t("name"), t("team"), t("wo_no"), t("station"), t("pz_reason"),
-      t("pz_start"), t("pz_resume"), t("pz_min")]];
-    pauses.forEach((p) => {
-      const j = byId[p.job_id];
-      if (!j) return;
-      const e = j.employees || {};
-      // 恢復時間是 v87 之後才開始記；舊資料沒有就留空
-      const min = p.resumed_at ? Math.round((new Date(p.resumed_at) - new Date(p.created_at)) / 6000) / 10 : "";
-      pa.push([fmtDate(p.created_at), e.name || "", e.team || "", j.work_order_no, j.station || "",
-        p.reason || "", fmtTime(p.created_at), p.resumed_at ? fmtTime(p.resumed_at) : "", min]);
-    });
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(pa), "暫停明細");
+Admin._exportFinish = function (wb, rows, pz) {
+  // 一次暫停一列；同一筆報工排在一起，後面帶報工的開始、結束方便對照
+  const pa = [[t("date"), t("name"), t("team"), t("wo_no"), t("station"), "第幾次",
+    t("pz_start"), t("pz_resume_h"), t("pz_min"), t("pz_reason"), t("pz_tip"), "報工開始", "報工結束", "整筆暫停(分)", t("work_min")]];
+  rows.forEach((j) => {
+    if (!pz[j.id]) return;
+    const e = j.employees || {};
+    Admin.pauseInfo(j, pz[j.id]).forEach((x, i) => pa.push([fmtDate(x.a), e.name || "", e.team || "", j.work_order_no, j.station || "", i + 1,
+      fmtTime(x.a), x.to ? Admin.pauseAt({ start_at: x.a }, x.to) : "", x.min == null ? "" : x.min, x.why, x.tip,
+      j.start_at ? fmtDate(j.start_at) + " " + fmtTime(j.start_at) : "", j.end_at ? fmtDate(j.end_at) + " " + fmtTime(j.end_at) : "",
+      Math.round(Number(j.paused_minutes) || 0), j.work_minutes != null ? Math.round(j.work_minutes) : ""]));
+  });
+  if (pa.length > 1) {
+    XLSX.utils.book_append_sheet(wb, Admin.niceSheet(pa), "暫停明細");
+    wb.SheetNames.splice(1, 0, wb.SheetNames.pop());      // 排在「報工紀錄」後面，好找
   }
 
   XLSX.writeFile(wb, Admin._kw
