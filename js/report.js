@@ -246,6 +246,7 @@ Report.setupTemp = function (no) {
 
 Report.queryWo = async function (typing) {
   Report._resume = null;                     // 改查別張單，就不再接上次的段
+  Report._scDone = null;
   const no = $("#inWoNo").value.trim();
   if (!no) return;
   const req = (Report._qReq = (Report._qReq || 0) + 1);
@@ -588,7 +589,9 @@ Report.start = async function () {
   // 這一站已經做滿工單數量了還要開工：不硬擋（補做、退貨重工現場都會發生），
   // 但要他選是「異常修整」還是「重工製作」——重工會影響整張單的獎金，得記下來。
   // 開始前先問：前一站有沒有自主檢？沒有就退回、不給開始
-  if (window.SelfCheck && window.Batch) {
+  // 「繼續做」同一張、同一站、同一道：上次開始時問過了，不再問
+  const sd = Report._scDone, asked = !!sd && sd.wo === Report.current.work_order_no && sd.station === station && sd.seq === Report.pickedSeq();
+  if (!asked && window.SelfCheck && window.Batch) {
     const okWos = await SelfCheck.gate([{ wo: Report.current.work_order_no, seq: Report.pickedSeq() }], station, Report._routes && Report._routes.length ? Report._routes : null);
     if (!okWos) return;
   }
@@ -656,7 +659,7 @@ Report.startNow = App.once("startNow", "#btnStart", async function (station, mac
     if (r.error) toast(friendlyErr(r.error), "err");
   }
   // 「繼續做」：接回上次收工時的那一段（同一張、同一站、同一台才接）
-  const rp = Report._resume; Report._resume = null;
+  const rp = Report._resume; Report._resume = null; Report._scDone = null;
   let back = null;
   if (rp && data && data.id && rp.phase !== 3 &&
       rp.wo === Report.current.work_order_no && rp.station === station && rp.machine === machine) {
@@ -1245,7 +1248,7 @@ Report.loadResume = async function () {
   box.querySelectorAll("button[data-resume]").forEach((b) => (b.onclick = () => Report.resumeDay(list[Number(b.dataset.resume)])));
 };
 
-// 幫他把工單、工站、機台帶好，再走平常的「開始」（自主檢、數量檢查照舊）
+// 幫他把工單、工站、機台帶好，再走平常的「開始」（數量檢查照舊；自主檢上次問過，不再問）
 Report.resumeDay = async function (j) {
   if (j.batch_id) return Report.resumeBatch(j);
   Home.setTab("one");
@@ -1264,6 +1267,7 @@ Report.resumeDay = async function (j) {
   const m = j.machine && mc && [...mc.options].find((x) => x.value && x.value !== "__new__" && (x.value === j.machine || x.textContent === j.machine || String(j.machine).startsWith(x.value + "-")));
   if (m) mc.value = m.value;
   Report._resume = m && j.phase != null ? { wo: j.work_order_no, station: j.station, machine: m.value, phase: j.phase } : null;
+  Report._scDone = { wo: j.work_order_no, station: j.station, seq: Report.pickedSeq() };
   await Report.start();
 };
 
@@ -1277,13 +1281,7 @@ Report.backToPhase = async function (call, phase) {
 Report.resumeBatch = App.once("resumeBatch", null, async function (j) {
   const seqs = {};
   j.items.forEach((x) => { if (x.route_seq) seqs[x.work_order_no] = String(x.route_seq); });
-  let wos = j.items.map((x) => x.work_order_no);
-  if (window.SelfCheck && window.Batch && !Batch.mode(j.station)) {
-    const ok = await SelfCheck.gate(wos.map((w) => ({ wo: w, seq: seqs[w] || null })), j.station, null, null);
-    if (!ok) return;
-    wos = wos.filter((w) => ok.includes(w));
-    if (!wos.length) return;
-  }
+  const wos = j.items.map((x) => x.work_order_no);   // 自主檢上次開始時問過了，不再問
   const { data: last } = await sb.from("job_batches").select("phase").eq("id", j.batch_id).maybeSingle();
   const { data, error } = await sb.rpc("batch_start", {
     p_station: j.station, p_machine: j.machine || null, p_wos: wos, p_members: [],
