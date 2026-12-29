@@ -1431,7 +1431,7 @@ Admin.jobsBatchInfo = async function (jobIds) {
 };
 
 // 「報工紀錄」工作表的內容：原有 20 欄的名稱、順序、意義都不變，一張工單一列；最後加 6 欄
-// 有給暫停明細（pz）時，「暫停(分)」右邊多一欄「暫停 → 再開始」
+// 有給暫停明細（pz）時，最後面多一欄「暫停 → 再開始」（原有欄位順序不能動，外部看板在讀）
 // Excel 欄寬照內容抓、第一列可篩選
 Admin.niceSheet = function (aoa) {
   const ws = XLSX.utils.aoa_to_sheet(aoa), w = (v) => [...String(v == null ? "" : v)].reduce((n, c) => n + (c.charCodeAt(0) > 255 ? 2 : 1), 0);
@@ -1443,8 +1443,8 @@ Admin.jobsExportAoa = function (rows, woSku, woNames, bx, ph, pz) {
   const stMap = { running: t("status_running"), paused: t("status_paused"), done: t("status_done"), void: t("status_void") };
   const aoa = [[t("name"), t("team"), t("wo_no"), t("sku"), t("product"), t("station"), t("machine"), t("work_content"),
     t("jb_start_d"), t("jb_start_t"), t("jb_end_d"), t("jb_end_t"),
-    t("jb_paused"), ...(pz ? [t("jb_pz")] : []), t("work_min"), t("qty"), t("scrap"), t("yield"), t("pg_col") + "(%)", t("note"), t("status"),
-    "批次編號", "加工數量", "分攤工時(分)", "架模校正(分)", "實機加工(分)", "品檢(分)", "來料檢查(分)"]];
+    t("jb_paused"), t("work_min"), t("qty"), t("scrap"), t("yield"), t("pg_col") + "(%)", t("note"), t("status"),
+    "批次編號", "加工數量", "分攤工時(分)", "架模校正(分)", "實機加工(分)", "品檢(分)", "來料檢查(分)", ...(pz ? [t("jb_pz")] : [])]];
   rows.forEach((j) => {
     const x = (bx || {})[j.id] || {};
     const e = j.employees || {};
@@ -1453,13 +1453,14 @@ Admin.jobsExportAoa = function (rows, woSku, woNames, bx, ph, pz) {
       j.station, j.machine || "", j.work_content || "",
       j.start_at ? fmtDate(j.start_at) : "", j.start_at ? fmtTime(j.start_at) : "",
       j.end_at ? fmtDate(j.end_at) : "", j.end_at ? fmtTime(j.end_at) : "",
-      Number(j.paused_minutes) || 0, ...(pz ? [pz[j.id] ? Admin.pauseText(j, pz[j.id]) : ""] : []),
+      Number(j.paused_minutes) || 0,
       j.work_minutes != null ? Math.round(j.work_minutes) : "", j.qty != null ? j.qty : "",
       j.scrap_qty != null ? j.scrap_qty : "", App.yieldPct(yq, ys) ?? "",
       j.progress_pct != null ? Number(j.progress_pct) : "",
       j.note || "", stMap[j.status] || j.status,
       x.batch_no || "", x.proc_qty != null ? Number(x.proc_qty) : "", x.alloc_minutes != null ? Number(x.alloc_minutes) : "",
-      ...((ph || {})[j.id] || ["", "", "", ""])]);
+      ...((ph || {})[j.id] || ["", "", "", ""]),
+      ...(pz ? [pz[j.id] ? Admin.pauseText(j, pz[j.id]) : ""] : [])]);
   });
   return aoa;
 };

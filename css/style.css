@@ -242,6 +242,10 @@ tr.warn-row td{background:rgba(248,113,113,.13);color:#fca5a5;font-weight:600}
 .home-head{background:linear-gradient(135deg,#152238,#1b2c49);border-color:var(--line)}
 .home-hello{font-size:24px;font-weight:800;margin-top:2px}
 .home-head .muted{color:var(--muted)}
+/* 登入頁歡迎詞 */
+.greet{padding:2px 2px 14px;text-align:center}
+.greet-t{color:#F8FAFC;font-weight:700;font-size:22px;line-height:1.35}
+.greet-s{color:#94A3B8;font-size:15px;line-height:1.5}
 .job-card.home-done{opacity:.5}
 .home-todo{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .home-todo:last-child{border-bottom:0}
