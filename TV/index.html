@@ -511,10 +511,10 @@ function weekPanel(person) {
     w.b = c.d; w.ot += c.future ? 0 : c.ot;
     if (c.d === PD.today) w.now = true;
   });
-  const top = Math.max(1, ...W.map((w) => w.ot));
-  const bars = W.map((w) => `<div class="wk${w.now ? ' now' : ''}"><div class="wcol">${w.future ? '' : `<i style="height:${w.ot / top * 90}%"></i>`}</div>
+  const top = 20;   // 絕對值：全部人同一刻度，一週 20 小時＝滿格（Tina 2026-12-29；近兩個月最高一週 18.5 小時）
+  const bars = W.map((w) => `<div class="wk${w.now ? ' now' : ''}"><div class="wcol">${w.future ? '' : `<i style="height:${Math.min(w.ot / top, 1) * 100}%"></i>`}</div>
     <small>${w.now ? '本週<br>&nbsp;' : `${PP.md(w.a)}<br>–${PP.md(w.b)}`}</small></div>`).join('');
-  return `<div class="panel"><div class="ptitle">本月加班<small>依報工，僅供參考</small></div><div class="wks">${bars}</div></div>`;
+  return `<div class="panel"><div class="ptitle">本月加班<small>依報工，僅供參考・每人同一刻度</small></div><div class="wks">${bars}</div></div>`;
 }
 
 function workPanel(person, p, s) {
