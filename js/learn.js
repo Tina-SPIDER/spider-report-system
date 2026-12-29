@@ -8,14 +8,14 @@ window.Learn = { STUDY: "工作中學習", PROG: "製作程式" };
 Object.assign(window.I18N.zh, {
   ln_study_title: "工作中學習", ln_teacher: "跟的是哪位師傅（必選）", ln_pick: "請選擇", ln_what: "學的內容（選填）", ln_what_ph: "例：看師傅怎麼架夾具",
   ln_need_teacher: "請選師傅", ln_start: "開始學習", ln_end_study: "結束學習？（只記時間，不用填數量）",
-  ln_prog_btn: "💻 開始製作程式（電腦）", ln_prog_title: "結束製作程式", ln_file: "程式檔名／備註（選填）", ln_file_ph: "例：38607-OP1.NC 外徑粗車＋精車",
+  ln_prog_btn: "💻 開始製作程式（電腦）", ln_prog_title: "程式寫完了嗎？", ln_prog_yes: "寫完了，<br>結束", ln_prog_no: "還沒，<br>繼續計時", ln_file: "程式檔名／備註（選填）", ln_file_ph: "例：38607-OP1.NC 外徑粗車＋精車",
   ln_end: "結束", ln_cancel: "取消", ln_last_file: "上次程式檔", ln_prog_started: "已開始製作程式，機台那邊照常計時", ln_which_wo: "做哪一張工單的程式？", ln_tap_end: "點一下結束", ln_seg: "製作程式", ln_seg_on: "計時中", ln_seg_off: "點我開始", ln_prog_dup: "這張單的製作程式已經在計時了",
   ln_again_title: "這張單做過製作程式了", ln_again_q: "確定要再開始一次嗎？", ln_again_yes: "對，再做一次", ln_again_no: "按錯了，不要開始",
 });
 Object.assign(window.I18N.vi, {
   ln_study_title: "Học trong khi làm", ln_teacher: "Học theo thợ nào (bắt buộc)", ln_pick: "Chọn", ln_what: "Nội dung học (không bắt buộc)", ln_what_ph: "VD: xem thợ gá đồ gá",
   ln_need_teacher: "Hãy chọn thợ", ln_start: "Bắt đầu học", ln_end_study: "Kết thúc học? (chỉ tính giờ, không cần số lượng)",
-  ln_prog_btn: "💻 Bắt đầu viết chương trình (máy tính)", ln_prog_title: "Kết thúc viết chương trình", ln_file: "Tên file chương trình / ghi chú (không bắt buộc)", ln_file_ph: "VD: 38607-OP1.NC tiện thô + tinh",
+  ln_prog_btn: "💻 Bắt đầu viết chương trình (máy tính)", ln_prog_title: "Đã viết xong chương trình chưa?", ln_prog_yes: "Xong rồi,<br>kết thúc", ln_prog_no: "Chưa,<br>tính giờ tiếp", ln_file: "Tên file chương trình / ghi chú (không bắt buộc)", ln_file_ph: "VD: 38607-OP1.NC tiện thô + tinh",
   ln_end: "Kết thúc", ln_cancel: "Hủy", ln_last_file: "File chương trình lần trước", ln_prog_started: "Đã bắt đầu viết chương trình, máy vẫn tính giờ", ln_which_wo: "Viết chương trình cho lệnh nào?", ln_tap_end: "Bấm để kết thúc", ln_seg: "Viết CT", ln_seg_on: "Đang tính", ln_seg_off: "Bấm để bắt đầu", ln_prog_dup: "Chương trình của lệnh này đang tính giờ rồi",
   ln_again_title: "Lệnh này đã viết chương trình rồi", ln_again_q: "Chắc chắn bắt đầu lại?", ln_again_yes: "Đúng, làm lại", ln_again_no: "Bấm nhầm, không bắt đầu",
 });
@@ -23,7 +23,7 @@ Object.assign(window.I18N.vi, {
 (function () {
   const L = window.Learn;
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const foot = (ok) => `<div style="height:14px"></div><div class="row"><button type="button" class="btn ghost grow" data-no>${t("ln_cancel")}</button><button type="button" class="btn primary grow" data-ok>${ok}</button></div>`;
+  const foot = (ok, no) => `<div style="height:14px"></div><div class="row"><button type="button" class="btn ghost grow" data-no>${no || t("ln_cancel")}</button><button type="button" class="btn primary grow" data-ok>${ok}</button></div>`;
 
   L.isProg = (station) => String(station || "").startsWith(L.PROG + "-");
   L.is = (station) => station === L.STUDY || L.isProg(station);
@@ -66,10 +66,10 @@ Object.assign(window.I18N.vi, {
   L.end = function (job) {
     const study = job.station === L.STUDY;
     const c = Batch.modal(`
-      <h3>${study ? t("ln_end_study") : t("ln_prog_title") + "（" + esc(job.station.split("-")[1]) + "）"}</h3>
-      <p class="muted" style="margin:0 0 8px">${esc(job.work_order_no)}　${esc(study ? job.work_content || "" : "")}</p>
+      <h3>${study ? t("ln_end_study") : t("ln_prog_title")}</h3>
+      <p class="muted" style="margin:0 0 8px">${esc(job.work_order_no)}　${study ? esc(job.work_content || "") : t("ln_seg") + "（" + esc(job.station.split("-")[1]) + "）"}</p>
       ${study ? "" : `<label>${t("ln_file")}</label><input id="lnFile" maxlength="200" placeholder="${t("ln_file_ph")}" value="${esc(job.work_content || "")}">`}
-      ${foot(t("ln_end"))}`);
+      ${study ? foot(t("ln_end")) : foot(t("ln_prog_yes"), t("ln_prog_no"))}`);
     c.querySelector("[data-no]").onclick = Batch.close;
     c.querySelector("[data-ok]").onclick = () => {
       const content = study ? job.work_content : c.querySelector("#lnFile").value.trim();
