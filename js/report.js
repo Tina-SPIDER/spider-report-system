@@ -245,6 +245,7 @@ Report.setupTemp = function (no) {
 };
 
 Report.queryWo = async function (typing) {
+  Report._resume = null;                     // 改查別張單，就不再接上次的段
   const no = $("#inWoNo").value.trim();
   if (!no) return;
   const req = (Report._qReq = (Report._qReq || 0) + 1);
@@ -654,6 +655,13 @@ Report.startNow = App.once("startNow", "#btnStart", async function (station, mac
     const r = await sb.rpc("job_set_content", { p_job_id: data.id, p_text: content });
     if (r.error) toast(friendlyErr(r.error), "err");
   }
+  // 「繼續做」：接回上次收工時的那一段（同一張、同一站、同一台才接）
+  const rp = Report._resume; Report._resume = null;
+  let back = null;
+  if (rp && data && data.id && rp.phase !== 3 &&
+      rp.wo === Report.current.work_order_no && rp.station === station && rp.machine === machine) {
+    back = await Report.backToPhase(sb.rpc("job_set_phase", { p_job_id: data.id, p_phase: rp.phase }), rp.phase);
+  }
   // 記下是第幾道／這次是重工還是異常修整（欄位／函式還沒建時靜靜略過，不影響開工）
   let kindFail = false;
   const seq = Report.pickedSeq();
@@ -667,7 +675,8 @@ Report.startNow = App.once("startNow", "#btnStart", async function (station, mac
   }
   Report.lastMachine.set(machine);     // 下次自動帶這台
   Report._flashId = data && data.id;   // 新卡片高亮用
-  toast(t(kindFail ? "rp_kind_fail" : "ok"), kindFail ? "err" : "ok");
+  if (back && !kindFail) toast(back.text, back.type);
+  else toast(t(kindFail ? "rp_kind_fail" : "ok"), kindFail ? "err" : "ok");
   Report.stations = []; Report.machines = [];   // 下次重載（含剛新增的站/機台）
   await Report.ensureStations(); await Report.ensureMachines();
   Report.clearLookup();
@@ -1194,8 +1203,8 @@ Report.confirmFinish = App.once("endJob", "#btnFinConfirm", async function () {
 // ---------- 下班收工／繼續昨天的（2026-12-25） ----------
 // 下班按一下＝正常結束（填今天的數量和完成度）；隔天按「繼續」開一筆新的，時間分天算
 Report.CD_MARK = "【收工】";
-Object.assign(window.I18N.zh, { cd_btn: "下班收工（明天可繼續）", cd_title: "🌙 下班收工（填今天做的）", cd_resume_h: "收工了、還沒做完", cd_resume: "繼續做" });
-Object.assign(window.I18N.vi, { cd_btn: "Tan ca (mai làm tiếp)", cd_title: "🌙 Tan ca (nhập phần làm hôm nay)", cd_resume_h: "Đã tan ca, chưa làm xong", cd_resume: "Làm tiếp" });
+Object.assign(window.I18N.zh, { cd_btn: "下班收工（明天可繼續）", cd_title: "🌙 下班收工（填今天做的）", cd_resume_h: "收工了、還沒做完", cd_resume: "繼續做", cd_back: "接著上次的「{p}」繼續計時", cd_back_fail: "沒有接回「{p}」，請自己按那一段" });
+Object.assign(window.I18N.vi, { cd_btn: "Tan ca (mai làm tiếp)", cd_title: "🌙 Tan ca (nhập phần làm hôm nay)", cd_resume_h: "Đã tan ca, chưa làm xong", cd_resume: "Làm tiếp", cd_back: "Tiếp tục tính giờ ở bước「{p}」lần trước", cd_back_fail: "Chưa quay lại được bước「{p}」, hãy tự bấm bước đó" });
 
 Report.canCloseDay = (j) => j.station !== "巡檢" && j.station !== "協助生產管理" && !/^os_/.test(j.job_kind || "") && !(window.Learn && Learn.is(j.station));
 
@@ -1211,7 +1220,7 @@ Report.openCloseDay = function (id) {
 Report.loadResume = async function () {
   const box = $("#resumeList");
   const since = new Date(Date.now() - 7 * 864e5).toISOString();
-  const { data, error } = await sb.from("jobs").select("work_order_no,station,machine,route_seq,status,work_content,note,batch_id,progress_pct,start_at")
+  const { data, error } = await sb.from("jobs").select("work_order_no,station,machine,route_seq,status,work_content,note,batch_id,progress_pct,start_at,phase")
     .eq("employee_id", App.ME.id).neq("status", "void").gte("start_at", since).order("start_at", { ascending: false });
   if (error) return;
   const seen = new Set(), list = [];
@@ -1254,7 +1263,14 @@ Report.resumeDay = async function (j) {
   const mc = $("#selMachine");
   const m = j.machine && mc && [...mc.options].find((x) => x.value && x.value !== "__new__" && (x.value === j.machine || x.textContent === j.machine || String(j.machine).startsWith(x.value + "-")));
   if (m) mc.value = m.value;
+  Report._resume = m && j.phase != null ? { wo: j.work_order_no, station: j.station, machine: m.value, phase: j.phase } : null;
   await Report.start();
+};
+
+// 新開的報工一律從「來料檢查」開始，這裡換回上次那一段；沒換成功要講，讓他自己按
+Report.backToPhase = async function (call, phase) {
+  const { error } = await call;
+  return { text: t(error ? "cd_back_fail" : "cd_back", { p: t("bt_ph" + phase) }), type: error ? "err" : "ok" };
 };
 
 // 合併報工繼續做：同樣的工單、工站、機台開一批（只有自己，同事按「加入」）
@@ -1268,12 +1284,17 @@ Report.resumeBatch = App.once("resumeBatch", null, async function (j) {
     wos = wos.filter((w) => ok.includes(w));
     if (!wos.length) return;
   }
+  const { data: last } = await sb.from("job_batches").select("phase").eq("id", j.batch_id).maybeSingle();
   const { data, error } = await sb.rpc("batch_start", {
     p_station: j.station, p_machine: j.machine || null, p_wos: wos, p_members: [],
     p_trip: null, p_content: null, p_kinds: {}, p_seqs: seqs, p_phase: 0,
   });
   if (error) return toast(Batch.msg(error).text, "err");
   toast(t("bt_started", { no: data.batch_no }), "ok");
+  if (last && last.phase != null && data.phase === 3 && last.phase !== 3) {
+    const back = await Report.backToPhase(sb.rpc("batch_set_phase", { p_batch: data.id, p_phase: last.phase }), last.phase);
+    toast(back.text, back.type);
+  }
   await Batch.refreshMachines(); await Batch.load(); await Report.loadRunning();
   Home.toRun();
 });
