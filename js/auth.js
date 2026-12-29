@@ -338,7 +338,7 @@ App.net = function (ok) {
 
 // 同一筆報工（或同一張紅單）已經有待處理的申請
 App.appealDup = async function (row) {
-  const k = row.job_id ? "job_id" : row.red_ticket_id ? "red_ticket_id" : null;
+  const k = row.selfcheck_id ? "selfcheck_id" : row.job_id ? "job_id" : row.red_ticket_id ? "red_ticket_id" : null;
   if (!k) return false;
   const { data } = await sb.from("appeals").select("id").eq("employee_id", row.employee_id).eq("status", "待處理").eq(k, row[k]).limit(1);
   return !!(data && data.length);

@@ -55,18 +55,22 @@
   A1.open = async function (pre) {
     pre = pre || {};
     const since = new Date(Date.now() - 45 * 864e5);
-    const [jr, rr, ir] = await Promise.all([
+    const [jr, rr, ir, sr] = await Promise.all([
       sb.from("jobs").select("id,work_order_no,station,start_at,end_at,qty,status,batch_id").eq("employee_id", App.ME.id).neq("status", "void").gte("start_at", since.toISOString()).order("start_at").limit(400),
       sb.from("red_tickets").select("*").eq("target_id", App.ME.id).is("void_at", null).gte("created_at", since.toISOString()),
       sb.from("my_issues").select("*").eq("employee_id", App.ME.id),
+      sb.from("selfcheck_rejects").select("*").eq("prev_employee_id", App.ME.id).is("voided_at", null).gte("created_at", since.toISOString()),
     ]);
     const custOf = {};   // 每一筆後面帶客戶名稱，員工比較認得出是哪一件
-    const nos = [...new Set((jr.data || []).map((j) => j.work_order_no))];
+    const nos = [...new Set([...(jr.data || []), ...(sr.data || [])].map((j) => j.work_order_no))];
     if (nos.length) { const { data: wos } = await sb.from("work_orders").select("work_order_no,customer").in("work_order_no", nos); (wos || []).forEach((w) => (custOf[w.work_order_no] = w.customer)); }
     const cust = (no) => (custOf[no] ? "　" + esc(custOf[no]) : "");
     const jobs = jr.data || [], reds = rr.data || [], issues = (ir.data || []).filter((x) => x.kind !== "完成度未填");
+    // 前站未自主檢：下一站開工時回報「沒有做」，記在前一站的人身上（有開紅單的 ref 是 self:編號）
+    const scs = sr.data || [], scRed = (s) => reds.find((r) => r.ref === "self:" + s.id);
+    const scName = (s) => `${s.prev_seq ? s.prev_seq + " " : ""}${s.prev_station}`;
     const canRed = (r) => r && !r.appeal_at && window.Floor && new Date(new Date().setHours(0, 0, 0, 0)) <= Floor.deadline(r);
-    const days = [...new Set([...jobs.map((j) => ymd(j.start_at)), ...reds.map(redDay), ...issues.map((x) => String(x.work_date))])].sort().reverse();
+    const days = [...new Set([...jobs.map((j) => ymd(j.start_at)), ...reds.map(redDay), ...issues.map((x) => String(x.work_date)), ...scs.map((s) => ymd(s.created_at))])].sort().reverse();
 
     const f = { day: "", pick: "", reason: "", job: "", note: "", time: "" };
     // 從某張紅單／某個缺失點進來：直接帶到那一天
@@ -87,22 +91,25 @@
       const dayJobs = jobs.filter((j) => ymd(j.start_at) === f.day), dayReds = reds.filter((r) => redDay(r) === f.day);
       const shown = f.day && !days.slice(0, 14).includes(f.day) ? [f.day, ...days.slice(0, 14)] : days.slice(0, 14);
       let h = `<h3 style="margin:0 0 8px">${tx("title")}</h3><div style="font-weight:700">${tx("s1")}</div>
-        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${shown.map((d) => `<button type="button" class="btn small ghost" data-day="${d}" style="${f.day === d ? "border-color:#60a5fa;background:#1e3a5f" : ""}">${md(d)}${reds.some((r) => redDay(r) === d) ? " 🟥" : ""}${issues.some((x) => String(x.work_date) === d) ? " ⚠" : ""}</button>`).join("")}</div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${shown.map((d) => `<button type="button" class="btn small ghost" data-day="${d}" style="${f.day === d ? "border-color:#60a5fa;background:#1e3a5f" : ""}">${md(d)}${reds.some((r) => redDay(r) === d) ? " 🟥" : ""}${issues.some((x) => String(x.work_date) === d) || scs.some((s) => ymd(s.created_at) === d && !scRed(s)) ? " ⚠" : ""}</button>`).join("")}</div>
         <label style="display:block;font-size:13px;opacity:.7;margin-top:8px">${tx("other_day")}<input type="date" id="a1Day" max="${ymd(new Date())}" value="${f.day}" style="${inp}"></label>`;
       if (f.day) {
         h += `<div style="font-weight:700;margin-top:14px">${tx("s2")}</div>`;
         h += dayReds.map((r) => pickBtn(f.pick === "red:" + r.id, `data-pick="red:${r.id}"`, `🟥 ${esc(tx("red", { d: window.Floor ? Floor.desc(r) : r.description }))}<div style="font-size:12px;opacity:.7">${r.appeal_at ? tx("red_pend") : canRed(r) ? tx("red_open", { d: md(ymd(Floor.deadline(r))) }) : tx("red_over")}</div>`)).join("");
+        h += scs.filter((s) => ymd(s.created_at) === f.day && !scRed(s)).map((s) => pickBtn(f.pick === "sc:" + s.id, `data-pick="sc:${esc(s.id)}"`, `⚠ ${esc(MyStats.kindName(MyStats.SC_KIND))}　<b>${esc(s.work_order_no)}</b>${cust(s.work_order_no)}　${esc(scName(s))}`)).join("");
         h += dayJobs.map((j) => pickBtn(f.pick === j.id, `data-pick="${esc(j.id)}"`, jobLine(j) + (issueOf(j) ? ` <span class="badge warn">${esc(MyStats.kindName(issueOf(j).kind))}</span>` : ""))).join("");
         h += pickBtn(f.pick === "none", 'data-pick="none"', tx("none"));
       }
       const onRed = f.pick.startsWith("red:");
       const red = onRed ? reds.find((r) => "red:" + r.id === f.pick) : dayReds.find((r) => String(r.ref || "").startsWith("day:") || r.ref === "scrap:" + f.pick);
       const job = dayJobs.find((j) => j.id === (onRed ? f.job : f.pick));
-      const sc = job && issues.find((x) => x.kind === MyStats.SC_KIND && String(x.key || "").split("|")[1] === job.id);
+      const sc = onRed ? scs.find((s) => red && red.ref === "self:" + s.id) : f.pick.startsWith("sc:") ? scs.find((s) => "sc:" + s.id === f.pick)
+        : job && scs.find((s) => s.work_order_no === job.work_order_no && s.prev_station === job.station);
       let list = [];
       if (f.pick) {
         const redKinds = canRed(red) ? ["leave", "new", "other"] : [];
         if (f.pick === "none") list = ["add", ...(redKinds.length ? redKinds : ["other"])];
+        else if (sc && (onRed || f.pick.startsWith("sc:"))) list = ["sc", ...(onRed ? redKinds : [])];
         else if (onRed) list = [...(dayJobs.length ? ["end", "deny", "edit", "void"] : ["add"]), ...redKinds];
         else list = ["end", "deny", ...(sc ? ["sc"] : []), "edit", "void", "team", ...(redKinds.length ? redKinds : ["other"])];
         if (!App.POINTS) list = list.filter((k) => k !== "team");      // 點數關掉就沒有連坐
@@ -137,7 +144,7 @@
         if (!f.reason) return fail("e_reason");
         const isRedOnly = ["leave", "new"].includes(f.reason) || (f.reason === "other" && canRed(red));
         const theJob = dayJobs.find((j) => j.id === (onRed ? f.job : f.pick));
-        if (["end", "deny", "sc", "edit", "void", "team"].includes(f.reason) && !theJob) return fail("e_job");
+        if (["end", "deny", "edit", "void", "team"].includes(f.reason) && !theJob) return fail("e_job");
         if (f.reason === "add") { m.remove(); return MyStats.openCorrect(null, A1.after); }
         if (f.reason === "edit" || f.reason === "void") {
           m.remove();
@@ -159,7 +166,13 @@
           actual_end: f.reason === "end" ? new Date(q("#a1Time").value).toISOString() : null,
         };
         if (isRedOnly) row.red_ticket_id = red.id;
-        if (f.reason === "sc") row.selfcheck_id = String(sc.key).split("|")[2] || null;
+        if (f.reason === "sc") {      // 只跟這筆自主檢缺失有關：不帶日期和報工，才不會連到同一天別的紅單
+          const sr1 = scRed(sc);
+          if (sr1 && sr1.appeal_at) return fail("e_closed");
+          Object.assign(row, { selfcheck_id: sc.id, work_date: null, job_id: null, work_order_no: sc.work_order_no, station: scName(sc),
+            item: `${MyStats.kindName(MyStats.SC_KIND)}　${md(ymd(sc.created_at))}　${sc.work_order_no} ${scName(sc)}` });
+          if (canRed(sr1)) row.red_ticket_id = sr1.id;
+        }
         ev.target.disabled = true;
         let dup = await App.appealDup(row);
         if (!dup && f.reason === "end" && theJob.batch_id) {      // 同一批的別張已經送過改時間

@@ -162,11 +162,17 @@ Report.noMachine = function (station) {
   const st = window.Batch && Batch.canon ? Batch.canon(station) : station;
   return /^畫圖/.test(st) || Report.NO_MACHINE.includes(st);
 };
+// 目前選到的那一道途程（同站名多道時，以代碼為準）
+Report.routeOf = function (station) {
+  const rs = Report._routes || [];
+  return rs.find((r) => String(r.seq) === String(Report.pickedSeq()) && r.station === station) || rs.find((r) => r.station === station);
+};
 Report.toggleMachine = function () {
   const box = $("#machineBox"), sel = $("#selStation");
   if (!box || !sel) return;
   const st = sel.value === "__new__" ? $("#selNewStation").value : sel.value;
-  box.classList.toggle("hide", Report.noMachine(st));
+  const os = (Report.routeOf(st) || {}).station_type === "加工戶";      // 委外站不用選機台
+  box.classList.toggle("hide", os || Report.noMachine(st));
 };
 
 // 臨時工單的站別清單（使用者指定的固定順序，含畫圖／開單等前段作業）
@@ -576,8 +582,7 @@ Report.start = async function () {
   }
   if (window.Learn && Learn.isProg(station)) return (await Learn.confirmAgain(Report.current.work_order_no, station)) ? Report.startNow(station, null, null) : undefined;
   // 委外站（加工戶）：不用選機台，改問是「送出」還是「取回」這一趟
-  const _route = (Report._routes || []).find((r) => String(r.seq) === String(Report.pickedSeq()) && r.station === station)
-    || (Report._routes || []).find((r) => r.station === station);
+  const _route = Report.routeOf(station);
   if (_route && _route.station_type === "加工戶") return Report.askOsTrip(station, _route);
   const noMc = Report.noMachine(station);
   let machine = noMc ? null : $("#selMachine").value;
@@ -769,7 +774,7 @@ Report.renderRunning = function () {
       : j.job_kind === "touchup" ? ` <span class="badge warn">🔧 ${t("kind_touch")}</span>`
       : j.job_kind === "other" ? ` <span class="badge warn">📝 ${t("kind_other")}</span>`
       : j.job_kind === "os_send" ? ` <span class="badge warn">🚚 ${t("os_k_send")}</span>`
-      : j.job_kind === "os_back" ? ` <span class="badge warn">📥 ${t("os_k_back")}</span>` : "";
+      : j.job_kind === "os_back" ? ` <span class="badge warn">📥 ${t("os_trip_back")}</span>` : "";
     const flash = (Report._flashId && j.id === Report._flashId) ? " flash" : "";
     const _dp = (Report.routeDraw || {})[j.work_order_no + "|" + j.station];
     const drawBtn = `<button class="btn" data-act="drawing" data-draw="${_dp ? String(_dp).replace(/"/g, "&quot;") : ""}" data-dtitle="📐 ${String(stBase).replace(/"/g, "&quot;")} ${t("drawing")}">${t("drawing")}</button>`;
@@ -1175,7 +1180,7 @@ Report.confirmFinish = App.once("endJob", "#btnFinConfirm", async function () {
   const workContent = Report._closeDay
     ? (Report._finPct === 100 ? typedWork || "下班收工" : Report.CD_MARK + typedWork)
     : typedWork || null;
-  const { data, error } = await sb.rpc("end_job", {
+  const { error } = await sb.rpc("end_job", {
     p_job_id: id, p_qty: qty, p_scrap: scrap, p_note: note, p_work_content: workContent,
   });
   if (error) {
@@ -1192,10 +1197,9 @@ Report.confirmFinish = App.once("endJob", "#btnFinConfirm", async function () {
   if (Report._photo) Report._photo.send({ job_id: id, work_order_no: zj ? zj.work_order_no : null });   // 不等它，網路慢也不卡住
   // 完成度另外寫；等它寫完再刷新畫面，失敗也不影響報工本身
   await sb.rpc("set_job_progress", { p_job_id: id, p_pct: Report._finPct }).then(() => {}, () => {});
-  const st = data ? data.status : "";
   // 不直接關視窗，改成問要不要再開一單——現場常常一張接一張
   $("#finForm").classList.add("hide");
-  $("#finDoneMsg").textContent = t("fin_qty_done", { n: qty }) + (st ? `　（${st}）` : "");
+  $("#finDoneMsg").textContent = t("fin_qty_done", { n: qty });
   $("#finDone").classList.remove("hide");
   Report.offerClose((Report.jobs || []).find((j) => j.id === id), Report._finPct);
   await Report.loadRunning();
