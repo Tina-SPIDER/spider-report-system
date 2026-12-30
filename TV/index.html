@@ -776,7 +776,12 @@ async function loadShipped(P) {
     (data || []).forEach((w) => out.push([w.work_order_no, w.due_date, w.shipped_at]));
     if (!data || data.length < 1000) break;
   }
-  return out;
+  // 只算生產排程表月份分頁上的單（跟 /QC 同一份清單）；還沒有清單時照舊算所有出貨單
+  const { data: lists, error: e2 } = await sb.from('deliv_list').select('month,wos');
+  if (e2 && !['42P01', 'PGRST205'].includes(e2.code)) throw e2;
+  if (!lists || !lists.length) return out;
+  const first = lists.map((x) => x.month).sort()[0], set = new Set(lists.flatMap((x) => x.wos));
+  return out.filter(([no, , ship]) => ship.slice(0, 7) < first || set.has(no));
 }
 // 整天沒報工要排除的：到職前、免報工、請假申訴通過的那幾天
 async function loadAbsentInfo(P) {

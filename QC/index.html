@@ -606,6 +606,9 @@ function liveStore(){
       for(;;){ const d=chk(await sb.from('work_orders').select('customer').not('customer','is',null).order('work_order_no').range(i,i+999)); out=out.concat(d); if(d.length<1000) break; i+=1000; }
       const c={}; out.forEach(r=>{ const k=String(r.customer).trim(); if(k) c[k]=(c[k]||0)+1; });
       return Object.entries(c).map(([customer,n])=>({customer,n})); },
+    /* 生產排程表月份分頁上的工單：[{month:'2026-12', wos:[…]}]；資料表還沒建（沒跑 _live_v168_deliv_list.sql）時回傳 [] */
+    async delivList(){ const {data,error}=await sb.from('deliv_list').select('month,wos');
+      if(error){ if(error.code==='42P01'||error.code==='PGRST205') return []; throw error; } return data; },
     async insert(o){ chk(await sb.from(TABLE).insert(o)); },
     async bulk(list){ for(let i=0;i<list.length;i+=200) chk(await sb.from(TABLE).insert(list.slice(i,i+200))); },
     async update(id,o){ chk(await sb.from(TABLE).update(o).eq('id',id)); },
@@ -648,6 +651,7 @@ function demoStore(){
     async all(){ return rows.map(r=>({...r})); },
     async workOrders(){ return wos.map(w=>({...w})); },
     async woCustomers(){ return {}; },
+    async delivList(){ return []; },
     async routeStations(wo){ return /^38/.test(wo) ? ['傳統車床','CNC車床加工','線切割','拋光','品包'] : []; },
     async sensCustomers(){ return [...sens]; },
     async setSensCustomers(add, del){ add.forEach(c=>sens.add(c)); del.forEach(c=>sens.delete(c)); },
@@ -673,6 +677,12 @@ const Store = DEMO ? demoStore() : liveStore();
 const woTeam = t => { const m = String(t || '').trim().toUpperCase().match(/^([AB])/); return m ? m[1] + '隊' : '全廠'; };
 // 客戶名比對：去掉空白與括號、英文轉大寫（「ROYU菲律賓」＝「ROYU(菲律賓)」）
 const custKey = c => String(c || '').replace(/[\s()（）\[\]【】]/g, '').toUpperCase();
+// 達交率只算生產排程表月份分頁上的單；最早那個分頁之前的月份沒有清單，照舊算所有出貨單
+function onSheet(wos, lists){
+  if(!lists.length) return wos;
+  const first=lists.map(x=>x.month).sort()[0], set=new Set(lists.flatMap(x=>x.wos));
+  return wos.filter(w=>String(w.shipped_at||'').slice(0,7)<first || set.has(w.work_order_no));
+}
 let SENS = null;   // 敏感單客戶名單（null＝資料表還沒建）
 // 巡檢表的工單號常帶分號（38666-1、38619-1-2-3），找不到就用前面的主工單號
 const baseWo = no => String(no || '').trim().replace(/(-\d+)+$/, '');
@@ -797,7 +807,7 @@ async function load(){
     if(CAN.mgr){ [EMPS,MEMBERS]=await Promise.all([Store.employees(),Store.members()]); }
   }catch(e){ NOTICE.err=errText(e); }
   const first=ins.reduce((m,x)=>x.insp_date<m?x.insp_date:m,'9999-12-31');
-  if(ins.length){ try{ wos=await Store.workOrders(first.slice(0,8)+'01', isoOf(new Date())); }catch(e){ NOTICE.deliv='讀不到報工 APP 的工單交期／出貨資料（'+errText(e)+'），達交率暫時無法計算'; } }
+  if(ins.length){ try{ wos=onSheet(await Store.workOrders(first.slice(0,8)+'01', isoOf(new Date())), await Store.delivList()); }catch(e){ NOTICE.deliv='讀不到報工 APP 的工單交期／出貨資料（'+errText(e)+'），達交率暫時無法計算'; } }
   try{ SENS=await Store.sensCustomers(); }catch(e){ SENS=[]; }
   let woCust={}; try{ woCust=await Store.woCustomers([...new Set(ins.flatMap(x=>{ const n=String(x.work_order||'').trim(); return n?[n,baseWo(n)]:[]; }))]); }
   catch(e){ NOTICE.deliv=NOTICE.deliv||'讀不到工單客戶（'+errText(e)+'），敏感單暫時照巡檢表的標記計算'; }
@@ -1139,7 +1149,7 @@ function render() {
       </div>
       ${ringSvg(passRate, passRate !== null && passRate >= TARGETS.QUALITY ? '#10b981' : '#ef4444')}
     </div>
-    <div class="kpi-card" onclick="showDetail('工單準時達交率說明', '<div>目標達交率 <strong>80.0%</strong>。目前準時 <strong>${s.actOrd}</strong> 張 / 出貨 <strong>${s.expOrd}</strong> 張。</div><div style=&quot;margin-top:6px;color:#cbd5e1;&quot;>資料來源：報工 APP。算法同電視牆：這段期間出貨的工單（不管交期在哪個月）裡，出貨日不晚於原始交期＝準時（改過交期仍看原始交期）。還沒出貨的不算。隊別看工單的負責組別（主管在試算表改的優先，其次是 ERP 加工製程單的「組別」欄）；沒有組別的工單只算進全廠合計。</div>' + CURRENT_GAP_HTML)">
+    <div class="kpi-card" onclick="showDetail('工單準時達交率說明', '<div>目標達交率 <strong>80.0%</strong>。目前準時 <strong>${s.actOrd}</strong> 張 / 出貨 <strong>${s.expOrd}</strong> 張。</div><div style=&quot;margin-top:6px;color:#cbd5e1;&quot;>資料來源：報工 APP。算法同電視牆：只算生產排程表月份分頁上的單（12 月起），這段期間出貨的裡面，出貨日不晚於原始交期＝準時（改過交期仍看原始交期）。還沒出貨的不算。隊別看工單的負責組別（主管在試算表改的優先，其次是 ERP 加工製程單的「組別」欄）；沒有組別的工單只算進全廠合計。</div>' + CURRENT_GAP_HTML)">
       <div>
         <div class="kpi-title">工單準時達交率</div>
         <div class="kpi-val ${delivRate === null ? 'muted' : ''}">${delivRate !== null ? delivRate.toFixed(2) + '%' : '—'}</div>
