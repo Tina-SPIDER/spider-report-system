@@ -62,6 +62,13 @@
   .qty{display:inline-block}.dates .full{grid-column:1/-1}
   article .next{font-size:22px;font-weight:900}
   .wide{width:min(1240px,calc(100vw - 24px))}.wide .scroll{max-height:60vh;overflow:auto;margin:10px 0}.wide .acts.one{grid-template-columns:minmax(0,220px);justify-content:end}
+  .log{display:block;width:100%;min-height:52px;margin-top:12px;border:0;border-radius:8px;background:var(--bar);color:#fff;font-size:21px;font-weight:800}
+  .log.alt{min-height:44px;margin-top:8px;border:1px solid currentColor;background:none;color:inherit;font-size:18px}
+  .log.alt:hover{background:var(--text);color:#fff}
+  .log:hover{background:var(--text)}
+  .note{position:fixed;left:50%;bottom:24px;z-index:6;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 24px);padding:14px 24px;border-radius:10px;background:var(--text);color:#fff;font-weight:700}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:0 12px;align-items:end}
+  #lInfo{margin-top:14px;font-weight:700}
   .all{display:block;width:100%;margin:0 0 12px;padding:8px}
   .picking{padding-bottom:110px}
   .picking article.can{cursor:pointer}.picking article.off{opacity:.4}
@@ -168,10 +175,29 @@
   <div class="acts"><button type="button" id="pCancel">取消</button><button type="button" class="main" id="pSave">儲存</button></div>
 </dialog>
 
+<dialog id="logDlg" aria-labelledby="lTitle">
+  <h2 id="lTitle"></h2>
+  <p id="lWho" class="muted"></p>
+  <div class="two" id="lSentBox">
+    <label>哪天送出<input type="date" id="lSent"></label>
+    <label>送出數量<input type="number" id="lSentQty" min="0" step="any" inputmode="decimal"></label>
+  </div>
+  <label><span id="lDayText"></span><input type="date" id="lDay"></label>
+  <div class="two">
+    <label><span id="lQtyText"></span><input type="number" id="lQty" min="0" step="any" inputmode="decimal"></label>
+    <label id="lNgBox">不良數量<input type="number" id="lNg" min="0" step="any" inputmode="decimal"></label>
+    <label id="lDueBox">預計哪天回廠<input type="date" id="lDue"></label>
+  </div>
+  <div id="lInfo"></div>
+  <p id="lErr" class="err" role="alert"></p>
+  <div class="acts"><button type="button" id="lCancel">取消</button><button type="button" class="main" id="lSave"></button></div>
+</dialog>
+<div class="note hide" id="note" role="status"></div>
+
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="/js/config.js?v=124"></script>
-<script src="/OS/rules.js?v=3"></script>
-<script src="/OS/demo.js?v=3"></script>
-<script src="/OS/board.js?v=3"></script>
+<script src="/OS/rules.js?v=4"></script>
+<script src="/OS/demo.js?v=4"></script>
+<script src="/OS/board.js?v=4"></script>
 </body>
 </html>

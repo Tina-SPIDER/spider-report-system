@@ -113,6 +113,10 @@
       (r.times ? `<small>改過 ${r.times} 次</small>` : "");
   }
 
+  // 卡片下面的大按鈕：還沒送的「登記已送出」，在廠商的「登記已回廠」
+  const logBtn = (r) => !canEdit || picking || r.stage === "back" ? "" : `<button class="log" data-log="${key(r)}">${r.stage === "out" ? "登記已回廠" : "登記已送出"}</button>` +
+    (r.stage === "out" ? "" : `<button class="log alt" data-both="${key(r)}">沒登記送出，但已經回廠</button>`);
+
   function render() {
     renderFilters();
     const rows = VIEW.rows.filter(hit).sort(urgent);
@@ -139,12 +143,12 @@
     $("lanes").innerHTML = Object.keys(NAME).map((k) => [k, F[k].filter((r) => only.has(r))]).map(([k, a]) => `<section><h2>${NAME[k]}<b>${a.length}</b></h2>${picking && a.some(can) ? `<button class="btn all" data-all="${k}">${a.every(on) ? "這一欄全部取消" : "這一欄全選"}</button>` : ""}${a.map((r) => `<article data-key="${key(r)}" class="${level(r)} ${picking ? (can(r) ? "can" : "off") : ""} ${on(r) ? "sel" : ""}">
         <div class="top"><b>${picking && can(r) ? `<input type="checkbox" aria-label="選 ${esc(r.wo)}" ${on(r) ? "checked" : ""}>` : ""}${esc(r.wo)}</b><span>${status(r)}</span></div>
         <p>${esc(r.cust)}　${esc(r.name)}</p>${vendorLine(r)}${r.next ? `<p class="next">下一站：${esc(r.next)}</p>` : ""}
-        <div class="dates"><span>${k === "out" || k === "back" ? "回廠" : "送出"}<br>${k === "out" || k === "back" ? backCell(r) : sendCell(r)}</span><span>廠內交期<br>${md(r.due)}</span><span class="full">${spareText(r)}${bufTag(r)}</span></div></article>`).join("") || "<p>目前沒有</p>"}</section>`).join("");
+        <div class="dates"><span>${k === "out" || k === "back" ? "回廠" : "送出"}<br>${k === "out" || k === "back" ? backCell(r) : sendCell(r)}</span><span>廠內交期<br>${md(r.due)}</span><span class="full">${spareText(r)}${bufTag(r)}</span></div>${logBtn(r)}</article>`).join("") || "<p>目前沒有</p>"}</section>`).join("");
 
     const u = VIEW.unlogged.filter(hit);
     $("unlogged").className = u.length ? "" : "hide";
-    $("unlogged").innerHTML = `<summary>有 ${u.length} 筆後面已經在做，但委外沒登記，請確認</summary><div class="scroll"><table><tr><th>工單號碼</th><th>客戶</th><th>品名</th><th>廠商</th><th>廠內交期</th></tr>` +
-      u.map((r) => `<tr><td><b>${esc(r.wo)}</b></td><td>${esc(r.cust)}</td><td>${esc(r.name)}</td><td>${esc(r.vendor)}</td><td>${md(r.due)}</td></tr>`).join("") + `</table></div>`;
+    $("unlogged").innerHTML = `<summary>有 ${u.length} 筆後面已經在做，但委外沒登記，請確認</summary><div class="scroll"><table><tr><th>工單號碼</th><th>客戶</th><th>品名</th><th>廠商</th><th>廠內交期</th>${canEdit ? "<th></th>" : ""}</tr>` +
+      u.map((r) => `<tr><td><b>${esc(r.wo)}</b></td><td>${esc(r.cust)}</td><td>${esc(r.name)}</td><td>${esc(r.vendor)}</td><td>${md(r.due)}</td>${canEdit ? `<td><button class="btn" data-both="${key(r)}">補登送出和回廠</button></td>` : ""}</tr>`).join("") + `</table></div>`;
 
     const names = [...new Set(Object.keys(VIEW.vendors).concat(VIEW.rows.map((r) => r.vendor), VIEW.unlogged.map((r) => r.vendor), Object.keys(VIEW.info)))];
     const days = (n) => (n == null ? "—" : n + " 天"), gap = (v) => { const g = v.promDays == null ? null : Math.round((v.realDays - v.promDays) * 10) / 10; return g == null ? "—" : g > 0 ? `慢 ${g} 天` : g < 0 ? `快 ${-g} 天` : "一樣"; };
@@ -242,7 +246,7 @@
     const d = $("pDate").value, bad = (s) => { $("pErr").textContent = s; }, all = targets();
     if (!all.length) return bad("剛剛有變動，請關掉重新選");
     if (!d) return bad("請選日期");
-    if (d < today) return bad(planning.kind === "plan" ? "不能排過去的日期。如果已經送出，請改用「登記送出」" : "不能填過去的日期。如果已經回廠，請改用「登記回廠」");
+    if (d < today) return bad(planning.kind === "plan" ? "不能排過去的日期。如果已經送出，請按卡片上的「登記已送出」" : "不能填過去的日期。如果已經回廠，請按卡片上的「已回廠」");
     const rows = all.filter((r) => oldDate(r) !== d);                // 本來就是這天的不用再存
     if (!rows.length) return bad("日期跟原本一樣");
     const why = $("pWhy").value === "其他" ? $("pOther").value.trim() : $("pWhy").value;
@@ -288,6 +292,94 @@
   $("pWhy").onchange = () => $("pOther").classList.toggle("hide", $("pWhy").value !== "其他");
   $("pSave").onclick = savePlan;
   $("pCancel").onclick = () => $("planDlg").close();
+
+  // ---------- 登記已送出、已回廠（用後台「委外追蹤」同一組 os_send／os_back） ----------
+  let logging = null, noteTimer = 0;                                // { key, back 要填回廠, both 送出和回廠一起補 }
+  const logRow = (k) => rowOf(k) || VIEW.unlogged.find((r) => r.wo + "|" + r.seq === k);
+  function openLog(k, both) {
+    const r = logRow(k);
+    if (!r) return;
+    const back = both || r.stage === "out", all = r.sentQty ?? r.qty;
+    logging = { key: k, back, both };
+    $("lTitle").textContent = both ? "補登送出和回廠" : back ? "登記已回廠" : "登記已送出";
+    $("lWho").textContent = `${r.wo}　${r.cust}　${r.name}　${back ? "←" : "→"}　${r.vendor}`;
+    $("lDayText").textContent = back ? "哪天回廠" : "哪天送出";
+    $("lDay").value = $("lDay").max = today; $("lDay").min = back && !both ? r.sentAt : "";
+    $("lSentBox").classList.toggle("hide", !both); $("lSent").value = $("lSentQty").value = ""; $("lSent").max = today;
+    if (both) { $("lDay").value = ""; $("lSentQty").value = all || ""; }
+    $("lQtyText").textContent = back ? "良品數量（不含不良）" : "送出數量";
+    $("lQty").value = all || ""; $("lNg").value = 0; $("lDue").value = r.dueBack || ""; $("lDue").min = today;
+    $("lNgBox").classList.toggle("hide", !back); $("lDueBox").classList.toggle("hide", back);
+    $("lErr").textContent = ""; $("lSave").textContent = both ? "確定補登" : back ? "確定已回廠" : "確定已送出";
+    showLog(); $("logDlg").showModal();
+  }
+  const num = (id) => ($(id).value.trim() === "" ? NaN : Number($(id).value));
+  // 填的時候馬上看到數量差多少、來不來得及
+  function showLog() {
+    const r = logging && logRow(logging.key);
+    if (!r) return;
+    if (logging.back) {
+      const sent = logging.both ? (num("lSentQty") >= 0 ? num("lSentQty") : null) : r.sentQty;
+      const warn = R.qtyCheck({ stage: "back", sentQty: sent, backQty: num("lQty") || 0, ngQty: num("lNg") || 0 });
+      $("lInfo").innerHTML = (sent == null ? (logging.both ? "請填送出數量" : "送出時沒有填數量，不能比對") : `送出 ${sent} 件，${warn ? red(warn) : "數量正確"}`) +
+        (/短少/.test(warn) ? "<br>如果還有一部分在廠商，請等全部回來再按" : "") +
+        (logging.both ? `<br><span class="muted">日期會算進廠商的加工天數，不確定請先問廠商或看送貨單，不要用猜的</span>` : "");
+    } else {
+      const d = $("lDue").value;
+      $("lInfo").innerHTML = d ? `廠內交期 ${md(r.due)}　${bufTag({ buf: R.buffer(r, d) })}` : `<span class="muted">還沒問到廠商可以先空著，卡片會提醒「沒有回廠日」</span>`;
+    }
+  }
+  function note(s) {
+    $("note").textContent = s; $("note").classList.remove("hide");
+    clearTimeout(noteTimer); noteTimer = setTimeout(() => $("note").classList.add("hide"), 7000);
+  }
+  async function saveLog() {
+    const { key: k, back, both } = logging, r = logRow(k), bad = (s) => { $("lErr").textContent = s; };
+    if (!r || (r.stage === "out") !== (back && !both) || r.stage === "back") return bad("這張剛剛有人改過，請關掉重新看");
+    const day = $("lDay").value, qty = num("lQty"), ng = back ? num("lNg") : 0, due = $("lDue").value || null;
+    const sentDay = both ? $("lSent").value : r.sentAt, sentQty = num("lSentQty");
+    if (both && !sentDay) return bad("請選哪天送出");
+    if (!day) return bad(both ? "請選哪天回廠" : "請選日期");
+    if (day > today || (both && sentDay > today)) return bad("不能填未來的日期");
+    if (back && day < sentDay) return bad(`回廠日不能早於送出日 ${md(sentDay)}`);
+    if (both && !(sentQty > 0)) return bad("請填正確的送出數量");
+    if (!(qty >= 0) || !(ng >= 0) || !(qty + ng > 0)) return bad("請填正確的數量");
+    if (!back && due && due < day) return bad("預計回廠日不能早於送出日");
+    $("lSave").disabled = $("lCancel").disabled = true;
+    let error = null, sentDone = false;
+    if (DEMO) {
+      Object.assign(DATA.routes.find((x) => x.work_order_no === r.wo && String(x.seq) === String(r.seq)),
+        both ? { sent_at: sentDay, sent_qty: sentQty, back_at: day, back_qty: qty, back_ng: ng } : back ? { back_at: day, back_qty: qty, back_ng: ng } : { sent_at: day, sent_qty: qty, due_back: due });
+    } else {
+      try {
+        // 先看一次最新狀態，免得蓋掉別人剛登記的
+        const now = await sb.from("work_order_routes").select("sent_at,back_at").eq("work_order_no", r.wo).eq("seq", r.seq).maybeSingle();
+        if (now.error) throw now.error;
+        if (!now.data || now.data.back_at || !!now.data.sent_at !== (back && !both)) throw new Error("這張剛剛有人登記過了，請關掉後按「重新整理」");
+        if (both) {                                                  // 先補送出，再登記回廠
+          const first = await sb.rpc("os_send", { p_wo: r.wo, p_seq: r.seq, p_sent_at: sentDay, p_qty: sentQty, p_due_back: null });
+          if (first.error) throw first.error;
+          sentDone = true;
+        }
+        ({ error } = back
+          ? await sb.rpc("os_back", { p_wo: r.wo, p_seq: r.seq, p_back_at: day, p_qty: qty, p_ng: ng })
+          : await sb.rpc("os_send", { p_wo: r.wo, p_seq: r.seq, p_sent_at: day, p_qty: qty, p_due_back: due }));
+      } catch (e) { error = e; }
+    }
+    $("lSave").disabled = $("lCancel").disabled = false;
+    if (error && sentDone) {                                         // 只存到送出：卡片改到「廠商加工中」，回廠再按一次就好
+      await load();
+      return bad("送出已補好，回廠沒有存成功。請關掉後，到「廠商加工中」找這張按「登記已回廠」");
+    }
+    if (error) return bad("沒有存成功：" + (error.message || "連線失敗"));
+    $("logDlg").close(); editing = null;
+    if (DEMO) { VIEW = R.build(DATA, today); render(); } else await load();
+    const now = rowOf(k);
+    note(`${r.wo} 已${both ? "補登送出和回廠" : back ? "登記回廠" : "登記送出"}，` + (now ? `移到「${NAME[now.stage]}」` : "後面沒有等著開工的廠內站，所以不再列在看板"));
+  }
+  ["lSent", "lSentQty", "lDay", "lQty", "lNg", "lDue"].forEach((id) => { $(id).oninput = showLog; });
+  $("lSave").onclick = saveLog;
+  $("lCancel").onclick = () => $("logDlg").close();
 
   // ---------- 廠商聯絡方式：滑鼠移上去先看，點一下固定 ----------
   let telName = "", telPin = false, telTimer = 0;
@@ -349,6 +441,8 @@
     else if (b.dataset.fk != null) { fKind = b.dataset.fk; fVendor = ""; editing = null; render(); }
     else if (b.dataset.fv != null) { fVendor = b.dataset.fv; editing = null; render(); }
     else if (b.dataset.ven) openVendor(b.dataset.ven);
+    else if (b.dataset.log) openLog(b.dataset.log, false);
+    else if (b.dataset.both) openLog(b.dataset.both, true);
     else if (b.dataset.plan) openPlan("plan", [b.dataset.plan]);
     else if (b.dataset.edit) { editing = b.dataset.edit; render(); }
     else if (b.dataset.cancel) { editing = null; render(); }
