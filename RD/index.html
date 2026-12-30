@@ -7,9 +7,9 @@
 <title>SPiDER 通產工業｜RD 產能負荷</title>
 <style>
 :root{--bg:#123a7a;--card:#1f56ab;--in:#153f83;--soft:#5b93e6;--text:#fff;--text2:#e3edfb;--zero:#a9c5ee;--cyan:#5fd4ff;color-scheme:dark}
-html{font-size:min(1vw,1.778vh)}
+html{font-size:min(1vw,2.1vh)}
 *{box-sizing:border-box}
-body{margin:0;padding:1.2rem 2rem;background:var(--bg);color:var(--text);font:500 1.25rem/1.4 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
+body{margin:0;padding:1rem 1.6rem;background:var(--bg);color:var(--text);font:500 1.25rem/1.4 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
 header{display:flex;align-items:center;gap:1.5rem;margin-bottom:1rem}
 /* 白底黑字的 LOGO 反白後疊在深色底上，白底會消失（跟 /QC 一樣） */
 .logo{flex:none;align-self:center;height:5.8rem;width:auto;margin:0 0 -.5rem -.4rem;filter:invert(1);mix-blend-mode:screen}
@@ -34,7 +34,8 @@ header span{font-size:1.5rem;font-weight:700}header #at{margin-left:auto;font-si
 .p small{display:block;font-size:1.25rem;font-weight:700;color:var(--text2)}
 .hot{color:#ffd0d2!important}
 .cap{margin:.9rem 0 .5rem;font-size:1.9rem;font-weight:800}
-.ts{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.65rem}
+.b .pn{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:normal;overflow-wrap:anywhere;font-size:1.25rem;font-weight:700}
+.ts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.65rem}
 .b{padding:.45rem .9rem .5rem;border-radius:.8rem;min-width:0}
 .b:hover,.b:focus-visible{outline:.2rem solid #fff;outline-offset:.1rem}
 .b b{display:flex;align-items:flex-end;height:3.9rem;font-size:4rem;line-height:3.9rem;font-weight:900;font-variant-numeric:tabular-nums}
@@ -75,7 +76,7 @@ details[open] .wo::before{transform:rotate(135deg)}
 @media (max-width:820px) and (orientation:portrait),(max-width:600px){
   html{font-size:12.5px}body{padding:1.2rem}header{flex-wrap:wrap;gap:.2rem 1.2rem}header #at{margin:0;flex:1}.panel{margin-top:2rem;max-width:none}
   #fill{flex:1 1 100%;order:1;margin-top:.5rem;padding:.7rem;text-align:center;font-size:1.4rem}.people{grid-template-columns:minmax(0,1fr);gap:.8rem}.p dd{font-size:2.6rem}
-  .ts{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ts{grid-template-columns:repeat(2,minmax(0,1fr))}.b{padding:.45rem .7rem .5rem}.b strong{font-size:1.5rem;gap:.2rem}.b em{font-size:1.1rem}
   .h{display:none}.r{grid-template-columns:repeat(4,1fr);gap:.3rem .5rem}
   .row>.r{padding:.8rem 0}.r>.wo,.r>.what,.r>.due{grid-column:1/-1}.r>.what,.r>.due{padding-left:1.4rem}
   .r>.what{order:-2}.r>.wo{order:-3}.r>.due{order:-1}.r>.n{text-align:center}.r>.n::before{content:attr(data-l);display:block;font-size:1.15rem;font-weight:500;color:var(--text2)}
@@ -102,21 +103,58 @@ details[open] .wo::before{transform:rotate(135deg)}
 #pop{background:#4a4c55;color:#fff;box-shadow:0 .4rem 1.4rem #35343a55}
 #list>section,.p,.panel{box-shadow:0 .1rem .5rem #35343a14}
 .panel input{border-color:#a59c91}
+/* 上面兩個切換按鈕 */
+header{gap:1.1rem}h1{font-size:2.1rem;white-space:nowrap}header span,header #at{white-space:nowrap}
+.tabs{display:flex;gap:.5rem;align-self:center}.tabs[hidden]{display:none}
+.tabs button{padding:.4rem 1.1rem;border:.15rem solid var(--soft);border-radius:.8rem;background:var(--card);color:var(--text2);font:inherit;font-size:1.45rem;white-space:nowrap;font-weight:800;cursor:pointer}
+.tabs button:hover{background:#edf0f1}.tabs button[aria-pressed=true]{background:#566d80;border-color:#566d80;color:#fff}
+.tabs button:focus-visible{outline:.2rem solid #35343a;outline-offset:.15rem}
+/* 工時分析：畫面由 /js/rdload.js 產生，這裡只換成看板的字級和顏色 */
+#time{--primary:#566d80;--txt:var(--text);--muted:var(--text2);--line:var(--soft);--card2:#edf0f1}
+#time .muted{color:var(--text2)}
+#time #view-rdload .card{padding:1rem 1.3rem;border:.15rem solid var(--soft);border-radius:.9rem;background:var(--card)}
+#time #view-rdload .rd-bar{gap:.6rem;margin-bottom:.8rem}#time #view-rdload .rd-pick{gap:.4rem}
+#time #view-rdload .btn{padding:.3rem .8rem;font-size:1.25rem}#time #view-rdload .btn.on{color:#fff}
+#time #view-rdload .rd-2{gap:1.2rem;margin-bottom:.8rem}
+#time #view-rdload .rd-who{gap:.2rem .8rem;margin-bottom:.4rem;font-size:1.15rem}#time #view-rdload .rd-who .n{color:var(--text)!important;font-size:1.9rem;font-weight:800}#time #view-rdload .rd-who .h{display:inline;padding:0;color:var(--text);font-size:2.8rem;margin-right:-.6rem}
+#time #view-rdload .rd-pie{grid-template-columns:28rem minmax(0,1fr);gap:1rem}#time #view-rdload .rd-chart{height:28rem}#time #view-rdload .rd-pick .btn{padding:.3rem .6rem;font-size:1.15rem}#time #view-rdload .rd-leg{padding:.4rem 0;font-size:1.3rem;font-weight:700;text-align:left;cursor:pointer}
+#time #view-rdload .rd-leg i{width:1.1rem;height:1.1rem;margin-right:.6rem}#time #view-rdload .rd-leg b{font-size:1.8rem}#time #view-rdload .rd-leg small{font-size:1.15rem;margin-left:1.7rem}#time #view-rdload .rd-leg>span:last-child small{margin:0}
+#time #view-rdload .rd-foot{font-size:1.1rem}#time #view-rdload h3{font-size:1.6rem}#time #view-rdload table{font-size:1.25rem}#time #view-rdload .rd-tag{font-size:1.1rem;color:#26262b}
+@media (max-width:900px){#time #view-rdload .rd-pie{grid-template-columns:min(40rem,47vw) minmax(0,1fr);gap:3rem}#time #view-rdload .rd-chart{height:min(38rem,45vw)}}
+@media (max-width:600px){#time #view-rdload .rd-pie{grid-template-columns:minmax(0,1fr);gap:1rem}#time #view-rdload .rd-chart{height:25rem}}
+@media (max-width:820px) and (orientation:portrait),(max-width:600px){.tabs{flex:1 1 100%;order:2;margin-top:.5rem}.tabs button{flex:1;padding:.6rem;font-size:1.5rem}}
+/* 字級放大（蓋掉上面的小字） */
+.p dt{font-size:1.4rem}.p small{font-size:1.45rem}.b em{font-size:1.45rem}.b .pn{font-size:1.45rem}.b small{font-size:1.45rem}.b span{font-size:1.6rem}
+header #at{font-size:1.35rem}.h{font-size:1.4rem}.name{font-size:1.45rem}.wo,.cust{font-size:1.6rem}.due{font-size:1.4rem}.chip{font-size:1.25rem}.d{font-size:1.4rem}.r>.n{font-size:1.7rem}.h>.n{font-size:1.4rem}
+#time #view-rdload .btn{font-size:1.4rem}#time #view-rdload .rd-pick .btn{padding:.3rem .5rem;font-size:1.28rem}
+#time #view-rdload .rd-who{font-size:1.45rem}#time #view-rdload .rd-who .n{font-size:2.1rem}#time #view-rdload .rd-who .h{font-size:3rem}
+#time #view-rdload .rd-leg{font-size:1.45rem}#time #view-rdload .rd-leg b{font-size:1.95rem}#time #view-rdload .rd-leg small{margin-left:1.5rem;font-size:1.3rem;line-height:1.3}#time #view-rdload .rd-leg>span:last-child{font-size:1.2rem}#time #view-rdload .rd-leg>span:last-child small{margin:0}
+#time #view-rdload .rd-leg i{width:1rem;height:1rem;margin-right:.5rem}
+#time #view-rdload .rd-foot{font-size:1.25rem}#time #view-rdload h3{font-size:1.8rem}#time #view-rdload table{font-size:1.45rem}#time #view-rdload .rd-tag{font-size:1.25rem}
+/* 視窗不夠寬：字不再跟著縮小，改成排版換行 */
+@media (min-width:601px) and (max-width:1200px){
+  html{font-size:13px}header{flex-wrap:wrap;gap:.4rem 1.2rem}
+  .people{grid-template-columns:repeat(auto-fit,minmax(18rem,1fr));gap:.9rem}.p dd{font-size:2.3rem}.p dt{font-size:1.2rem}.ts{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #time #view-rdload .rd-2{grid-template-columns:minmax(0,1fr)}#time #view-rdload .rd-pie{grid-template-columns:min(34rem,46vw) minmax(0,1fr);gap:2rem}#time #view-rdload .rd-chart{height:min(33rem,45vw)}
+}
+@media (max-width:600px){.b em{font-size:1.15rem}.b .pn,.b small{font-size:1.3rem}#time #view-rdload .rd-pick .btn{padding:.4rem .7rem}}
 </style>
 </head>
 <body>
-<header><img class="logo" src="/logo.png?v=168" alt="SPIDER 蜘蛛擠出"><h1>RD 產能負荷</h1><span id="day"></span><a id="fill" hidden target="_blank" rel="noopener">去哪裡填？<u>點我開啟 RD 進度追蹤表</u><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 14a8 8 0 0 1-8 8h-2c-2.800 0-4.500-.860-5.990-2.340l-3.600-3.600a2 2 0 0 1 2.830-2.820L7 15V6a2 2 0 1 1 4 0v5M18 11a2 2 0 1 1 4 0v3M14 10V9a2 2 0 1 0-4 0v1M18 11v-1a2 2 0 1 0-4 0"/><path d="M4.500 3 3.300 1.800M9 1.600V0M13.500 3l1.200-1.200"/></svg></a><span id="at"></span><button class="btn" id="logout" type="button" hidden>登出</button></header>
+<header><img class="logo" src="/logo.png?v=168" alt="SPIDER 蜘蛛擠出"><h1>RD 產能負荷</h1><nav class="tabs" id="tabs" aria-label="切換內容" hidden><button type="button" data-tab="owe" aria-pressed="true">待辦進度</button><button type="button" data-tab="time" aria-pressed="false">工時分析</button></nav><span id="day"></span><a id="fill" hidden target="_blank" rel="noopener">去哪裡填？<u>點我開啟 RD 進度追蹤表</u><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 14a8 8 0 0 1-8 8h-2c-2.800 0-4.500-.860-5.990-2.340l-3.600-3.600a2 2 0 0 1 2.830-2.820L7 15V6a2 2 0 1 1 4 0v5M18 11a2 2 0 1 1 4 0v3M14 10V9a2 2 0 1 0-4 0v1M18 11v-1a2 2 0 1 0-4 0"/><path d="M4.500 3 3.300 1.800M9 1.600V0M13.500 3l1.200-1.200"/></svg></a><span id="at"></span><button class="btn" id="logout" type="button" hidden>登出</button></header>
 <form class="panel" id="login" hidden><b>請用報工系統的帳號登入</b>
   <input id="acc" placeholder="帳號" aria-label="帳號" autocomplete="username" autocapitalize="none">
   <input id="pw" type="password" placeholder="密碼" aria-label="密碼" autocomplete="current-password">
   <button class="btn">登入</button><p id="loginMsg" role="alert"></p></form>
 <div class="panel" id="msg" role="status" hidden></div>
-<div class="people" id="people"></div>
-<div id="list"></div>
+<div id="owe"><div class="people" id="people"></div>
+<div id="list"></div></div>
+<div id="time" hidden><i id="view-board" hidden></i></div>
 <div id="pop" role="tooltip" hidden></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="/js/config.js?v=124"></script>
 <script src="/RD/rules.js?v=1"></script>
+<script src="/js/rdload.js?v=168"></script>
 <script>
 (() => {
   const R = window.RdRules, $ = (id) => document.getElementById(id);
@@ -145,14 +183,18 @@ details[open] .wo::before{transform:rotate(135deg)}
   let D, V, P = [];
   const people = () => V.people.map((p) => { const rows = V.list.filter((c) => c.who === p.name); return { ...p, rows, qty: rows.reduce((t, c) => t + c.qty, 0), near: rows.find((c) => c.left != null) }; });
   let who = "";
-  // 放幾天沒動：一張單一格，放最久的在最前面；今天有報工的（0 天）不顯示；算不出天數的（沒填工單號）排最後
+  // 放幾天沒動：一張單一格（同一人、同客戶、同品名、放一樣久的併成一格），放最久的在最前面；今天有報工的（0 天）不顯示；算不出天數的（沒填工單號）排最後
   function charts() {
     const quiet = (w) => { const d = (D.last || {})[w]; return w !== R.NONE && (!d || Date.parse(D.today) - Date.parse(d) >= 30 * 864e5); };   // 本人平常不報工，天數只能參考
     const order = (c) => P.findIndex((p) => p.name === c.who);
-    const tile = (c) => { const n = c.idle, tip = n == null ? [c.wo ? "系統查不到這個工單號" : "還沒填工單號，算不出幾天"] : [c.reported ? `最後報工 ${md(c.since)}` : `${md(c.since)} 開單，還沒報過工`, ...(quiet(c.who) ? ["本人平常沒有報工，天數只能參考"] : [])];
-      return `<div class="b ${n == null ? "none" : n >= 14 ? "l3" : n >= 7 ? "l2" : "l1"}" tabindex="0" data-pop="${esc([...tip, c.name].join("\n"))}"><strong>${esc(c.who === R.NONE ? "未指定" : c.who)}<em>${esc(c.wo)}</em></strong><b>${
-        n == null ? `<small>${c.wo ? "系統查不到" : "缺工單號"}<br>算不出天數</small>` : `${n > 99 ? `<i>${n}</i>` : n}<small>${c.reported ? "天沒動" : "天<br>完全沒動"}</small>`}</b><span>${esc(c.cust)}</span></div>`; };
-    return `<h2 class="cap">放幾天沒動</h2><div class="ts">${V.list.filter((c) => c.idle !== 0).sort((x, y) => (y.idle ?? -1) - (x.idle ?? -1) || order(x) - order(y) || x.wo.localeCompare(y.wo)).map(tile).join("") || "沒有放著的單"}</div>`;
+    const kind = (c) => c.name.split(/[(（\n]/)[0].trim() || c.name;      // 品名只取括號前面，尺寸、訂單號滑過才看
+    const tile = (g) => { const c = g[0], many = g.length > 1, n = c.idle, tip = n == null ? [c.wo ? "系統查不到這個工單號" : "還沒填工單號，算不出幾天"] : [c.reported ? `最後報工 ${md(c.since)}` : `${md(c.since)} 開單，還沒報過工`, ...(quiet(c.who) ? ["本人平常沒有報工，天數只能參考"] : [])];
+      return `<div class="b ${n == null ? "none" : n >= 14 ? "l3" : n >= 7 ? "l2" : "l1"}" tabindex="0" data-pop="${esc([...tip, ...g.map((x) => (many && x.wo ? x.wo + "　" : "") + x.name.replace(/\n/g, " "))].join("\n"))}"><strong>${esc(c.who === R.NONE ? "未指定" : c.who)}<em>${esc(c.wo)}${many ? `${c.wo ? " 等 " : ""}${g.length} 張` : ""}</em></strong><b>${
+        n == null ? `<small>${c.wo ? "系統查不到" : "缺工單號"}<br>算不出天數</small>` : `${n > 99 ? `<i>${n}</i>` : n}<small>${c.reported ? "天沒動" : "天<br>完全沒動"}</small>`}</b><span>${esc(c.cust)}</span><span class="pn">${esc(kind(c))}</span></div>`; };
+    const groups = new Map();
+    V.list.filter((c) => c.idle !== 0).sort((x, y) => (y.idle ?? -1) - (x.idle ?? -1) || order(x) - order(y) || x.wo.localeCompare(y.wo))
+      .forEach((c) => { const k = [c.who, c.cust, c.idle, c.reported, !c.wo, kind(c)].join("|"); groups.set(k, [...(groups.get(k) || []), c]); });
+    return `<h2 class="cap">放幾天沒動</h2><div class="ts">${[...groups.values()].map(tile).join("") || "沒有放著的單"}</div>`;
   }
   const pop = $("pop");
   const showPop = (e) => { const b = e.target.closest && e.target.closest("[data-pop]"); if (!b) { pop.hidden = true; return; }
@@ -176,9 +218,50 @@ details[open] .wo::before{transform:rotate(135deg)}
     document.querySelector(`[data-w="${k}"]`).focus({ preventScroll: true });
     if (who && innerWidth <= 820) $("list").scrollIntoView({ block: "start", behavior: "smooth" });
   };
+  // ---------- 工時分析 ----------
+  // 算法和畫面共用系統裡「RD 工作量」那一支（js/rdload.js），數字才會一致；資料改讀看板這份，兩位 RD 才能互相看到
+  const T = window.RDLoad;
+  window.App = { ME: {}, can: () => true, shippedSet: async () => new Set() };
+  window.fmtDate = (d) => { const x = new Date(d), p = (n) => String(n).padStart(2, "0"); return `${x.getFullYear()}-${p(x.getMonth() + 1)}-${p(x.getDate())}`; };
+  const db = (window.sb = window.sb || {}), real = db.from && db.from.bind(db);
+  db.from = (name) => {
+    if (!["jobs", "work_orders", "assignments"].includes(name)) return real(name);
+    let rows = ((D.time || {})[name] || []).map((r) => ({ ...r }));
+    const keep = (f) => { rows = rows.filter(f); return q; };
+    const q = { select: () => q, order: () => q, in: (c, v) => keep((r) => v.includes(r[c])), gte: (c, v) => keep((r) => Date.parse(r[c]) >= Date.parse(v)), lt: (c, v) => keep((r) => Date.parse(r[c]) < Date.parse(v)),
+      range: (a, b) => { rows = rows.slice(a, b + 1); return q; }, then: (ok, no) => Promise.resolve({ data: rows, error: null }).then(ok, no) };
+    return q;
+  };
+  ["#7ba3c2", "#d9b063", "#b56f83", "#93c0a5", "#9a8ac2"].forEach((c, i) => { T.GROUPS[i].c = c; });
+  T.TYPES.forEach((t) => { t.c = T.GROUPS[T.groupOf(t.k)].c; });
+  const draw = T.render;
+  // 圓餅上的字跟著看板放大（原本是固定大小，電視上會太小）
+  const label = (c) => {
+    const g = c.ctx, d = c.data.datasets[0].data, sum = d.reduce((a, v) => a + v, 0), r = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    c.getDatasetMeta(0).data.forEach((arc, i) => {
+      const part = sum ? d[i] / sum : 0; if (part < 0.07) return;
+      const at = arc.tooltipPosition(), name = part >= 0.15;
+      g.save(); g.textAlign = "center"; g.fillStyle = "#1d1c22";
+      if (name) { g.font = `700 ${1.6 * r}px "Noto Sans TC","Microsoft JhengHei",sans-serif`; g.fillText(c.data.labels[i].split("、")[0], at.x, at.y - 0.5 * r); }
+      g.font = `800 ${2.1 * r}px "Noto Sans TC","Microsoft JhengHei",sans-serif`; g.fillText(Math.round(part * 100) + "%", at.x, at.y + (name ? 1.7 : 0.7) * r); g.restore();
+    });
+  };
+  T.render = async () => { await draw(); T.charts.forEach((c) => { c.data.datasets[0].borderColor = "#fcfaf6"; c.config.plugins[0].afterDatasetsDraw = label; c.update(); }); };
+  let tab = "owe";
+  async function openTab(k) {
+    tab = k; pop.hidden = true;
+    document.querySelectorAll("#tabs button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.tab === k));
+    $("owe").hidden = k !== "owe"; $("time").hidden = k !== "time"; if (k !== "time") return;
+    const v = $("view-rdload"); v.classList.remove("hide");
+    if (!D.time) { v.innerHTML = '<p class="muted">工時資料還沒送過來，請晚一點再看。</p>'; return; }
+    if (!window.Chart) await new Promise((ok) => { const s = document.createElement("script"); s.src = "/js/vendor/chart.umd.min.js?v=101"; s.onload = s.onerror = ok; document.head.appendChild(s); });
+    await T.render();
+  }
+  $("tabs").onclick = (e) => { const b = e.target.closest("[data-tab]"); if (b && b.dataset.tab !== tab) openTab(b.dataset.tab); };
   const show = (d, today, old) => {
     D = { ...d, today }; V = R.build(D.rows, D.sys, today, D.people); P = people(); if (!P.some((p) => p.name === who)) who = "";
-    $("login").hidden = $("msg").hidden = true; pop.hidden = true; render();
+    $("login").hidden = $("msg").hidden = true; pop.hidden = true; render(); $("tabs").hidden = false;
+    if (tab === "time" && !($("rdDetail") && !$("rdDetail").hidden)) openTab("time");   // 正在看明細就先不重畫
     const t = new Date(today + "T00:00:00");
     $("day").textContent = `${t.getMonth() + 1}月${t.getDate()}日 星期${"日一二三四五六"[t.getDay()]}`; $("fill").href = D.link; $("fill").hidden = false;
     $("at").textContent = (old ? "資料超過一天沒更新，" : "") + "資料時間 " + D.at; $("at").className = old ? "hot" : "";
@@ -188,11 +271,13 @@ details[open] .wo::before{transform:rotate(135deg)}
   const say = (s) => { $("msg").textContent = s; $("msg").hidden = false; $("login").hidden = true; };
   let seen = "";
   async function load() {
-    const { data, error } = await sb.from("board_snapshot").select("html,updated_at").eq("id", "rd").maybeSingle();
-    if (error) { if (D) { $("at").textContent = "連線失敗，畫面是 " + D.at + " 的資料"; $("at").className = "hot"; seen = ""; } else say("讀不到資料：" + error.message); return; }
+    const read = (c) => sb.from("board_snapshot").select(c).eq("id", "rd").maybeSingle(), fail = (error) => { if (D) { $("at").textContent = "連線失敗，畫面是 " + D.at + " 的資料"; $("at").className = "hot"; seen = ""; } else say("讀不到資料：" + error.message); };
+    const { data, error } = await read("updated_at"); if (error) return fail(error);
     if (!data) return say("這個帳號還沒開放 RD 看板，請找主管。");
     const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Taipei" }), old = Date.now() - Date.parse(data.updated_at) > 864e5, key = data.updated_at + today + old;
-    if (key !== seen) { show(JSON.parse(data.html), today, old); seen = key; }   // 沒有新資料就不重畫，展開的內容不會被收掉
+    if (key === seen) return;                                                     // 沒有新資料就不重抓也不重畫，展開的內容不會被收掉
+    const full = await read("html"); if (full.error || !full.data) return fail(full.error || { message: "請重新整理" });
+    show(JSON.parse(full.data.html), today, old); seen = key;
   }
   let timer;
   async function boot() {
