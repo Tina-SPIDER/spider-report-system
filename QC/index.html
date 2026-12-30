@@ -41,8 +41,7 @@
     .hide { display: none !important; }
 
     /* 頁面切換列（看板／填報） */
-    .appbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 10px; }
-    .appbar .app-title { font-size: 15px; font-weight: 800; color: #fff; margin-right: auto; }
+    .appbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 12px; margin-bottom: 10px; }
     .appbar .who { color: var(--muted); font-size: 13px; }
     .appbar a.action-btn { text-decoration: none; }
 
@@ -303,7 +302,6 @@
 <div class="container">
   <!-- 頁面切換列 -->
   <div class="appbar">
-    <div class="app-title">SPIDER 通產工業｜品檢巡檢</div>
     <div class="btn-group hide" id="segPage"><button data-p="board">看板</button><button data-p="new" id="navNew">填報</button></div>
     <span class="who" id="who"></span>
     <a class="action-btn" href="/">← 報工系統</a>
@@ -589,6 +587,11 @@ function liveStore(){
       try { return await get('work_order_no,qty,due_date:due_date_original,shipped_at,customer,team'); }
       catch(e){ if(!/team/.test(errText(e))) throw e;           // 還沒跑 _live_v122_wo_team.sql：先不分隊
         NOTICE.team='work_orders 還沒有組別欄（team），達交率暫時只算全廠'; return await get('work_order_no,qty,due_date:due_date_original,shipped_at,customer'); } },
+    /* 巡檢過的工單各是哪個客戶（判斷敏感單用）：{工單號: 客戶} */
+    async woCustomers(nos){ const out={};
+      for(let i=0;i<nos.length;i+=100) chk(await sb.from('work_orders').select('work_order_no,customer').in('work_order_no',nos.slice(i,i+100)))
+        .forEach(w=>{ if(w.customer) out[w.work_order_no]=w.customer; });
+      return out; },
     /* 這張工單的製程（自己廠內的工作站，照製程順序；委外加工戶不列） */
     async routeStations(wo){ const d=chk(await sb.from('work_order_routes').select('seq,station,station_type').eq('work_order_no',wo).order('seq'));
       return [...new Set(d.filter(r=>r.station_type!=='加工戶').map(r=>r.station))]; },
@@ -644,6 +647,7 @@ function demoStore(){
   return {
     async all(){ return rows.map(r=>({...r})); },
     async workOrders(){ return wos.map(w=>({...w})); },
+    async woCustomers(){ return {}; },
     async routeStations(wo){ return /^38/.test(wo) ? ['傳統車床','CNC車床加工','線切割','拋光','品包'] : []; },
     async sensCustomers(){ return [...sens]; },
     async setSensCustomers(add, del){ add.forEach(c=>sens.add(c)); del.forEach(c=>sens.delete(c)); },
@@ -661,7 +665,7 @@ const Store = DEMO ? demoStore() : liveStore();
 
 /* ============================================================
    把資料庫的列算成看板要的格式（對應原 Apps Script 的 getDashboardPayload）
-     ① qc_inspections        → 每日 × 隊別的巡檢站數、合格、敏感單，以及異常清單
+     ① qc_inspections        → 每日 × 隊別的巡檢站數、合格、敏感單（照客戶名單），以及異常清單
      ② 報工 APP work_orders  → 出貨＝出貨日在那天的工單；準時＝其中出貨日不晚於原始交期的
         隊別看 work_orders.team（A組→A隊、B組→B隊）；沒有組別的工單只算進全廠合計
         敏感單＝工單客戶在 qc_sensitive_customers 名單裡
@@ -670,8 +674,13 @@ const woTeam = t => { const m = String(t || '').trim().toUpperCase().match(/^([A
 // 客戶名比對：去掉空白與括號、英文轉大寫（「ROYU菲律賓」＝「ROYU(菲律賓)」）
 const custKey = c => String(c || '').replace(/[\s()（）\[\]【】]/g, '').toUpperCase();
 let SENS = null;   // 敏感單客戶名單（null＝資料表還沒建）
-function buildPayload(insRows, wos, sensList){
+// 巡檢表的工單號常帶分號（38666-1、38619-1-2-3），找不到就用前面的主工單號
+const baseWo = no => String(no || '').trim().replace(/(-\d+)+$/, '');
+function buildPayload(insRows, wos, sensList, woCust){
   const sensSet = new Set((sensList || []).map(custKey));
+  // 敏感單照客戶名單判斷；查不到客戶（或名單還沒設）才用巡檢表上的標記
+  const isSens = (no, mark) => { const c = woCust && (woCust[no] || woCust[baseWo(no)]);
+    return c && sensSet.size ? sensSet.has(custKey(c)) : mark.indexOf('敏感') !== -1; };
   const weekdays = ['週日','週一','週二','週三','週四','週五','週六'];
   const dailyMap = {}, anomalies = [], anomDedupSet = {}, activeDatesSet = {};
   const bucket = (dateStr, team) => {
@@ -697,7 +706,7 @@ function buildPayload(insRows, wos, sensList){
     const isNoReportRow = !station && anomDesc.indexOf('未交') !== -1;
     if (!isNoReportRow) {
       b.totalStations += 1; b.reportDays = 1;
-      if (orderType.indexOf('敏感') !== -1) b.sensStations += 1; else b.genStations += 1;
+      if (isSens(workOrder, orderType)) b.sensStations += 1; else b.genStations += 1;
       if (qualAbn) b.failStations += 1; else b.passStations += 1;
     }
     if (qualAbn || actAbn || descAbn) {
@@ -729,7 +738,7 @@ function buildPayload(insRows, wos, sensList){
   Object.keys(activeDatesSet).forEach(d => { bucket(d, 'A隊'); bucket(d, 'B隊'); });
   const dailyRows = Object.keys(dailyMap).sort().map(k => { const b = dailyMap[k]; b.inspector = Object.keys(b.inspectorSet).join('、'); delete b.inspectorSet; return b; });
   anomalies.sort((a, b) => b.date.localeCompare(a.date));
-  return { updatedAt: new Date().toLocaleString('sv-SE').slice(0,19), holidays: [], dailyRows, anomalies };
+  return { updatedAt: new Date().toLocaleString('sv-SE').slice(0,19), holidays: [], firstInsp: d0 || '', dailyRows, anomalies };
 }
 
 /* ============================================================
@@ -790,8 +799,10 @@ async function load(){
   const first=ins.reduce((m,x)=>x.insp_date<m?x.insp_date:m,'9999-12-31');
   if(ins.length){ try{ wos=await Store.workOrders(first.slice(0,8)+'01', isoOf(new Date())); }catch(e){ NOTICE.deliv='讀不到報工 APP 的工單交期／出貨資料（'+errText(e)+'），達交率暫時無法計算'; } }
   try{ SENS=await Store.sensCustomers(); }catch(e){ SENS=[]; }
+  let woCust={}; try{ woCust=await Store.woCustomers([...new Set(ins.flatMap(x=>{ const n=String(x.work_order||'').trim(); return n?[n,baseWo(n)]:[]; }))]); }
+  catch(e){ NOTICE.deliv=NOTICE.deliv||'讀不到工單客戶（'+errText(e)+'），敏感單暫時照巡檢表的標記計算'; }
   if(CAN.admin){ try{ CUSTS=await Store.customers(); }catch(e){ CUSTS=[]; } }
-  RAW=buildPayload(ins, wos, SENS);
+  RAW=buildPayload(ins, wos, SENS, woCust);
   showPage();
 }
 function loadData(){ closeDetail(); load(); }
@@ -835,7 +846,7 @@ function resolveAnomalyTeam(a) {
 
 function isWorkingDay(dateStr) {
   const cutoff = getTodayStr();
-  if (!dateStr || dateStr > cutoff) return false;
+  if (!dateStr || dateStr > cutoff || dateStr < (RAW.firstInsp || '')) return false;   // 開始巡檢之前不算未交表
   const d = dObj(dateStr);
   if (d.getDay() === 0 || d.getDay() === 6) return false;
   return (RAW.holidays || []).indexOf(dateStr) === -1;
@@ -1144,7 +1155,7 @@ function render() {
       </div>
       ${ringSvg(sensDelivRate, '#f59e0b')}
     </div>
-    <div class="kpi-card" onclick="showDetail('敏感單抽檢佔比說明', '<div>敏感單抽檢 <strong>${s.sens}</strong> 站、一般單抽檢 <strong>${s.gen}</strong> 站，合計 <strong>${s.stations}</strong> 站，敏感單佔比 <strong>${sensShare.toFixed(1)}%</strong>。</div>' + CURRENT_GAP_HTML)">
+    <div class="kpi-card" onclick="showDetail('敏感單抽檢佔比說明', '<div>敏感單抽檢 <strong>${s.sens}</strong> 站、一般單抽檢 <strong>${s.gen}</strong> 站，合計 <strong>${s.stations}</strong> 站，敏感單佔比 <strong>${sensShare.toFixed(1)}%</strong>。</div><div style=&quot;margin-top:6px;color:#cbd5e1;&quot;>敏感單照工單客戶是否在「敏感單客戶名單」判斷；查不到客戶的工單才看巡檢表上的標記。</div>' + CURRENT_GAP_HTML)">
       <div>
         <div class="kpi-title">敏感單抽檢佔比</div>
         <div class="kpi-val">${sensShare.toFixed(1)}%</div>
@@ -1216,13 +1227,17 @@ function render() {
 function renderSplitCharts(allRows) {
   const todayStr = getTodayStr();
   const filtered = allRows.filter(r => (TEAM === 'ALL' || r.team === TEAM) && r.date <= todayStr);
+  const missing = {};   // 日期 → 沒交表的隊（跟異常清單同一份）
+  getCombinedAnomalies(allRows).forEach(a => { const t = resolveAnomalyTeam(a);
+    if (String(a.subType || '').indexOf('未交表') !== -1 && (TEAM === 'ALL' || t === TEAM)) (missing[a.date] = missing[a.date] || new Set()).add(t); });
   const grouped = {};
   filtered.forEach(r => {
     const key = CHART_MODE === 'daily' ? r.date : (r.date.slice(0,7) + ' ' + r.week);
-    if (!grouped[key]) grouped[key] = { fullKey: r.date, label: CHART_MODE === 'daily' ? r.date.slice(5) : r.week, stations: 0, pass: 0, hasWorkday: false };
+    if (!grouped[key]) grouped[key] = { fullKey: r.date, label: CHART_MODE === 'daily' ? r.date.slice(5) : r.week, stations: 0, pass: 0, hasWorkday: false, miss: new Set() };
     grouped[key].stations += r.totalStations;
     grouped[key].pass += r.passStations;
     if (isWorkingDay(r.date)) grouped[key].hasWorkday = true;
+    (missing[r.date] || []).forEach(t => grouped[key].miss.add(r.date + ' ' + t));
   });
 
   const keys = Object.keys(grouped).sort().slice(CHART_MODE === 'daily' ? -12 : -6);
@@ -1290,13 +1305,17 @@ function renderSplitCharts(allRows) {
     const d = grouped[k];
     const cx = padL + stepX * i + stepX / 2, colX = padL + stepX * i, barW = Math.min(28, stepX * 0.5), isLatest = i === keys.length - 1;
     sHitZones += `<rect class="svg-click" onclick="inspectDatePoint('${d.fullKey}')" x="${colX}" y="${padT}" width="${stepX}" height="${plotH + padB}" fill="transparent"><title>點擊查看 ${d.label} 巡檢與異常詳情</title></rect>`;
+    const miss = [...d.miss].sort(), missTxt = CHART_MODE === 'daily' ? (miss.length > 1 ? '未交' : '缺' + (miss[0] || '').slice(-2, -1)) : '缺' + miss.length;
+    const missBar = miss.length ? `<rect class="svg-click" onclick="inspectDatePoint('${d.fullKey}')" x="${cx - barW/2}" y="${padT + plotH - 17}" width="${barW}" height="17" rx="4" fill="#dc2626"><title>未交表：${miss.join('、')}</title></rect>
+      <text class="svg-click" onclick="inspectDatePoint('${d.fullKey}')" x="${cx}" y="${padT + plotH - 5}" fill="#fff" font-size="11" font-weight="800" text-anchor="middle">${missTxt}</text>` : '';
     if (d.stations > 0) {
-      const bh = Math.max(6, (d.stations / maxSt) * plotH), by = padT + plotH - bh;
+      const bh = Math.max(miss.length ? 24 : 6, (d.stations / maxSt) * plotH), by = padT + plotH - bh;
       sBars += `<rect class="svg-click" onclick="inspectDatePoint('${d.fullKey}')" x="${cx - barW/2}" y="${by}" width="${barW}" height="${bh}" rx="4" fill="rgba(14,165,233,0.44)" stroke="${isLatest?'#38bdf8':'#0ea5e9'}"><title>${d.label}：巡檢 ${d.stations} 站</title></rect>`;
       sBars += `<text class="svg-click" onclick="inspectDatePoint('${d.fullKey}')" x="${cx}" y="${by - 4}" fill="#bae6fd" font-size="11" font-weight="700" text-anchor="middle">${d.stations}</text>`;
-      sLabels += `<text class="svg-click" onclick="inspectDatePoint('${d.fullKey}')" x="${cx}" y="${H - 5}" fill="${isLatest?'#22d3ee':'#94a3b8'}" font-size="11" font-weight="${isLatest?'800':'600'}" text-anchor="middle">${d.label}</text>`;
+      sBars += missBar;
+      sLabels += `<text class="svg-click" onclick="inspectDatePoint('${d.fullKey}')" x="${cx}" y="${H - 5}" fill="${miss.length?'#f87171':isLatest?'#22d3ee':'#94a3b8'}" font-size="11" font-weight="${isLatest?'800':'600'}" text-anchor="middle">${d.label}</text>`;
     } else if (d.hasWorkday) {
-      sBars += `<rect class="svg-click" onclick="inspectDatePoint('${d.fullKey}')" x="${cx - barW/2}" y="${padT + plotH - 16}" width="${barW}" height="16" rx="4" fill="rgba(239,68,68,0.38)" stroke="#ef4444"><title>${d.label}：未交表（作業異常）</title></rect>`;
+      sBars += missBar;
       sLabels += `<text class="svg-click" onclick="inspectDatePoint('${d.fullKey}')" x="${cx}" y="${H - 5}" fill="#f87171" font-size="11" font-weight="700" text-anchor="middle">${d.label}</text>`;
     } else {
       sLabels += `<text class="svg-click" onclick="inspectDatePoint('${d.fullKey}')" x="${cx}" y="${H - 5}" fill="#64748b" font-size="11" text-anchor="middle">${d.label}</text>`;
