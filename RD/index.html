@@ -276,7 +276,7 @@ header{gap:.9rem}header span{font-size:1.4rem}header #at{font-size:1.25rem}#fill
   async function load() {
     const read = (c) => sb.from("board_snapshot").select(c).eq("id", "rd").maybeSingle(), fail = (error) => { if (D) { $("at").textContent = "連線失敗，畫面是 " + D.at + " 的資料"; $("at").className = "hot"; seen = ""; } else say("讀不到資料：" + error.message); };
     const { data, error } = await read("updated_at"); if (error) return fail(error);
-    if (!data) return say("這個帳號還沒開放 RD 看板，請找主管。");
+    if (!data) return say("這個帳號沒有開放 RD 看板，請主管在「權限設定」開放。");
     const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Taipei" }), old = Date.now() - Date.parse(data.updated_at) > 864e5, key = data.updated_at + today + old;
     if (key === seen) return;                                                     // 沒有新資料就不重抓也不重畫，展開的內容不會被收掉
     const full = await read("html"); if (full.error || !full.data) return fail(full.error || { message: "請重新整理" });

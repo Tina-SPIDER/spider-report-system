@@ -449,7 +449,7 @@
     const day = new Date().toDateString(); if (H && H.day === day) return H;
     const ago = (n) => new Date(Date.now() - n * DAY).toISOString();
     const [jobs, names] = await Promise.all([
-      every(() => sb.from("jobs").select("id,work_order_no,station,qty,work_minutes,alloc_minutes").eq("status", "done").gt("qty", 0).gte("start_at", ago(180)).order("id")),
+      every(() => sb.rpc("plan_jobs").select("id,work_order_no,station,qty,work_minutes,alloc_minutes").eq("status", "done").gt("qty", 0).gte("start_at", ago(180)).order("id")),
       every(() => sb.from("work_orders").select("work_order_no,product_name").gte("created_at", ago(240)).order("work_order_no")),
     ]);
     return (H = { day, jobs, names });
@@ -462,23 +462,23 @@
       try { const [o, l] = await Promise.all([every(() => sb.from("plan_orders").select("work_order_no,sort_order,plan_due").order("work_order_no")), every(() => sb.from("plan_log").select("id,work_order_no,old_due,new_due,kind,changed_at,changed_name").order("id", { ascending: false }))]); return { o, l }; }
       catch (e) { if (e.code === "PGRST205" || e.code === "42P01") return null; throw e; }
     };
-    const [orders, snap, emps, recent, abns, asg, pl, due, asgOk, noRep, sens, hist] = await Promise.all([
+    const [orders, snap, emps, recent, abns, asg, pl, edit, noRep, sens, hist] = await Promise.all([
       every(() => sb.from("work_orders").select("work_order_no,customer,product_name,qty,due_date,created_at,shipped_at,list_hidden_at,rework_of").is("shipped_at", null).is("list_hidden_at", null).order("work_order_no")),
       sb.from("board_snapshot").select("html").eq("id", "promise").maybeSingle(),
       every(() => sb.from("employees").select("id,name,role,active").order("id")),
-      every(() => sb.from("jobs").select("id,work_order_no,employee_id,station,status,start_at,work_minutes,alloc_minutes").eq("status", "done").gte("start_at", new Date(Date.now() - 28 * DAY).toISOString()).order("start_at").order("id")),
-      every(() => sb.from("work_abnormals").select("id,work_order_no,employee_id,category,note,started_at,ended_at,minutes").not("work_order_no", "is", null).order("id")),
+      every(() => sb.rpc("plan_jobs").select("id,work_order_no,employee_id,station,status,start_at,work_minutes,alloc_minutes").eq("status", "done").gte("start_at", new Date(Date.now() - 28 * DAY).toISOString()).order("start_at").order("id")),
+      every(() => sb.rpc("plan_abns").select("id,work_order_no,employee_id,category,note,started_at,ended_at,minutes").not("work_order_no", "is", null).order("id")),
       every(() => sb.from("assignments").select("id,work_order_no,employee_id,station,due_date").order("id")),
-      plan(), sb.rpc("has_perm", { p_key: "due" }), sb.rpc("has_perm", { p_key: "assign" }), sb.rpc("perm_no_report"),
+      plan(), sb.rpc("has_perm", { p_key: "b_plan" }), sb.rpc("perm_no_report"),
       sb.from("qc_sensitive_customers").select("customer"), history(),
     ]);
     if (snap.error) throw snap.error;
-    noTable = !pl; canEdit = !!pl && due.data === true; canAsg = asgOk.data === true;           // 派工權限跟報工 APP 的「工單指派」同一個
+    noTable = !pl; canAsg = edit.data === true; canEdit = !!pl && canAsg;           // 權限設定的「生產排程」勾編輯＝調整交期、派工
     const no = new Set((noRep.data || []).map((x) => (typeof x === "string" ? x : x.perm_no_report))), staff = emps.filter((e) => e.active && ["員工", "組長"].includes(e.role) && !no.has(e.id)).sort((a, b) => a.name.localeCompare(b.name, "zh-Hant"));
     const nos = orders.map((w) => w.work_order_no), name = Object.fromEntries(emps.map((e) => [e.id, e.name])), P = new Map((pl ? pl.o : []).map((x) => [x.work_order_no, x]));
     const [routes, jobs] = await Promise.all([
       chunk(nos, (p) => sb.from("work_order_routes").select("work_order_no,seq,station,station_type,std_minutes,sent_at,due_back,back_at,closed_at").in("work_order_no", p).order("work_order_no").order("seq")),
-      chunk(nos, (p) => sb.from("jobs").select("id,work_order_no,employee_id,station,status,start_at,end_at,paused_at,qty,scrap_qty,progress_pct,route_seq,machine,note,work_minutes,alloc_minutes").in("work_order_no", p).order("start_at").order("id")),
+      chunk(nos, (p) => sb.rpc("plan_jobs").select("id,work_order_no,employee_id,station,status,start_at,end_at,paused_at,qty,scrap_qty,progress_pct,route_seq,machine,note,work_minutes,alloc_minutes").in("work_order_no", p).order("start_at").order("id")),
     ]);
     [...jobs, ...abns, ...asg].forEach((j) => { j.who = name[j.employee_id] || ""; });
     orders.forEach((w) => { const p = P.get(w.work_order_no) || {}; w.sort_order = p.sort_order ?? null; w.plan_due = p.plan_due || null; });
@@ -498,9 +498,9 @@
     const { data: { session } } = await sb.auth.getSession();
     if (!session) return show("login");
     uid = session.user.id; habits(); $("logout").hidden = false;
-    const { data: ok, error } = await sb.rpc("sees_all");                           // 主管、特助（跟主管看板同一個權限）
+    const { data: ok, error } = await sb.rpc("has_perm", { p_key: "b_plan", p_mode: "v" });   // 權限設定的「生產排程」
     if (error) return say("讀不到帳號資料：" + error.message);
-    if (!ok) return say("這個帳號沒有生產排程看板的權限，請用主管帳號登入。");
+    if (!ok) return say("這個帳號沒有開放生產排程看板，請主管在「權限設定」開放。");
     $("reload").hidden = false; say("讀取資料中"); await load(); setInterval(load, 5 * 60 * 1000);
   }
   $("reload").onclick = load;

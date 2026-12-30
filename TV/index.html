@@ -809,7 +809,7 @@ async function load() {
     build();
   } catch (e) {
     const m = String((e && e.message) || e);
-    if (/FORBIDDEN/.test(m)) return showMsg('這個帳號沒有看板權限。請用主管、組長或巡檢員帳號登入。');
+    if (/FORBIDDEN/.test(m)) return showMsg('這個帳號沒有開放生產狀況看板，請主管在「權限設定」開放。');
     if (/floor_people|function|schema cache/i.test(m)) return showMsg('資料庫還沒升級。請先在 Supabase 執行 _live_v123_floor.sql。');
     $('foot').textContent = '⚠ 連線失敗，5 分鐘後重試（上次更新 ' + (lastOk ? new Date(lastOk).toTimeString().slice(0, 5) : '—') + '）';
   }
@@ -828,6 +828,8 @@ async function boot() {
   if (DEMO) { $('demoNote').classList.remove('hide'); show('stage'); await load(); await loadNow(); return; }
   const { data: { session } } = await sb.auth.getSession();
   if (!session) return show('vLogin');
+  const { data: can, error } = await sb.rpc('has_perm', { p_key: 'b_tv', p_mode: 'v' });      // 權限設定的「生產狀況」
+  if (!error && can === false) return showMsg('這個帳號沒有開放生產狀況看板，請主管在「權限設定」開放。');
   show('stage');
   await load();
   await loadNow();

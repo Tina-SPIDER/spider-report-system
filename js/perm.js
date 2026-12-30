@@ -1,13 +1,14 @@
 // ============================================================
-//  每人權限：可檢視／可編輯哪些區塊（v159）
+//  每人權限：可檢視／可編輯哪些區塊（v159；戰情室看板 v173）
 //  * App.can("jobs")＝能編輯；App.can("jobs","v")＝看得到
-//  * 真正擋住的是資料庫（_live_v159_perms.sql），這裡只是讓畫面一致
+//  * 真正擋住的是資料庫（_live_v173_board_perms.sql），這裡只是讓畫面一致
 //  * 資料庫還沒升級、或讀不到時，照原本的身分（員工／主管）
 // ============================================================
 (function () {
   "use strict";
   // [代號, 名稱, 編輯是指什麼（空＝這一塊只有看）, 只有編輯沒有檢視]
   const GROUPS = [
+    ["grp_board", [["b_tv"], ["b_plan", 0, 1], ["b_os", 0, 1], ["b_qc", 0, 1], ["b_rd"], ["b_score"]]],
     ["grp_floor", [["report", 0, 1, 1], ["assign", 0, 1], ["jobs", 0, 1], ["jobdel", 0, 1, 1], ["ship", 0, 1], ["incident", 0, 1]]],
     ["grp_watch", [["dash"], ["machine"], ["daily"], ["os", 0, 1], ["progress", 0, 1], ["load"], ["due", 0, 1, 1]]],
     ["grp_perf", [["appeal", 0, 1], ["audit"], ["ot"]]],
@@ -26,7 +27,7 @@
   };
   const PRESET = {
     emp: roleOf("員工"),
-    view: Object.fromEntries(KEYS.filter((k) => !ONLY.has(k) && k !== "emp").map((k) => [k, "v"])),
+    view: Object.fromEntries(KEYS.filter((k) => !ONLY.has(k) && k !== "emp" && k !== "b_score").map((k) => [k, "v"])),
     boss: roleOf("主管"),
     none: {},
   };
@@ -57,6 +58,9 @@
 
   Object.assign(window.I18N.zh, {
     admin_perm: "權限設定", hb_r_view: "檢視", px_look: "去看", px_boss_do: "等主管處理的事",
+    grp_board: "戰情室看板", px_own: "自己", px_board: "看板一張表",
+    px_b_tv: "生產狀況", px_b_tv_d: "現場狀態、加班、每人產能", px_b_plan: "生產排程", px_b_plan_d: "編輯＝調整交期、派工", px_b_os: "委外狀況", px_b_os_d: "編輯＝登記送出、回廠",
+    px_b_qc: "QC 狀況", px_b_qc_d: "編輯＝填巡檢紀錄", px_b_rd: "RD 產能負荷", px_b_rd_d: "待辦進度、工時分析", px_b_score: "個人分數", px_b_score_d: "勾＝看全部人的金額；沒勾＝只看自己",
     px_report: "報工", px_report_d: "可以開始、暫停、結束報工", px_assign: "工單指派", px_assign_d: "派工、改站別和日期",
     px_jobs: "報工紀錄（全廠）", px_jobs_d: "修改、強制結束、作廢", px_jobdel: "刪除報工", px_jobdel_d: "永久刪除，建議只給一兩個人",
     px_ship: "出貨確認", px_ship_d: "確認出貨、取消出貨", px_incident: "異常處理", px_incident_d: "標記已處理、撤銷缺失",
@@ -67,10 +71,13 @@
     px_see: "檢視", px_edit: "編輯", px_name: "姓名", px_tip: "點格子會輪流換：", px_l_n: "— 不給看", px_l_v: "看 只能看", px_l_e: "改 可編輯", px_c_v: "看", px_c_e: "改",
     px_locked: "管理員固定全部可用，不能改", px_self: "這是你自己，不能改自己的權限", px_std: "照「{r}」身分", px_custom: "已個別設定", px_unsaved: "還沒儲存（{n} 人）", px_none: "沒有改任何設定",
     px_note: "「我的看板、行事曆、我的待辦、我的績效、異常回報」每個人都有，不用設定。改好要按儲存，對方重新整理畫面後選單就會更新。",
-    px_ask: "要改這些人的權限嗎？\n\n{l}", px_ok: "已儲存 {n} 人", px_fail: "{n} 沒有存成功：{m}", px_wait: "資料庫還沒升級（_live_v159_perms.sql）",
+    px_ask: "要改這些人的權限嗎？\n\n{l}", px_ok: "已儲存 {n} 人", px_fail: "{n} 沒有存成功：{m}", px_wait: "資料庫還沒升級（_live_v173_board_perms.sql）",
   });
   Object.assign(window.I18N.vi, {
     admin_perm: "Phân quyền", hb_r_view: "Chỉ xem", px_look: "Xem", px_boss_do: "Việc chờ quản lý xử lý",
+    grp_board: "Bảng điều hành", px_own: "Của mình", px_board: "Bảng quyền xem bảng",
+    px_b_tv: "Tình hình sản xuất", px_b_tv_d: "Hiện trường, tăng ca, năng suất", px_b_plan: "Lịch sản xuất", px_b_plan_d: "Sửa = đổi ngày giao, phân công", px_b_os: "Gia công ngoài (bảng)", px_b_os_d: "Sửa = ghi ngày gửi, ngày về",
+    px_b_qc: "Tình hình QC", px_b_qc_d: "Sửa = nhập phiếu tuần tra", px_b_rd: "Tải công việc RD", px_b_rd_d: "Việc cần làm, giờ công", px_b_score: "Điểm cá nhân", px_b_score_d: "Có chọn = xem tiền của mọi người；không chọn = chỉ xem của mình",
     px_report: "Báo công", px_report_d: "Bắt đầu, tạm dừng, kết thúc", px_assign: "Phân công lệnh", px_assign_d: "Phân công, sửa công đoạn và ngày",
     px_jobs: "Lịch sử báo công (toàn xưởng)", px_jobs_d: "Sửa, buộc kết thúc, hủy", px_jobdel: "Xóa báo công", px_jobdel_d: "Xóa vĩnh viễn, chỉ nên cho 1–2 người",
     px_ship: "Xác nhận xuất hàng", px_ship_d: "Xác nhận, hủy xuất hàng", px_incident: "Xử lý bất thường", px_incident_d: "Đánh dấu đã xử lý, hủy lỗi",
@@ -81,7 +88,7 @@
     px_see: "Xem", px_edit: "Sửa", px_name: "Tên", px_tip: "Bấm ô để đổi:", px_l_n: "— Không cho", px_l_v: "Xem", px_l_e: "Sửa được", px_c_v: "Xem", px_c_e: "Sửa",
     px_locked: "Quản trị viên luôn có toàn quyền", px_self: "Không thể sửa quyền của chính mình", px_std: "Theo vai trò «{r}»", px_custom: "Đã thiết lập riêng", px_unsaved: "Chưa lưu ({n} người)", px_none: "Chưa thay đổi gì",
     px_note: "Bảng của tôi, lịch, việc cần làm, thành tích và báo bất thường thì ai cũng có. Sửa xong phải bấm Lưu; người kia tải lại trang thì menu mới đổi.",
-    px_ask: "Đổi quyền của những người này?\n\n{l}", px_ok: "Đã lưu {n} người", px_fail: "{n} chưa lưu được: {m}", px_wait: "Cơ sở dữ liệu chưa nâng cấp (_live_v159_perms.sql)",
+    px_ask: "Đổi quyền của những người này?\n\n{l}", px_ok: "Đã lưu {n} người", px_fail: "{n} chưa lưu được: {m}", px_wait: "Cơ sở dữ liệu chưa nâng cấp (_live_v173_board_perms.sql)",
   });
 
   const css = document.createElement("style");
@@ -107,6 +114,8 @@
     .pm-t .gl{border-left:2px solid var(--muted)}.pm-t .chg{box-shadow:inset 0 0 0 2px #fbbf24}
     .pm-s{width:38px;min-height:40px;padding:4px 0;font:inherit;font-size:15px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--muted);cursor:pointer}
     .pm-s.v,.pm-lg.v{background:#22304a;color:#bcd4f7;border-color:#3b5380}.pm-s.e,.pm-lg.e{background:#166534;color:#dcfce7;border-color:#22c55e}.pm-s:disabled{opacity:.55;cursor:default}
+    .pm-b{width:100%!important}.pm-b th small,.pm-b td small{display:block;font-size:14px;font-weight:400;color:var(--muted);white-space:normal}.pm-t.pm-b thead th{font-size:17px;padding:8px 6px;vertical-align:top}
+    .pm-b .pm-s{width:min(110px,94%);min-width:64px;min-height:44px;font-size:17px}.pm-b .p{min-width:110px}
     .pm-lg{border:1px solid var(--line);border-radius:8px;padding:2px 12px;font-size:15px}.pm-warn{color:#fbbf24}`;
   document.head.appendChild(css);
   // 只能看申訴的人：勾選、輸入框全部停用（鍵盤也按不動）
@@ -117,7 +126,7 @@
   });
 
   // ---------- 權限設定頁 ----------
-  const P = (window.Perm = { way: "one", cur: null, rows: [], KEYS });
+  const P = (window.Perm = { way: "board", cur: null, rows: [], KEYS });
   const same = (a, b) => KEYS.every((k) => (a[k] || "") === (b[k] || ""));
   const std = (r) => PRESET[r.role === "主管" ? "boss" : "emp"];
   const clean = (p) => { const o = {}; KEYS.forEach((k) => { if (p[k]) o[k] = EDIT.has(k) ? p[k] : "v"; }); return o; };
@@ -143,7 +152,7 @@
       <span class="muted">${t("px_quick")}</span>${Object.keys(PRESET).map((n) => `<button type="button" class="btn small ${hit === n ? "primary" : "ghost"}" data-p="${n}"${lk ? " disabled" : ""}>${t("px_p_" + n)}</button>`).join("")}
       <span class="muted">${lk ? t(lk) : same(r.now, std(r)) ? t("px_std", { r: t(r.role === "主管" ? "px_p_boss" : "px_p_emp") }) : t("px_custom")}</span></div>
       <div class="pm-cols">${GROUPS.map(([g, it]) => `<section class="pm-c"><div class="pm-h">${t(g)}<span>${t("px_see")}</span><span>${t("px_edit")}</span></div>${it.map(([k]) => `<div class="pm-i${r.now[k] ? "" : " off"}">
-        <div><b>${t("px_" + k)}</b>${EDIT.has(k) ? `<small>${t("px_" + k + "_d")}</small>` : ""}</div>${ONLY.has(k) ? no : box(k, "v", !!r.now[k])}${EDIT.has(k) ? box(k, "e", r.now[k] === "e") : no}</div>`).join("")}</section>`).join("")}</div>`;
+        <div><b>${t("px_" + k)}</b>${EDIT.has(k) || k.startsWith("b_") ? `<small>${t("px_" + k + "_d")}</small>` : ""}</div>${ONLY.has(k) ? no : box(k, "v", !!r.now[k])}${EDIT.has(k) ? box(k, "e", r.now[k] === "e") : no}</div>`).join("")}</section>`).join("")}</div>`;
   };
   const brk = (s) => { s = s.replace(/（.*?）/g, ""); return window.LANG === "vi" ? esc(s) : esc(s).replace(/、/g, "<br>").replace(/^([^<]{2})([^<]{2,3})$/, "$1<br>$2").replace("機台<br>使用率", "機台<br>使用<br>率").replace("每日站別回報", "每日<br>站別<br>回報").replace("行事曆改交期", "改<br>交期"); };
   const allHtml = () => `<div class="pm-bar"><span class="muted">${t("px_tip")}</span><span class="pm-lg">${t("px_l_n")}</span><span class="pm-lg v">${t("px_l_v")}</span><span class="pm-lg e">${t("px_l_e")}</span></div>
@@ -152,19 +161,25 @@
       ${P.rows.map((r) => `<tr><td class="p">${esc(r.name)}</td>${GROUPS.map(([, it]) => it.map(([k], i) => { const v = r.now[k] || "", w = t(v ? "px_c_" + v : "px_l_n");
         return `<td class="${i ? "" : "gl "}${(r.was[k] || "") === v ? "" : "chg"}"><button type="button" class="pm-s ${v}" data-u="${r.id}" data-c="${k}" aria-label="${esc(r.name)} ${esc(t("px_" + k))} ${esc(w)}"${lock(r) || permLock(k) ? " disabled" : ""}>${v ? w : "—"}</button></td>`; }).join("")).join("")}</tr>`).join("")}</tbody></table></div>`;
 
+  const BOARDS = GROUPS[0][1].map((x) => x[0]);
+  const boardHtml = () => `<div class="pm-bar"><span class="muted">${t("px_tip")}</span><span class="pm-lg">${t("px_l_n")}</span><span class="pm-lg v">${t("px_l_v")}</span><span class="pm-lg e">${t("px_l_e")}</span></div>
+      <div class="pm-w"><table class="pm-t pm-b"><thead><tr><th class="p">${t("px_name")}</th>${BOARDS.map((k) => `<th>${t("px_" + k)}<small>${t("px_" + k + "_d").replace("；", "<br>")}</small></th>`).join("")}</tr></thead><tbody>
+      ${P.rows.map((r) => `<tr><td class="p">${esc(r.name)}<small>${lock(r) ? t(lock(r)) : esc(t(r.role === "主管" ? "px_p_boss" : "px_p_emp"))}</small></td>${BOARDS.map((k) => { const v = r.now[k] || "", w = v ? t("px_c_" + v) : k === "b_score" ? t("px_own") : "—";
+        return `<td class="${(r.was[k] || "") === v ? "" : "chg"}"><button type="button" class="pm-s ${v}" data-u="${r.id}" data-c="${k}" aria-label="${esc(r.name)} ${t("px_" + k)} ${v ? w : t("px_l_n")}"${lock(r) ? " disabled" : ""}>${w}</button></td>`; }).join("")}</tr>`).join("")}</tbody></table></div>`;
+
   P.draw = function () {
     const w = document.querySelector("#pmBody .pm-w"), left = w ? w.scrollLeft : 0, n = dirty().length;
     $$("#pane-perm [data-way]").forEach((b) => (b.className = "btn small " + (b.dataset.way === P.way ? "primary" : "ghost")));
     $("#pmMsg").textContent = n ? t("px_unsaved", { n }) : "";
     $("#btnPmSave").disabled = !n;
-    $("#pmBody").innerHTML = !P.rows.length ? `<p class="muted">${t("no_data")}</p>` : P.way === "one" ? oneHtml() : allHtml();
+    $("#pmBody").innerHTML = !P.rows.length ? `<p class="muted">${t("no_data")}</p>` : P.way === "one" ? oneHtml() : P.way === "board" ? boardHtml() : allHtml();
     const w2 = document.querySelector("#pmBody .pm-w"); if (w2) w2.scrollLeft = left;
   };
 
   P.render = async function () {
     if (!App.can("perm")) return;
     const pane = $("#pane-perm");
-    pane.innerHTML = `<div class="card"><div class="pm-bar"><h3 style="margin:0">${t("admin_perm")}</h3><button type="button" data-way="one">${t("px_one")}</button><button type="button" data-way="all">${t("px_all")}</button>
+    pane.innerHTML = `<div class="card"><div class="pm-bar"><h3 style="margin:0">${t("admin_perm")}</h3><button type="button" data-way="board">${t("px_board")}</button><button type="button" data-way="one">${t("px_one")}</button><button type="button" data-way="all">${t("px_all")}</button>
       <span class="sp"></span><span id="pmMsg" class="pm-warn" role="status"></span><button type="button" id="btnPmSave" class="btn primary">${t("save")}</button></div>
       <div id="pmBody"><p class="muted">${t("loading")}</p></div><p class="muted" style="font-size:14px;margin:12px 0 0">${t("px_note")}</p></div>`;
     $("#btnPmSave").onclick = P.save;
@@ -205,7 +220,7 @@
     let n = 0;
     for (const r of list) {
       // 跟原本身分一樣就不另外存，之後改身分才會跟著變
-      const { error } = await sb.rpc("perm_save", { p_emp: r.id, p_perms: same(r.now, std(r)) ? null : r.now });
+      const { error } = await sb.rpc("perm_save", { p_emp: r.id, p_perms: same(r.now, std(r)) ? null : r.now, p_ver: 2 });
       if (error) toast(t("px_fail", { n: r.name, m: error.message }), "err"); else { r.was = Object.assign({}, r.now); n++; }
     }
     if (n) toast(t("px_ok", { n }), "ok");

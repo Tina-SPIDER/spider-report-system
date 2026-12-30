@@ -142,7 +142,9 @@
   async function load(uid) {
     const { data: es, error: e1 } = await sb.from("employees").select("id,name,role,lang,active").eq("id", uid); if (e1) throw e1;
     me = (es || [])[0]; if (!me || me.active === false) return msg("這個帳號不能使用，請找主管確認。");
-    boss = me.role === "主管"; vi = !boss && me.lang === "vi"; document.documentElement.lang = vi ? "vi" : "zh-Hant"; $("logout").textContent = L("登出", "Đăng xuất");
+    const { data: can, error: e2 } = await sb.rpc("has_perm", { p_key: "b_score", p_mode: "v" }); if (e2) throw e2;
+    boss = can === true;                                            // 權限設定的「個人分數」：勾了看全部人，沒勾只看自己
+    vi = !boss && me.lang === "vi"; document.documentElement.lang = vi ? "vi" : "zh-Hant"; $("logout").textContent = L("登出", "Đăng xuất");
     let q = sb.from("my_extra").select("employee_id,kind,data").in("kind", ["score", "mpoints"]); if (!boss) q = q.eq("employee_id", uid);
     const [{ data, error }, names] = await Promise.all([q, boss ? sb.from("employees").select("id,name").order("id") : { data: [me] }]); if (error || names.error) throw error || names.error;
     const best = {}; for (const r of data || []) if (!best[r.employee_id] || r.kind === "score") best[r.employee_id] = r.data;

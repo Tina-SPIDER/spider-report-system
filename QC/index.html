@@ -789,12 +789,12 @@ async function boot(){
     const { data:me, error } = await sb.from('employees').select('id,account,name,role,active').eq('id',session.user.id).single();
     if(error||!me) throw error||new Error('找不到員工資料');
     ME=me; $('who').textContent=me.name;
-    const { data:mem, error:e2 } = await sb.from('qc_members').select('employee_id,is_inspector').eq('employee_id',me.id).maybeSingle();
+    const { data:p, error:e2 } = await sb.rpc('my_perms');      // 權限設定的「QC 狀況」：v＝看、e＝可填巡檢
     if(e2) throw e2;
-    const mgr = me.active && ['主管','組長'].includes(me.role);
-    CAN={ mgr, admin: me.active && me.role==='主管', write: mgr || !!(me.active&&mem&&mem.is_inspector), read: mgr || !!(me.active&&mem) };
+    const write = p.b_qc==='e', mgr = write && ['主管','組長'].includes(me.role);
+    CAN={ mgr, admin: write && me.role==='主管', write, read: !!p.b_qc };
   }catch(e){ return showMsg('✕ '+esc(errText(e))); }
-  if(!CAN.read) return showMsg(`✕ 「${esc(ME.name)}」沒有品檢看板的權限，請主管把您加進巡檢員名單。`);
+  if(!CAN.read) return showMsg(`✕ 「${esc(ME.name)}」沒有開放 QC 看板，請主管在「權限設定」開放。`);
   start();
 }
 async function start(){

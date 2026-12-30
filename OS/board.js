@@ -45,11 +45,8 @@
     const open = new Set(orders.map((w) => w.work_order_no));
     const nos = [...new Set(osRoutes.map((r) => r.work_order_no).filter((n) => open.has(n)))];
     const routes = await chunks(nos, 100, (part) => every(() => sb.from("work_order_routes").select("*").in("work_order_no", part).order("work_order_no").order("seq")));
-    // 報工紀錄：看得到全廠報工的人直接讀；生管用 os_board_jobs（同樣含完成度，結果才會跟主管一樣）
-    const jobs = await chunks(nos, 50, async (part) => {
-      if (seesAll) return every(() => sb.from("jobs").select("work_order_no,station,route_seq,qty,progress_pct,end_at").eq("status", "done").in("work_order_no", part).order("end_at").order("id"));
-      return every(() => sb.rpc("os_board_jobs", { p_wos: part }));
-    });
+    // 報工紀錄一律用 os_board_jobs 讀，每個人看到的結果才會一樣
+    const jobs = await chunks(nos, 50, (part) => every(() => sb.rpc("os_board_jobs", { p_wos: part })));
     return { orders: orders.filter((w) => nos.includes(w.work_order_no)), routes, jobs, history, contacts };
   }
 
@@ -169,7 +166,6 @@
   // ---------- 載入、登入 ----------
   const show = (id) => ["main", "loginForm", "msg"].forEach((x) => $(x).classList.toggle("hide", x !== id));
   const say = (s) => { $("msg").textContent = s; show("msg"); };
-  let seesAll = false;
 
   async function load() {
     try {
@@ -191,11 +187,10 @@
     const { data: { session } } = await sb.auth.getSession();
     if (!session) return show("loginForm");
     $("btnLogout").classList.remove("hide");
-    const [p, a] = await Promise.all([sb.rpc("my_perms"), sb.rpc("sees_all")]);
-    if (p.error || a.error) return say("讀不到帳號權限：" + (p.error || a.error).message);
-    seesAll = a.data === true;
-    canEdit = p.data.os === "e";                                   // 主管，或在權限設定勾了「委外追蹤」可編輯的人（生管）
-    if (!canEdit && !(seesAll && p.data.os === "v")) return say("這個帳號沒有委外看板權限。請主管在「權限設定」開放「委外追蹤」。");
+    const { data: p, error } = await sb.rpc("my_perms");
+    if (error) return say("讀不到帳號權限：" + error.message);
+    canEdit = p.b_os === "e";                                      // 權限設定的「委外狀況」勾編輯
+    if (!p.b_os) return say("這個帳號沒有開放委外看板，請主管在「權限設定」開放。");
     $("btnReload").classList.remove("hide");
     say("讀取資料中…");
     await load();
