@@ -183,13 +183,15 @@
     if (!host || !window.App || !App.can("appeal", "v")) return;
     const { data, error } = await sb.from("rework_reports").select("*, emp:employees!rework_reports_reporter_id_fkey(name,team)").is("decided_at", null).order("created_at");
     const old = document.getElementById("rwBox");
-    if (old) old.remove();
+    const typed = {};                       // 處理完一張會重畫，其他張已經打的原因要留著
+    if (old) { old.querySelectorAll("[data-why]").forEach((i) => { if (i.value) typed[i.closest("[data-rw]").dataset.rw] = i.value; }); old.remove(); }
+    await R.doneList(host);
     if (error || !data || !data.length) return;
     const wrap = document.createElement("div");
     wrap.id = "rwBox";
     const when = (d) => { const x = new Date(d); return `${x.getMonth() + 1}/${x.getDate()} ${String(x.getHours()).padStart(2, "0")}:${String(x.getMinutes()).padStart(2, "0")}`; };
     // 紅單開給誰由主管決定：列出整張工單做過的每一站（B 站發現、可能是 A 站的錯）
-    const all = {};
+    const all = {}, edit = App.can("appeal");   // 只能看的人：不顯示「可以改」和按鈕說明
     await Promise.all([...new Set(data.map((r) => r.work_order_no))].map(async (wo) => { all[wo] = (await sb.rpc("rework_stations", { p_wo: wo })).data || []; }));
     wrap.innerHTML = `<h3 style="margin:0 0 8px">🔁 重工／異常修整回報（${data.length}）</h3>` + data.map((r) => {
       const tu = r.kind === "touchup";
@@ -201,25 +203,47 @@
         <div style="margin-top:8px;background:rgba(127,127,127,.12);border-radius:8px;padding:8px 10px">${esc(r.note || "（沒有說明）")}</div>
         <div data-photos></div>
         ${r.rework_wo ? `<div style="margin-top:8px">重工單 <b>${esc(r.rework_wo)}</b>（重做 ${esc(r.rework_qty)} 顆）已產生，現場可以先做</div>` : ""}
-        <div style="font-weight:700;margin-top:10px">哪一站的錯？紅單開給誰<span class="muted" style="font-weight:400">　${r.unsure ? "回報人勾「不確定／外來原因」" : picked.size ? "已勾回報人指的站，可以改" : "請勾選"}</span></div>
+        <div style="font-weight:700;margin-top:10px">哪一站的錯？紅單開給誰<span class="muted" style="font-weight:400">　${r.unsure ? "回報人勾「不確定／外來原因」" : picked.size ? (edit ? "已勾回報人指的站，可以改" : "打勾的是回報人指的站（只能看）") : edit ? "請勾選" : "等主管決定（只能看）"}</span></div>
         ${list.flatMap((s) => s.people.map((p) => `<label style="${opt}"><input type="checkbox" data-emp="${esc(p.id)}" data-st="${esc(s.station)}"${picked.has(s.station) ? " checked" : ""} style="${chk}"><span><b>${esc(p.name)}</b>　${esc(s.station)}<div class="muted" style="font-size:12px">${esc(s.day)}</div></span></label>`)).join("") || '<div class="muted">這張工單沒有其他報工紀錄</div>'}
-        <div class="muted" style="font-size:12px;margin-top:8px">確認＝開紅單給打勾的人${tu ? "，不算重工" : ""}${App.POINTS && !tu ? "，這張工單照重工規則扣點（做壞那輪 0 分、重工那輪整張單 ×0.7）" : ""}。${r.rework_wo ? "<br>不算重工＝" + esc(r.rework_wo) + " 作廢，不能再開工；已經做的報工會保留" + (App.POINTS ? "、不扣點" : "") + "。" : ""}</div>
+        ${edit ? `<label style="display:block;margin-top:10px"><b>其他原因：</b><input type="text" data-why maxlength="200" placeholder="不是人的問題就寫這裡，例如：原料問題（可不填）" value="${esc(typed[r.id] || "")}" style="width:100%;margin-top:4px"></label>
+        <div class="muted" style="font-size:12px;margin-top:8px">確認＝開紅單給打勾的人${tu ? "，不算重工" : ""}${App.POINTS && !tu ? "，這張工單照重工規則扣點（做壞那輪 0 分、重工那輪整張單 ×0.7）" : ""}。${r.rework_wo ? "<br>不算重工＝" + esc(r.rework_wo) + " 作廢，不能再開工；已經做的報工會保留" + (App.POINTS ? "、不扣點" : "") + "。" : ""}</div>` : ""}
         <div style="display:flex;gap:10px;margin-top:8px"><button class="btn primary" data-ok="1" style="flex:1">${tu ? "確認開紅單" : "確認重工"}</button><button class="btn ghost" data-ok="0" style="flex:1">${tu ? "不開紅單（只留紀錄）" : r.rework_wo ? "不算重工（重工單作廢）" : "不算重工（只留紀錄）"}</button></div></div>`;
     }).join("");
+    host.querySelectorAll("#rwBox").forEach((x) => x.remove());   // 同時刷新兩次時不要留下重複的
     host.prepend(wrap);
     if (window.Photo) data.forEach((r) => Photo.thumbs(r.id, wrap.querySelector(`[data-rw="${r.id}"] [data-photos]`)));
     wrap.querySelectorAll("[data-ok]").forEach((b) => (b.onclick = async () => {
       const card = b.closest("[data-rw]"), ok = b.dataset.ok === "1";
       const targets = [...card.querySelectorAll("[data-emp]:checked")].map((c) => ({ emp: c.dataset.emp, station: c.dataset.st }));
       if (!ok && /重工單作廢/.test(b.textContent) && !confirm("確定不算重工？這張重工單會作廢，不能再開工。")) return;
-      const tu = /確認開紅單|不開紅單/.test(b.textContent);
-      if (ok && !targets.length && !confirm("沒有勾任何人，不會開紅單。要繼續嗎？")) return;
+      const tu = /確認開紅單|不開紅單/.test(b.textContent), why = card.querySelector("[data-why]").value.trim();
+      if (ok && !targets.length && !confirm(why ? `不開紅單，原因記為「${why}」。要繼續嗎？` : "沒有勾任何人，不會開紅單。要繼續嗎？")) return;
       if (ok && targets.length && !confirm(tu ? `開 ${targets.length} 張紅單？` : `確認算重工？開 ${targets.length} 張紅單${App.POINTS ? "，並照重工規則扣點" : ""}。`)) return;
       b.disabled = true;
-      const res = await sb.rpc("rework_decide", { p_id: Number(card.dataset.rw), p_ok: ok, p_targets: targets });
+      const res = await sb.rpc("rework_decide", { p_id: Number(card.dataset.rw), p_ok: ok, p_targets: targets, p_reply: why || null });
       if (res.error) { b.disabled = false; return toast("失敗：" + res.error.message, "err"); }
       toast(tu ? (ok ? "已開紅單" : "已記錄，不開紅單") : ok ? "已確認重工" : App.POINTS ? "已記錄，不扣點" : "已記錄，不算重工", "ok"); R.manager();
     }));
+  };
+
+  // 「已處理」分頁最下面：最近 30 筆處理過的重工／異常修整，看得到開給誰、原因
+  R.doneList = async function (host) {
+    const old = document.getElementById("rwDone"); if (old) old.remove();
+    if (Appeals.tab === "pending") return;
+    const { data } = await sb.from("rework_reports").select("*, emp:employees!rework_reports_reporter_id_fkey(name,team)").not("decided_at", "is", null).order("decided_at", { ascending: false }).limit(30);
+    if (!data || !data.length) return;
+    const ids = [...new Set(data.flatMap((r) => (r.targets || []).map((x) => x.emp)))], nm = {};
+    if (ids.length) ((await sb.from("employees").select("id,name").in("id", ids)).data || []).forEach((e) => (nm[e.id] = e.name));
+    const day = (d) => { const x = new Date(d); return `${x.getMonth() + 1}/${x.getDate()}`; };
+    const w = document.createElement("div"); w.id = "rwDone";
+    w.innerHTML = `<h3 style="margin:16px 0 8px">🔁 已處理的重工／異常修整</h3>` + data.map((r) => {
+      const tu = r.kind === "touchup", who = (r.targets || []).map((x) => `${nm[x.emp] || "?"}（${x.station}）`).join("、");
+      return `<div class="card" style="margin-bottom:8px"><b>${esc(r.work_order_no)}</b>　${tu ? "異常修整" : r.approved ? "算重工" : "不算重工"}<span class="muted">　回報人：${esc(r.emp ? r.emp.name : "?")}・${day(r.created_at)}　處理：${day(r.decided_at)}</span>
+        <div style="margin-top:4px">${esc(r.note || "")}</div>
+        <div style="margin-top:4px">紅單：${who ? esc(who) : "沒有開"}${r.reply ? `　<b>其他原因：${esc(r.reply)}</b>` : ""}</div></div>`;
+    }).join("");
+    host.querySelectorAll("#rwDone").forEach((x) => x.remove());
+    host.append(w);
   };
 
   if (window.Appeals && Appeals.render) {

@@ -90,7 +90,8 @@
     .ro-ship #shTable :is([data-ship],[data-unship],[data-shd]), .ro-mach #pane-machmgr > .card:first-child, .ro-mach #machMgrTable [data-del],
     .ro-emp #pane-emp > .card:first-child, .ro-emp #empTable [data-pw], .ro-incident #scVoidBox [data-scvoid], .ro-osdo #osTable :is([data-os="send"],[data-os="back"]),
     .ro-appeal #appealsBox :is(.ap-go,.ap-ok,.ap-no,.ap-red-ok,.ap-red-no,.ap-sum,[data-rw] [data-ok]), .ro-appeal #flModal [data-rv] :is([data-ok],input) { display: none !important; }
-    .ro-emp #empTable :is(input,select), .ro-mach #machMgrTable [data-act], .ro-appeal #appealsBox .card :is(input,select) { pointer-events: none; opacity: .75; }
+    .ro-emp #empTable :is(input,select), .ro-mach #machMgrTable [data-act], .ro-appeal #appealsBox .card :is(input,select,textarea) { pointer-events: none; opacity: .75; }
+    .ro-appeal #appealsBox .card label { pointer-events: none; }   /* 點整列文字也會勾到方塊，一起鎖 */
     .ro-report #hbNew, .ro-report #myRun, .ro-report #calDrawer [data-report] { display: none !important; }
     .pm-bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}.pm-bar select,.pm-bar button{width:auto}.pm-bar .sp{flex:1}
     .pm-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(228px,1fr));gap:12px;align-items:start}
@@ -108,6 +109,12 @@
     .pm-s.v,.pm-lg.v{background:#22304a;color:#bcd4f7;border-color:#3b5380}.pm-s.e,.pm-lg.e{background:#166534;color:#dcfce7;border-color:#22c55e}.pm-s:disabled{opacity:.55;cursor:default}
     .pm-lg{border:1px solid var(--line);border-radius:8px;padding:2px 12px;font-size:15px}.pm-warn{color:#fbbf24}`;
   document.head.appendChild(css);
+  // 只能看申訴的人：勾選、輸入框全部停用（鍵盤也按不動）
+  document.addEventListener("DOMContentLoaded", () => {
+    const box = document.getElementById("appealsBox"); if (!box) return;
+    new MutationObserver(() => { if (document.body.classList.contains("ro-appeal")) box.querySelectorAll(".card :is(input,select,textarea)").forEach((i) => { if (!i.disabled) i.disabled = true; }); })
+      .observe(box, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled"] });
+  });
 
   // ---------- 權限設定頁 ----------
   const P = (window.Perm = { way: "one", cur: null, rows: [], KEYS });
