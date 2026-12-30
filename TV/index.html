@@ -28,12 +28,13 @@
 
     /* ---------- 基底 ---------- */
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    html, body { height: 100%; }
+    /* 固定 1600×900 的畫布，再由 fit() 整張等比放大縮小：電視瀏覽器只回報 960×540，用 vw 或最小字級會疊字（Tina 2026-12-30） */
+    html { height: 100%; overflow: hidden; background: var(--bg); }
     body {
-      display: flex; flex-direction: column; height: 100vh; overflow: hidden;
+      display: flex; flex-direction: column; width: 1600px; height: 900px; overflow: hidden; transform-origin: 0 0;
       background: var(--bg); color: var(--text);
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft JhengHei", "PingFang TC", sans-serif;
-      font-size: clamp(12px, .9vw, 22px);
+      font-size: 20px;
       -webkit-user-select: none; user-select: none;   /* 電視上不需要選字 */
     }
     b, .num { font-variant-numeric: tabular-nums; }
@@ -44,20 +45,20 @@
     .dot { display: inline-block; width: .55em; height: .55em; border-radius: 50%; margin-right: .3em; vertical-align: .05em; }
 
     /* ---------- 頂列 ---------- */
-    .top { display: flex; align-items: center; gap: 1em; padding: .55em 1.2em .45em; }
-    .ttl { font-size: 1.75em; font-weight: 900; letter-spacing: .04em; line-height: 1.1; white-space: nowrap; }
+    .top { display: flex; align-items: center; gap: .9em; padding: .5em 1.2em .45em; }
+    .ttl { font-size: 1.45em; font-weight: 900; letter-spacing: .04em; line-height: 1.1; white-space: nowrap; }
     .ttl { display: flex; align-items: center; gap: .6em; }
     .ttl img { height: 1.9em; filter: invert(1); mix-blend-mode: screen; }   /* 原圖是黑字，深色底反白 */
     .ttl-sub { font-size: .95em; font-weight: 600; color: var(--muted); white-space: nowrap; }
-    .tabs { flex: 0 1 auto; min-width: 0; margin: 0 auto; display: flex; flex-wrap: wrap; justify-content: center; gap: .3em;
-      padding: .3em .5em; background: var(--card); border: 1px solid var(--border); border-radius: .7em; }
+    .tabs { flex: 0 1 auto; min-width: 0; margin: 0 auto; display: flex; justify-content: center; gap: .1em; }
     .tab, .tbtn, .pchip { background: transparent; border: 1px solid var(--border); color: var(--muted); font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer; }
-    .tab { font-size: .82em; padding: .22em .6em; border-radius: .45em; }
-    .tbtn { font-size: .85em; padding: .3em .8em; border-radius: .45em; }
-    .pchip { font-size: .95em; padding: .25em .7em; border-radius: .4em; }
+    .tab { font-size: .84em; padding: .3em .5em; border-color: transparent; border-radius: .45em; }
+    .tab .dot { display: none; }
+    .tbtn { font-size: .8em; padding: .3em .6em; border-radius: .45em; }
+    .pchip { font-size: 1.1em; padding: .22em .75em; border-radius: .4em; }
     .tab.on, .pchip.on { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 800; }
     .clk { text-align: right; white-space: nowrap; border-left: 1px solid var(--border); padding-left: 1em; }
-    .clk b { display: block; font-size: 2em; font-weight: 900; line-height: 1; }
+    .clk b { display: block; font-size: 1.8em; font-weight: 900; line-height: 1; }
     .clk span { font-weight: 700; color: var(--muted); }
     .bar { height: .24em; margin: 0 1.2em; background: var(--track); border-radius: 1em; overflow: hidden; }
     .bar > div { width: 0; height: 100%; background: var(--silver); }
@@ -68,34 +69,34 @@
     #stage { flex: 1; min-height: 0; padding: .6em 1.2em 0; }
     .view { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: .6em; }
     .vhead { display: flex; align-items: center; gap: .8em; flex-wrap: wrap; }
-    .vname { font-size: 2.9em; font-weight: 900; line-height: 1; letter-spacing: .05em; }
-    .vteam { font-size: 1.35em; font-weight: 800; }
+    .vname { font-size: 2.7em; font-weight: 900; line-height: 1; letter-spacing: .05em; }
+    .vteam { font-size: 1.35em; font-weight: 800; margin-right: auto; }
     .vside { margin-left: auto; color: var(--muted); }
     .panel { display: flex; flex-direction: column; min-height: 0; overflow: hidden; padding: .7em 1em;
       background: var(--card); border: 1px solid var(--border); border-radius: .8em; }
     .ptitle { margin-bottom: .35em; font-size: 1.05em; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .ptitle small { margin-left: .6em; font-size: .85em; font-weight: 500; color: var(--muted); }
     /* 底部時間列自己佔一行，不會蓋到內容、也不會被切掉 */
-    .foot { flex: none; padding: .35em 1.5em .6em; text-align: right; font-size: .8em; line-height: 1.4; color: var(--muted); }
+    .foot { flex: none; padding: .3em 1.5em .45em; text-align: right; font-size: .75em; line-height: 1.3; color: var(--muted); }
     .foot a { color: inherit; }
 
     /* ---------- 個人頁：上 44% 四張 KPI，下 56% 兩張卡（Tina 2026-12-24：上面太大塊） ---------- */
-    .view.pv { grid-template-rows: auto minmax(0, 44fr) minmax(0, 56fr); }
+    .view.pv { grid-template-rows: auto minmax(0, 41fr) minmax(0, 59fr); }
     .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; min-height: 0; }
     .kpi { display: flex; flex-direction: column; min-height: 0; overflow: hidden; padding: .6em .9em;
       background: var(--card); border: 1px solid var(--border); border-radius: .8em; }
     .kpi.bad { border-color: var(--red-line); }
     .kh { display: flex; align-items: center; justify-content: space-between; gap: .5em; }
-    .kt { font-size: 1.5em; font-weight: 800; white-space: nowrap; }
-    .kbadge { padding: .1em .65em; border-radius: 1em; font-size: 1.05em; font-weight: 800; white-space: nowrap; background: var(--card-inner); color: var(--muted); }
+    .kt { font-size: 1.35em; font-weight: 800; white-space: nowrap; }
+    .kbadge { padding: .1em .65em; border-radius: 1em; font-size: .95em; font-weight: 800; white-space: nowrap; background: var(--card-inner); color: var(--muted); }
     .kbadge i { display: inline-block; width: .45em; height: .45em; margin-right: .4em; vertical-align: .1em; border-radius: 50%; background: currentColor; }
     .kbadge.good { background: var(--green-bg); color: var(--green); }
     .kbadge.bad { background: var(--red-bg); color: var(--red); }
-    .ktg { font-size: 1.1em; font-weight: 600; color: var(--muted); }
+    .ktg { font-size: 1em; font-weight: 600; color: var(--muted); }
     .kv { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; }
-    .kv b { font-size: 4em; font-weight: 800; white-space: nowrap; }
+    .kv b { font-size: 4.1em; font-weight: 800; white-space: nowrap; }
     .kv b small { font-size: .38em; margin-left: .15em; }
-    .kv b.long { font-size: 3em; }
+    .kv b.long { font-size: 2.7em; }
     .kv span { font-size: 1.25em; font-weight: 700; color: var(--muted); }
     .slot { flex: none; height: 2.8em; }               /* 固定高度，兩條進度條才會對齊 */
     .slot .ft { font-size: 1.15em; font-weight: 700; text-align: center; white-space: nowrap; }
@@ -104,69 +105,64 @@
     .pbar > i { position: absolute; top: -.3em; bottom: -.3em; width: 2px; background: var(--muted); }
     .kcmp { flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: .6em; padding-top: .25em; border-top: 1px solid var(--border); }
     .kcmp div { min-width: 0; text-align: center; line-height: 1.25; border: 1px solid transparent; border-radius: .5em; }
-    .kcmp span { display: block; font-size: 1.2em; font-weight: 700; color: var(--muted); }
-    .kcmp b { display: block; font-size: 1.5em; font-weight: 800; white-space: nowrap; }
+    .kcmp span { display: block; font-size: 1em; font-weight: 700; color: var(--muted); }
+    .kcmp b { display: block; font-size: 1.35em; font-weight: 800; white-space: nowrap; }
     .kcmp div.alert { background: var(--red-bg); border-color: var(--red-line); }
     .kcmp div.alert span, .kcmp div.alert b { color: var(--red); }
 
-    .pbot { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; min-height: 0; }
-    .wks { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .8em; min-height: 8em; margin-top: .4em; }
+    .pbot { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .85fr) minmax(0, 1.1fr); gap: 16px; min-height: 0; }
+    .wks { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .5em; min-height: 0; margin-top: .2em; }
     .wk { display: flex; flex-direction: column; min-height: 0; text-align: center; }
     .wk .wcol { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; min-height: 0; border-bottom: 1px solid rgba(148, 163, 184, .3); }
     .wk .wcol i { width: 62%; background: var(--accent); opacity: .55; border-radius: .25em .25em 0 0; }
     .wk.now .wcol i { opacity: 1; }
-    .wk small { margin-top: .3em; font-size: 1.1em; font-weight: 600; line-height: 1.35; color: var(--muted); white-space: nowrap; }
-    .pv .ptitle { font-size: 1.45em; }
+    .wk small b { font-size: 1.2em; font-weight: 800; color: var(--text); }
+    .wk small { margin-top: .3em; font-size: .9em; font-weight: 600; line-height: 1.35; color: var(--muted); white-space: nowrap; }
+    .pv .ptitle { font-size: 1.35em; }
     .pv .ptitle small { font-size: .8em; }
 
     /* 左下：三個總數＋製程橫條（只放工時、佔比） */
     .sts { flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .5em; margin: .35em 0; }
-    .st { display: flex; flex-direction: column; justify-content: center; align-items: center; min-width: 0; padding: .15em .4em; line-height: 1.15;
+    .st { display: flex; flex-direction: column; justify-content: center; align-items: center; min-width: 0; padding: .1em .4em; line-height: 1.15;
       background: var(--card-inner); border: 1px solid var(--border); border-radius: .6em; color: var(--muted); }
     .st div { display: flex; align-items: baseline; gap: .4em; white-space: nowrap; }
-    .st span { font-size: 1.35em; font-weight: 700; }
-    .st b { font-size: 2.8em; font-weight: 800; color: var(--text); }
+    .st span { font-size: 1.1em; font-weight: 700; }
+    .st b { font-size: 2em; font-weight: 800; color: var(--text); }
     .st.org b { color: var(--amber); }
-    .st small { max-width: 100%; font-size: 1.1em; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .st small { max-width: 100%; font-size: .85em; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .wbars { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: space-evenly; }
-    .wb { display: grid; grid-template-columns: 12em minmax(0, 1fr) 9em; align-items: center; gap: .8em; }
-    .wn { min-width: 0; font-size: 1.3em; font-weight: 700; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .wn small { display: block; font-size: .7em; color: var(--muted); }
-    .wt { height: 1.1em; background: var(--track); border-radius: .3em; overflow: hidden; }
-    .wt i { display: block; height: 100%; background: var(--silver); }
-    .wv { text-align: right; white-space: nowrap; line-height: 1.15; }
-    .wv b { font-size: 1.55em; font-weight: 800; }
-    .wv span { margin-left: .4em; font-size: 1.15em; font-weight: 700; color: var(--muted); }
-    .wbars.many .wb { grid-template-columns: 11em minmax(0, 1fr) 9em; }
-    .wbars.many .wn { font-size: 1.15em; }
-    .wbars.many .wn small { display: inline; margin-left: .5em; }
-    .wbars.many .wt { height: .85em; }
-    .wbars.many .wv b { font-size: 1.3em; }
-    .lv { display: inline-block; margin-left: .5em; padding: .1em .55em; border-radius: 1em; background: #22d3ee; color: #04222b; font-style: normal; font-weight: 800; font-size: .95em; }
+    .wb { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: .25em .8em; }
+    .wn { display: flex; align-items: center; gap: .45em; min-width: 0; font-size: 1.2em; font-weight: 700; line-height: 1.2; white-space: nowrap; }
+    .wn span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .wn small { flex: none; font-size: .78em; color: var(--muted); }
+    .wt { grid-column: 1 / -1; grid-row: 2; height: .6em; background: var(--track); border-radius: .3em; overflow: hidden; }
+    .wt i { display: block; height: 100%; background: var(--silver); border-radius: .3em; }
+    .wv { text-align: right; white-space: nowrap; line-height: 1.1; }
+    .wv b { font-size: 1.5em; font-weight: 800; }
+    .wv span { display: inline-block; min-width: 2.7em; font-size: 1.05em; font-weight: 700; color: var(--muted); }
+    .wbars.many .wn { font-size: 1.1em; }
+    .wbars.many .wv b { font-size: 1.25em; }
+    .wbars.many .wt { height: .45em; }
+    .lv { display: inline-block; padding: .1em .6em; border-radius: 1em; background: #22d3ee; color: #04222b; font-style: normal; font-weight: 800; }
     .lv.ps { background: #facc15; color: #1f1600; }
-    .wone .lv { font-size: 1.4em; margin: .3em 0 0; }
-    .wn .lv { margin-left: 0; }
-    .wn small { word-spacing: .3em; }
-    .wbars.many .wn { display: flex; align-items: center; }
-    .wbars.many .wn span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-    .wbars.many .wn small { flex: none; }
+    .wone .lv { font-size: 1.2em; margin-top: .3em; }
     .wone { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.2; }
     .wone span { font-size: 1.7em; font-weight: 800; }
-    .wone b { font-size: 5.6em; font-weight: 800; }
+    .wone b { font-size: 4.6em; font-weight: 800; }
 
     /* 右下：持續改善固定四格（紀律／品質／交期／效率） */
     .acts { flex: 1; min-height: 0; display: grid; grid-template-rows: repeat(4, minmax(0, 1fr)); gap: .4em; }
     .act { display: flex; align-items: center; gap: .9em; min-height: 0; overflow: hidden; padding: 0 .8em;
       background: var(--card-inner); border-left: 3px solid var(--border); border-radius: .5em; }
-    .act b { flex: none; font-size: 1.35em; font-weight: 800; color: var(--muted); white-space: nowrap; }
+    .act b { flex: none; font-size: 1.25em; font-weight: 800; color: var(--muted); white-space: nowrap; }
     .act.red { border-left-color: var(--red); }
     .act.red b { color: var(--red); }
     .act.org { border-left-color: var(--amber); }
     .act.org b { color: var(--amber); }
     .act.ok { border-left-color: rgba(52, 211, 153, .45); }
     .act div { min-width: 0; line-height: 1.2; }
-    .act p { font-size: 1.3em; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .act small { display: block; font-size: 1.1em; font-weight: 600; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .act p { font-size: 1.15em; line-height: 1.15; font-weight: 800; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }   /* 最多兩行 */
+    .act small { display: block; font-size: 1em; font-weight: 600; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
     /* ---------- 全廠頁 ---------- */
     .cols { display: grid; grid-template-columns: 1fr 1.08fr; gap: .8em; min-height: 0; }
@@ -226,27 +222,27 @@
 
     /* ---------- 報工完整榜 ---------- */
     .rkv { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: .55em; height: 100%; min-height: 0; }
-    .rktop { display: flex; align-items: center; gap: 1.4em; padding: .6em 1.2em; background: var(--card); border: 1px solid var(--border); border-radius: .8em; }
-    .ring { flex: none; display: grid; place-items: center; width: 6.6em; height: 6.6em; border-radius: 50%; }
-    .ring b { display: grid; place-items: center; width: 5em; height: 5em; border-radius: 50%; font-size: 1em; font-weight: 900; background: var(--card); }
-    .ring b span { font-size: 1.55em; }
-    .rksay p { font-size: 2em; font-weight: 800; line-height: 1.35; }
-    .rksay div { font-size: 1.2em; color: var(--muted); }
-    .rkl { display: grid; gap: .4em; min-height: 0; }
-    .rkr, .rkh { display: grid; grid-template-columns: 2.6em 11em 30em 7em minmax(0, 1fr); align-items: center; gap: .9em; min-height: 0; padding: 0 1em; }
+    .rktop { display: flex; align-items: center; gap: 1.2em; padding: .35em 1.2em; background: var(--card); border: 1px solid var(--border); border-radius: .8em; }
+    .ring { flex: none; display: grid; place-items: center; width: 4.4em; height: 4.4em; border-radius: 50%; }
+    .ring b { display: grid; place-items: center; width: 3.5em; height: 3.5em; border-radius: 50%; font-size: 1em; font-weight: 900; background: var(--card); }
+    .ring b span { font-size: 1.2em; }
+    .rksay p { font-size: 1.6em; font-weight: 800; line-height: 1.3; }
+    .rksay div { font-size: 1.1em; color: var(--muted); }
+    .rkl { display: grid; gap: .3em; min-height: 0; }
+    .rkr, .rkh { display: grid; grid-template-columns: 2em 9.5em 21em 5.6em minmax(0, 1fr); align-items: center; gap: .9em; min-height: 0; padding: 0 1em; }
     .rkr { overflow: hidden; background: var(--card); border: 1px solid var(--border); border-radius: .7em; }
     .rkh { color: var(--muted); }
-    .rkn { font-size: 1.7em; font-weight: 800; text-align: center; color: var(--muted); }
-    .rknm { font-size: 1.8em; font-weight: 800; white-space: nowrap; }
+    .rkn { font-size: 1.4em; font-weight: 800; text-align: center; color: var(--muted); }
+    .rknm { font-size: 1.5em; font-weight: 800; white-space: nowrap; }
     .rknm small { margin-left: .4em; font-size: .5em; color: var(--muted); }
     .rksq { display: flex; gap: .45em; }
-    .rksq i { flex: 1; max-width: 4.6em; padding: .1em 0; font-style: normal; font-weight: 900; font-size: 1.45em; text-align: center;
+    .rksq i { flex: 1; max-width: 4em; padding: 0; font-style: normal; font-weight: 900; font-size: 1.3em; line-height: 1.35; text-align: center;
       background: var(--card-inner); color: var(--muted); border: 1px solid transparent; border-radius: .3em; }
     .rksq i.x { background: var(--red-bg); border-color: var(--red-line); color: var(--red); }
-    .rkh .rksq i { padding: 0; font-size: 1.15em; max-width: 5.8em; background: none; }
-    .rkc { font-size: 1.2em; text-align: right; white-space: nowrap; }
-    .rkc b { font-size: 1.6em; }
-    .rkw { font-size: 1.35em; line-height: 1.3; }
+    .rkh .rksq i { padding: 0; font-size: 1em; max-width: 5.2em; background: none; }
+    .rkc { font-size: 1.1em; line-height: 1; text-align: right; white-space: nowrap; }
+    .rkc b { font-size: 1.5em; line-height: 1; }
+    .rkw { font-size: 1.2em; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .rkr.low .rkw { color: var(--red); font-weight: 700; }
 
     /* ---------- 登入 ---------- */
@@ -260,8 +256,10 @@
     button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 
     /* ---------- 手機 ---------- */
-    @media (max-width: 900px) {
-      body { display: block; height: auto; overflow: auto; font-size: 14px; }
+    @media (max-width: 900px) and (orientation: portrait) {
+      html { height: auto; overflow: auto; }
+      body { display: block; width: auto; height: auto; overflow: visible; font-size: 14px; }
+      .tabs { flex-wrap: wrap; } .wks { height: 12em; } .act { padding: .5em .8em; } .wb { margin-top: .6em; }
       .top { flex-wrap: wrap; } .tabs { justify-content: flex-start; order: 3; flex-basis: 100%; }
       .view, .cols, .right, .rbot, .kpis, .pbot, .cards { display: block; }
       .mc, .panel, .kpi { margin-bottom: .6em; } .chart { height: 14em; } .kv b { font-size: 3em; }
@@ -277,7 +275,7 @@
       <div class="ttl"><img src="/logo.png?v=143" alt="SPIDER 蜘蛛擠出">現場看板</div>
     </div>
     <div class="tabs" id="tabs"></div>
-    <button class="tbtn hide" id="btnPause">暫停輪播</button>
+    <button class="tbtn hide" id="btnPause">暫停</button>
     <button class="tbtn" id="btnFull">全螢幕</button>
     <div class="clk"><b id="clock">--:--</b><span id="dateNow"></span></div>
   </div>
@@ -297,14 +295,14 @@
   <section id="vMsg" class="center hide"><div class="login"><div id="msgBox"></div>
     <button class="tbtn" style="margin-top:1em" id="btnLogout">換帳號登入</button></div></section>
 
-  <div id="stale" class="hide" style="position:fixed;left:50%;top:1vh;transform:translateX(-50%);z-index:50;background:#d50000;color:#fff;font-weight:700;font-size:min(2vw,3.4vh);padding:.4em 1.2em;border-radius:.4em"></div>
+  <div id="stale" class="hide" style="position:fixed;left:50%;top:1vh;transform:translateX(-50%);z-index:50;background:#d50000;color:#fff;font-weight:700;font-size:30px;padding:.4em 1.2em;border-radius:.4em"></div>
   <div id="stage" class="hide"></div>
   <div class="foot"><span id="foot"></span></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="/js/config.js?v=147"></script>
 <script src="/TV/people.js?v=143"></script>
-<script src="/TV/now.js?v=147"></script>
+<script src="/TV/now.js?v=169"></script>
 <script>
 /* ============================================================
    現場產能看板（電視輪播，同一頁）
@@ -329,6 +327,15 @@ let PD = null, PER = [], RANK = [], views = [], vi = 0, pi = 0, paused = false, 
 const now = () => Date.now() + skew;
 // 這一頁輪哪幾段時間：完整榜只看週，其他頁是今天／昨天／上週／上上週
 const per = () => (views[vi] && views[vi].kind === 'rank' ? RANK : PER);
+
+/* ---------- 整張畫面等比縮放（手機直向例外，走手機版面） ---------- */
+function fit() {
+  const b = document.body.style;
+  if (matchMedia('(max-width: 900px) and (orientation: portrait)').matches) { b.transform = b.width = b.height = ''; return; }
+  const k = Math.min(innerWidth / 1600, innerHeight / 900);
+  b.width = innerWidth / k + 'px'; b.height = innerHeight / k + 'px'; b.transform = `scale(${k})`;
+}
+fit(); window.addEventListener('resize', fit);
 
 /* ---------- 時鐘、輪播 ---------- */
 setInterval(() => {
@@ -362,7 +369,7 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'ArrowLeft') setView(vi - 1, 0);
   else if (e.key === ' ') { e.preventDefault(); togglePause(); }
 });
-function togglePause() { paused = !paused; $('btnPause').textContent = paused ? '繼續輪播' : '暫停輪播'; if (!paused) t0 = Date.now(); }
+function togglePause() { paused = !paused; $('btnPause').textContent = paused ? '繼續' : '暫停'; if (!paused) t0 = Date.now(); }
 $('btnPause').onclick = togglePause;
 $('btnFull').onclick = () => { if (!document.fullscreenElement) document.documentElement.requestFullscreen?.(); else document.exitFullscreen?.(); };
 
@@ -433,7 +440,7 @@ const brief = (t) => String(t).replace('報工有錯', '錯').replace(' 筆', ''
 const badge = (c) => `<span class="kbadge ${c}"><i></i>${c === 'good' ? '達標' : c === 'bad' ? '未達標' : '無資料'}</span>`;
 const kpiHtml = (title, tgt, c, big, when, extra, cmp) => `<div class="kpi ${c}${extra.includes('pbar') ? '' : ' nobar'}">
   <div class="kh"><span class="kt">${title}</span>${badge(c)}</div><div class="ktg">${tgt}</div>
-  <div class="kv"><b class="${c}-t${String(big).replace(/<[^>]*>/g, '').length > 6 && !/%$/.test(big) ? ' long' : ''}">${big}</b><span>${when}</span></div><div class="slot">${extra}</div>
+  <div class="kv"><b class="${c}-t${String(big).replace(/<[^>]*>/g, '').length > 6 && !/%$/.test(big) || /[\u4e00-\u9fff]{5}/.test(big) ? ' long' : ''}">${big}</b></div>
   <div class="kcmp">${cmp.map(([l, val, cc, , al]) => `<div class="${al ? 'alert' : ''}"><span>${l}</span><b class="${cc}-t">${val}</b></div>`).join('')}</div></div>`;
 function kpi(title, tgt, S, fn, foot) {
   const cur = fn(S[pi], PER[pi]), today = fn(S[0], PER[0]);
@@ -445,7 +452,7 @@ function kpi(title, tgt, S, fn, foot) {
 }
 function kpiDeliv() {
   const { n, on, pct, c } = delivData();
-  return kpiHtml('訂單準時達交率（全廠）', `目標 ${PP.TARGET.deliv}%`, c, pct == null ? '—' : pct.toFixed(2) + '%', `${+PD.today.slice(5, 7)} 月累積`,
+  return kpiHtml('全廠準時達交率', `${+PD.today.slice(5, 7)} 月累積・目標 ${PP.TARGET.deliv}%`, c, pct == null ? '—' : pct.toFixed(2) + '%', `${+PD.today.slice(5, 7)} 月累積`,
     pct == null ? '<div class="ft">本月還沒有出貨</div>' : pbar(pct, c === 'good' ? 'var(--ot)' : 'var(--bad)', PP.TARGET.deliv),
     [['出貨', n, 'flat'], ['達交', on, 'good'], ['遲交', n - on, n - on ? 'bad' : 'mute']]);
 }
@@ -534,9 +541,9 @@ function weekPanel(person) {
     if (c.d === PD.today) w.now = true;
   });
   const top = 20;   // 絕對值：全部人同一刻度，一週 20 小時＝滿格（Tina 2026-12-29；近兩個月最高一週 18.5 小時）
-  const bars = W.map((w) => `<div class="wk${w.now ? ' now' : ''}"><div class="wcol">${w.future ? '' : `<i style="height:${Math.min(w.ot / top, 1) * 100}%"></i>`}</div>
-    <small>${w.now ? '本週<br>&nbsp;' : `${PP.md(w.a)}<br>–${PP.md(w.b)}`}</small></div>`).join('');
-  return `<div class="panel"><div class="ptitle">本月加班<small>依報工，僅供參考・每人同一刻度</small></div><div class="wks">${bars}</div></div>`;
+  const bars = W.map((w, i) => `<div class="wk${w.now ? ' now' : ''}"><div class="wcol">${w.future ? '' : `<i style="height:${Math.min(w.ot / top, 1) * 100}%"></i>`}</div>
+    <small><b>第${i + 1}週</b><br>${w.now ? '本週' : w.a === w.b ? PP.md(w.a) : `${PP.md(w.a)}–${+w.b.slice(8)}`}</small></div>`).join('');
+  return `<div class="panel"><div class="ptitle">本月加班<small>依報工，僅供參考</small></div><div class="wks">${bars}</div></div>`;
 }
 
 function workPanel(person, p, s) {
@@ -550,8 +557,8 @@ function workPanel(person, p, s) {
   const reason = whys.slice(0, 2).map(([k, w]) => `${k} ${f1(w.m / 60)}h`).join('・') + (whys.length > 2 ? `・另 ${whys.length - 2} 類` : '');
   const tile = (c, label, num, unit, sub) => `<div class="st ${c}"><div><span>${label}</span><b>${num}</b>${unit ? `<span>${unit}</span>` : ''}</div>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`;
   const tags = (s.q || s.sc ? tile('info', '完成', s.q, '件') + tile(s.sc ? 'red' : 'ok', '報廢', s.sc, '件') : '')
-    + (stopH ? tile('org', '停工', f1(stopH), 'h', reason) : total ? tile('ok', '異常停工', '無', '') : '');
-  const head = `<div class="ptitle">${rd ? '我負責的工作' : '我負責的製程工序'}<small>${p.short}${total ? `　共 ${f1(total / 60)} h${liveMin >= 1 ? `（含還沒結束 ${f1(liveMin / 60)} h）` : ''}` : ''}</small></div>${tags ? `<div class="sts">${tags}</div>` : ''}`;
+    + (stopH ? tile('org', '停工', f1(stopH), 'h', reason) : total ? tile('ok', '停工', '無', '') : '');
+  const head = `<div class="ptitle">${rd ? '我的工作' : '我的製程工序'}<small>${p.short}${total ? `　${f1(total / 60)} h${liveMin >= 1 ? `（未結束 ${f1(liveMin / 60)} h）` : ''}` : ''}</small></div>${tags ? `<div class="sts">${tags}</div>` : ''}`;
   if (!total) return `<div class="panel">${head}<div class="wone"><span class="muted">${p.short}還沒有報工</span></div></div>`;
   let rows;
   if (rd) {
@@ -623,7 +630,7 @@ function actionPanel(person, s, p) {
   else {
     const live = liveJobs(person, p), sum = (L) => L.reduce((a, x) => a + x.n, 0), all = (s.tm || 0) + sum(live);
     const b = all ? Math.round(((s.bm || 0) + sum(live.filter((x) => x.batch))) / all * 100) : 0;
-    c4 = [b >= BATCH_GOAL ? 'ok' : 'org', `合併報工 ${b}%`, b >= BATCH_GOAL ? `達到建議的 ${BATCH_GOAL}%` : `→ 建議高於 ${BATCH_GOAL}%，可合併的工單一起報`];
+    c4 = [b >= BATCH_GOAL ? 'ok' : 'org', `合併報工 ${b}%`, b >= BATCH_GOAL ? `達到建議的 ${BATCH_GOAL}%` : `→ 建議高於 ${BATCH_GOAL}%，可合併的一起報`];
   }
 
   // 有插單等停工時，效率那格改提醒停工，原本的數字移到第二行
@@ -700,13 +707,13 @@ function viewRank() {
   const praise = !good.length ? '沒有人全部完整。' : good.length === R.length ? '大家全部完整 👍' : good.length <= 3 ? `${good.map((o) => esc(o.x.name)).join('、')}全部完整 👍` : `${good.length} 人全部完整 👍`;
   const why = (o) => {
     const s = o.s, t = [];
-    if (s.absent) t.push(o.ab.length <= 2 ? `${o.ab.map((d) => '週' + '日一二三四五六'[new Date(d + 'T00:00:00').getDay()]).join('、')}整天沒報工` : `${s.absent} 天整天沒報工`);
-    if (s.err) t.push(`報工有錯 ${s.err} 筆`);
-    if (s.shortDays) t.push(`${s.shortDays} 天不足 7 小時`);
-    if (s.n21) t.push(`${s.n21} 天 21 點後才結束`);
-    if (s.s3) t.push(`${s.s3} 筆只有 0–3 分鐘`);
+    if (s.absent) t.push(o.ab.length <= 2 ? `${o.ab.map((d) => '週' + '日一二三四五六'[new Date(d + 'T00:00:00').getDay()]).join('、')}沒報工` : `${s.absent} 天沒報工`);
+    if (s.err) t.push(`有錯 ${s.err} 筆`);
+    if (s.shortDays) t.push(`不足 7h ${s.shortDays} 天`);
+    if (s.n21) t.push(`21 點後結束 ${s.n21} 天`);
+    if (s.s3) t.push(`太短 ${s.s3} 筆`);
     const bad = t.join('、') || (s.okDays === s.att + s.absent ? '全部完整 👍' : '有缺失');
-    return bad + (s.reds ? `　紅單 ${s.reds} 張` : '');
+    return (s.reds ? `紅單 ${s.reds} 張　` : '') + bad;
   };
   const sq = (o) => days.map(([d]) => {
     if (o.ab.includes(d)) return '<i class="x">✕</i>';
@@ -715,7 +722,7 @@ function viewRank() {
   }).join('');
   const body = R.length ? `<div class="rktop"><div class="ring" style="background:conic-gradient(var(--ot) ${pct}%, var(--border) 0)"><b><span>${pct}%</span></b></div>
       <div class="rksay"><p>全廠 ${total} 個人次，完整 ${ok} 次${total > ok ? `，<span class="bad-t">漏 ${total - ok} 次</span>` : ''}</p><div>${praise}${top[1] ? `　最常見的問題是「${top[0]}」。` : ''}</div></div></div>
-    <div class="rkl" style="grid-template-rows:auto repeat(${R.length},1fr);font-size:${Math.min(1, 11 / R.length).toFixed(2)}em">
+    <div class="rkl" style="grid-template-rows:auto repeat(${R.length},minmax(0,1fr));font-size:${Math.min(1, 11 / R.length).toFixed(2)}em">
       <div class="rkh"><span></span><span></span><div class="rksq">${days.map(([, w]) => `<i>${w}</i>`).join('')}</div><span></span><span>哪裡沒做好</span></div>
       ${R.map((o, k) => `<div class="rkr ${o.s.okDays / (o.s.att + o.s.absent) < 0.8 ? 'low' : ''}"><span class="rkn">${k + 1}</span>
         <span class="rknm"><span class="dot" style="background:${teamColor(o.x.team)}"></span>${esc(o.x.name)}<small>${esc(o.x.team || '')}</small></span>

@@ -65,7 +65,7 @@ window.NowBoard = (() => {
     let body = `<div class="nw-empty">${c.cls === 'idle' && c.label === '未報工' ? '尚未開始報工' : esc(c.label)}</div>`;
     if (j && j.wo) {
       const w = qty[j.wo] || {};
-      const row = (k, v, big) => `<div class="nw-r${big ? ' big' : ''}"><i>${k}</i><b>${esc(v || '—')}</b></div>`;
+      const row = (k, v, big) => !v ? '' : `<div class="nw-r${big ? ' big' : ''}"><i>${k}</i><b>${esc(v)}</b></div>`;
       body = row('工單', j.wo, 1) + row('客戶', j.customer || w.customer) + row('品名', j.product || w.product_name)
         + row('數量', w.qty, 1) + row('站別', j.station);
     }
@@ -81,8 +81,8 @@ window.NowBoard = (() => {
 
   const style = document.createElement('style');
   style.textContent = `
-    .nw{height:100%;display:grid;gap:.5em;background:var(--nw-bg,var(--bg,#c3e0d3));padding:.5em;font-size:min(1.12vw,2vh);min-height:0}
-    .nw.rows4{font-size:min(1vw,1.55vh)} .nw.rows5{font-size:min(.9vw,1.25vh)}
+    .nw{height:100%;display:grid;gap:.5em;background:var(--nw-bg,var(--bg,#c3e0d3));padding:.5em;font-size:19.5px;min-height:0}
+    .nw.rows4{font-size:15.5px} .nw.rows5{font-size:12.5px}
     .nw-c{display:flex;flex-direction:column;overflow:hidden;min-height:0;background:var(--card,#fff);color:var(--text,#1b2b26);--sub:var(--muted,#556b63);--rule:var(--border,#dde5e2);--h:var(--card-inner,#dfe6e3);border:.16em solid var(--h)}
     .nw-c.run{background:var(--nw-run-bg,#e3f7ec);color:#10331f;--sub:#3d6b51;--rule:#c4e8d3;--h:var(--nw-run-h,#a8e3c1)}
     :root[data-mode="dark"] .nw-c.run{color:var(--text);--sub:var(--muted);--rule:var(--border)}
@@ -99,12 +99,12 @@ window.NowBoard = (() => {
     :root .nw .nw-c.run,:root .nw .nw-c.pm{background:#137A3A;color:#fff;--sub:#D3F5DF;--rule:rgba(255,255,255,.25);--h:#0B5527;border-color:#22C55E}
     :root .nw .nw-c.pause{background:#FACC15;color:#1F1600;--sub:#4A3800;--rule:rgba(0,0,0,.2);--h:#E0AD00;border-color:#E0AD00}
     :root .nw .nw-c.idle{background:#3A465C;color:#fff;--sub:#D5DCE8;--rule:rgba(255,255,255,.2);--h:#2A3446;border-color:#56647E}
-    .nw-b{flex:1;min-height:0;padding:.3em .6em;display:flex;flex-direction:column}
-    .nw-r{display:flex;gap:.6em;border-bottom:1px solid var(--rule);padding:.08em 0;line-height:1.3}
-    .nw-r i{font-style:normal;color:var(--sub);width:3em;flex:none;font-size:.85em;padding-top:.1em}
+    .nw-b{flex:1;min-height:0;padding:.2em .6em;display:flex;flex-direction:column}
+    .nw-r{display:flex;flex:0 1 1.75em;align-items:center;gap:.6em;border-bottom:1px solid var(--rule);padding:.02em 0;line-height:1.27}
+    .nw-r i{font-style:normal;color:var(--sub);width:3em;flex:none;font-size:.85em}
     .nw-r b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .nw-r.big b{font-size:1.25em}
-    .nw-t{margin-top:auto;text-align:right;font-size:1.35em;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+    .nw-r.big b{font-size:1.15em}
+    .nw-t{margin-top:auto;text-align:right;font-size:1.3em;line-height:1.2;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
     .nw-empty{margin:auto;font-size:1.25em}`;
   document.head.appendChild(style);
 
