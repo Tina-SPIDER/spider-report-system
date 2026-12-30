@@ -53,4 +53,15 @@ assert.equal(find("90013").eta, find("90004").eta, "過期或沒排，都當今�
 assert.equal(find("90011").lateDays, 0);
 assert.equal(R.diff(today, find("90011").eta), 4 + v.vendors["甲熱處理"].avgDays);
 
+// 下一站、數量差異、回廠後剩幾天、加工類別
+assert.equal(find("90007").next, "QC 檢驗"); assert.equal(find("90015").next, "拋光");
+assert.equal(R.qtyCheck(find("90007")), "短少 2"); assert.equal(R.qtyCheck(find("90015")), "");
+assert.equal(R.qtyCheck(find("90016")), "不良 3", "不良不能算成短少");
+assert.equal(R.qtyCheck({ stage: "back", sentQty: 20, backQty: 0, ngQty: 0 }), "回廠數量沒填");
+assert.equal(R.qtyCheck({ stage: "back", sentQty: null, backQty: 5 }), "", "沒登記送出數量不比");
+assert.equal(R.qtyCheck({ stage: "back", sentQty: 1, backQty: 2 }), "多 1");
+v.rows.forEach((r) => assert.equal(r.spare - r.left * R.DAYS_PER_STEP, r.buf));
+assert.equal(find("90007").kind, "線切割"); assert.equal(v.info["甲熱處理"].kind, "熱處理");
+assert.equal(R.build({ ...demo(today, R), contacts: undefined }, today).rows[0].kind, "", "還沒建聯絡資料也不會壞");
+assert.equal(v.vendors["乙陽極"].promDays, 4); assert.equal(v.vendors["乙陽極"].realDays, 4.2);
 console.log("OS 規則測試全部通過");
