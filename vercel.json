@@ -5,6 +5,7 @@
     { "source": "/os", "destination": "/OS/index.html" },
     { "source": "/tv", "destination": "/TV/index.html" },
     { "source": "/plan", "destination": "/PLAN/index.html" },
+    { "source": "/score", "destination": "/SCORE/index.html" },
     { "source": "/portal", "destination": "/Portal/index.html" }
   ]
 }
