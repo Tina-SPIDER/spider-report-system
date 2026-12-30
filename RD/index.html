@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>SPiDER 通產工業｜RD 產能負荷</title>
+<style>
+:root{--bg:#060d1f;--card:#10244a;--in:#0b152d;--soft:#2a4877;--text:#fff;--text2:#cbd5e1;--zero:#8296b4;--cyan:#38bdf8;color-scheme:dark}
+html{font-size:min(1vw,1.778vh)}
+*{box-sizing:border-box}
+body{margin:0;padding:1.2rem 2rem;background:var(--bg);color:var(--text);font:500 1.25rem/1.4 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
+header{display:flex;align-items:baseline;gap:1.5rem;margin-bottom:1rem}
+h1{margin:0;font-size:2.3rem;font-weight:800}
+header span{font-size:1.5rem;font-weight:700}header #at{margin-left:auto;font-size:1.25rem;font-weight:500;color:var(--text2)}
+#fill{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;align-self:center;padding:.3rem 1.1rem;border-radius:.6rem;background:var(--cyan);color:#04121f;font-size:1.3rem;font-weight:800;text-decoration:none}
+#fill u{text-underline-offset:.25rem}#fill svg{flex:none;width:1.8rem;height:1.8rem;overflow:visible;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#fill:hover{background:#7dd3fc}#fill:focus-visible{outline:.2rem solid #fff;outline-offset:.15rem}
+/* 第一層：每個人的總數 */
+.people{display:grid;grid-template-columns:repeat(auto-fit,minmax(20rem,1fr));gap:1.2rem}
+.p{padding:.9rem 1.3rem 1rem;border:.15rem solid var(--soft);border-radius:.9rem;background:var(--card);color:inherit;font:inherit;text-align:left;cursor:pointer}
+.p:hover{background:#16315f}
+.p[aria-expanded=true]{background:#1b3b70;border-color:var(--cyan)}
+.p:focus-visible,summary:focus-visible{outline:.2rem solid var(--cyan);outline-offset:.1rem}
+.p>span{display:flex;align-items:center;justify-content:space-between;gap:1rem;font-size:1.9rem;font-weight:800}
+.p>span::after{content:"";flex:none;width:.7rem;height:.7rem;border:solid var(--cyan);border-width:0 .22rem .22rem 0;transform:translateY(-.15rem) rotate(45deg)}
+.p[aria-expanded=true]>span::after{transform:translateY(.2rem) rotate(-135deg)}
+.p dl{display:grid;grid-template-columns:1fr 1fr 1.45fr;margin:.5rem 0 .6rem}
+.p dl div{display:flex;flex-direction:row-reverse;justify-content:flex-end;align-items:baseline;gap:.3rem;white-space:nowrap}
+.p dt{font-size:1.2rem;font-weight:700;color:var(--text2)}
+.p dd{margin:0;font-size:3rem;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+.p small{display:block;font-size:1.25rem;font-weight:700;color:var(--text2)}
+.hot{color:#ff9ea1!important}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(20rem,1fr));gap:1.2rem;align-items:start}
+.cap{margin:1.4rem 0 .7rem;font-size:1.9rem;font-weight:800}
+.ts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem}
+.b{padding:.7rem 1rem .8rem;border-radius:.8rem;min-width:0}
+.b:hover,.b:focus-visible{outline:.2rem solid #fff;outline-offset:.1rem}
+.b b{display:block;font-size:4.6rem;line-height:1.05;font-weight:900;font-variant-numeric:tabular-nums}
+.b small{margin-left:.3rem;font-size:1.5rem;font-weight:800}
+.b span{display:block;font-size:1.6rem;font-weight:800;line-height:1.3}
+.l3{background:#c62f3a;color:#fff}.l2{background:#f2a33a;color:#1a1000}.l1{background:#2563a8;color:#fff}
+.ch h3{display:none;margin:.6rem 0 .4rem;font-size:1.5rem;font-weight:800}
+.foot span{display:block}
+.foot{margin:.8rem .2rem 0;font-size:1.3rem;font-weight:700;color:var(--text2)}
+#pop{position:fixed;z-index:9;max-width:min(46rem,calc(100vw - 16px));padding:.8rem 1.2rem;border-radius:.7rem;background:#fff;color:#0b152d;font-size:1.4rem;font-weight:700;line-height:1.6;box-shadow:0 .4rem 1.6rem #000a;pointer-events:none}
+#pop[hidden]{display:none}#pop div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#pop div:first-child{font-weight:900}
+
+/* 第二層：點名字後的內容，標題列與每一件共用同一組欄寬 */
+#list>section{margin-top:1.2rem;padding:.2rem 1.3rem .4rem;background:var(--card);border-radius:.9rem}
+.r{display:grid;grid-template-columns:8.5rem minmax(0,1fr) 5rem 11rem 5rem 5rem 6rem;column-gap:1rem;align-items:center}
+.r>.n{text-align:right;font-size:1.6rem;font-weight:800;font-variant-numeric:tabular-nums}
+.r>.z{color:var(--zero);font-weight:500}
+.h{padding:.5rem 0;font-size:1.2rem;font-weight:700;color:var(--text2)}.h>.n{font-size:inherit;font-weight:inherit}
+.row{border-top:.1rem solid var(--soft)}
+.row>.r{padding:.42rem 0;list-style:none}
+summary{cursor:pointer}summary::-webkit-details-marker{display:none}
+summary:hover .wo{text-decoration:underline;text-underline-offset:.3rem}
+.wo{position:relative;padding-left:1.4rem;font-size:1.45rem;font-weight:800}
+summary .wo::before{content:"";position:absolute;left:0;top:.65rem;width:.55rem;height:.55rem;border:solid var(--cyan);border-width:.2rem .2rem 0 0;transform:rotate(45deg)}
+details[open] .wo::before{transform:rotate(135deg)}
+.wo.none{font-size:1.15rem;color:#ffb3b5}
+.cust{font-size:1.45rem;font-weight:800;margin-right:.8rem}
+.name{font-size:1.2rem;color:var(--text2);overflow-wrap:anywhere}
+.due{padding-left:1rem;font-weight:700}
+.chips{display:flex;flex-wrap:wrap;gap:.3rem .4rem;margin-top:.15rem}
+.chip{padding:0 .65rem;border:.12rem solid;border-radius:9rem;font-size:1.05rem;font-weight:700;line-height:1.4;white-space:nowrap}
+.sens{background:#c81e2b;border-color:#c81e2b;color:#fff}
+.lack{border-color:#ff6b70;color:#ffb3b5}
+.late{background:#fb923c;border-color:#fb923c;color:#2a1200}
+.clash{background:#fde047;border-color:#fde047;color:#241d00}
+.d{margin:.1rem 0 .7rem 9.5rem;padding:.6rem 1rem;background:var(--in);border-radius:.6rem;font-size:1.2rem;color:var(--text2)}
+.d p{margin:0}.d p+p{margin-top:.35rem}.d b{color:var(--text);font-weight:700}
+
+@media (max-width:820px) and (orientation:portrait),(max-width:600px){
+  html{font-size:12.5px}body{padding:1.2rem}header{flex-wrap:wrap;gap:.2rem 1.2rem}header #at{margin:0;flex:1}.panel{margin-top:2rem;max-width:none}
+  #fill{flex:1 1 100%;order:1;margin-top:.5rem;padding:.7rem;text-align:center;font-size:1.4rem}.people{grid-template-columns:minmax(0,1fr);gap:.8rem}.p dd{font-size:2.6rem}
+  .charts{grid-template-columns:minmax(0,1fr)}.ch h3{display:block}
+  .h{display:none}.r{grid-template-columns:repeat(4,1fr);gap:.3rem .5rem}
+  .row>.r{padding:.8rem 0}.r>.wo,.r>.what,.r>.due{grid-column:1/-1}.r>.what,.r>.due{padding-left:1.4rem}
+  .r>.what{order:-2}.r>.wo{order:-3}.r>.due{order:-1}.r>.n{text-align:center}.r>.n::before{content:attr(data-l);display:block;font-size:1.15rem;font-weight:500;color:var(--text2)}
+  .chip{font-size:1.15rem}.d{margin-left:1.4rem}
+}
+[hidden]{display:none!important}
+.btn{align-self:center;padding:.25rem 1rem;border:.12rem solid var(--soft);border-radius:.6rem;background:var(--card);color:inherit;font:inherit;font-weight:700;cursor:pointer}
+.panel{max-width:26rem;margin:4rem auto;padding:2rem;background:var(--card);border-radius:.9rem;font-size:1.4rem}
+.panel input{display:block;width:100%;margin:.8rem 0;padding:.7rem 1rem;border:.12rem solid #4a7ab5;border-radius:.6rem;background:var(--in);color:inherit;font:inherit}
+.panel .btn{width:100%;padding:.6rem;background:var(--cyan);border-color:var(--cyan);color:#04121f}.panel p{margin:.8rem 0 0;color:#ff9ea1;font-weight:700}
+</style>
+</head>
+<body>
+<header><h1>RD 產能負荷</h1><span id="day"></span><a id="fill" hidden target="_blank" rel="noopener">去哪裡填？<u>點我開啟 RD 進度追蹤表</u><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 14a8 8 0 0 1-8 8h-2c-2.800 0-4.500-.860-5.990-2.340l-3.600-3.600a2 2 0 0 1 2.830-2.820L7 15V6a2 2 0 1 1 4 0v5M18 11a2 2 0 1 1 4 0v3M14 10V9a2 2 0 1 0-4 0v1M18 11v-1a2 2 0 1 0-4 0"/><path d="M4.500 3 3.300 1.800M9 1.600V0M13.500 3l1.200-1.200"/></svg></a><span id="at"></span><button class="btn" id="logout" type="button" hidden>登出</button></header>
+<form class="panel" id="login" hidden><b>請用報工系統的帳號登入</b>
+  <input id="acc" placeholder="帳號" aria-label="帳號" autocomplete="username" autocapitalize="none">
+  <input id="pw" type="password" placeholder="密碼" aria-label="密碼" autocomplete="current-password">
+  <button class="btn">登入</button><p id="loginMsg" role="alert"></p></form>
+<div class="panel" id="msg" role="status" hidden></div>
+<div class="people" id="people"></div>
+<div id="list"></div>
+<div id="pop" role="tooltip" hidden></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/js/config.js?v=124"></script>
+<script src="/RD/rules.js?v=1"></script>
+<script>
+(() => {
+  const R = window.RdRules, $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const md = (x) => `${x.slice(0, 4) === D.today.slice(0, 4) ? "" : x.slice(0, 4) + "/"}${+x.slice(5, 7)}/${+x.slice(8, 10)}`;
+  // 標籤文字與顏色：lack 紅框＝缺欄位、late 橘＝逾期、clash 黃＝交期衝突、sens 紅底＝敏感單
+  const CHIP = { mark: ["late", "開單日已過"], why: ["lack", "缺卡點"], drawAt: ["lack", "缺出圖時間"], shipAt: ["lack", "缺出貨時間"], openAt: ["lack", "缺開單日"],
+    wo: ["lack", "缺工單號"], due: ["lack", "缺交期"], order: ["lack", "缺訂單號"], who: ["lack", "缺負責人"] };
+  function chips(c) {
+    const both = ["drawAt", "shipAt"].every((k) => c.miss.some((m) => m.k === k));       // 兩個都缺就併成一個標籤
+    const list = c.miss.filter((m) => !(both && m.k === "shipAt")).map((m) => (both && m.k === "drawAt" ? ["lack", "缺出圖、出貨時間"] : CHIP[m.k])), pick = (k) => list.filter((x) => x[0] === k);
+    return [...(c.star ? [["sens", "敏感單"]] : []), ...pick("late"), ...(c.sysDue ? [["clash", `系統交期 ${md(c.sysDue)}`]] : []), ...pick("lack")]
+      .map(([k, t]) => `<span class="chip ${k}">${t}</span>`).join("");
+  }
+  const due = (c) => c.left == null ? '<span class="due z">沒有交期</span>' : `<span class="due${c.left <= 3 ? " hot" : ""}">${+c.due.slice(5, 7)}/${+c.due.slice(8, 10)}，${soon(c)}</span>`;
+  const soon = (c) => c.left < 0 ? `逾期 ${-c.left} 天` : c.left === 0 ? "今天要交" : c.left === 1 ? "明天要交" : `剩 ${c.left} 天`;
+  const num = (n, l) => `<span class="n${n ? "" : " z"}" data-l="${l}">${n}</span>`;
+  // 每一件：品名、數量直接顯示；有備註之類的才可以再點開
+  function row(c) {
+    const did = [c.did.draw && `畫圖 ${md(c.did.draw)}`, c.did.qc && `品檢表 ${md(c.did.qc)}`].filter(Boolean).join("、"), sales = c.miss.filter((m) => m.by === "業務").map((m) => m.t).join("、");
+    const more = (did ? `<p><b>系統已報工，表上還沒扣：</b>${did}</p>` : "") + (sales ? `<p><b>等業務給：</b>${sales}</p>` : "") + (c.note ? `<p><b>備註：</b>${esc(c.note)}</p>` : "");
+    const main = `<span class="wo${c.wo ? "" : " none"}">${c.wo ? esc(c.wo) : "沒有單號"}</span><div class="what"><span class="cust">${esc(c.cust)}</span><span class="name">${esc(c.name)}</span><div class="chips">${chips(c)}</div></div>${
+      num(c.qty, "數量")}${due(c)}${num(c.owe.draw, "圖")}${num(c.owe.open, "單")}${num(c.owe.qc, "品檢表")}`;
+    return more ? `<details class="row"${c.left != null && c.left < 0 ? " open" : ""}><summary class="r">${main}</summary><div class="d">${more}</div></details>` : `<div class="row"><div class="r">${main}</div></div>`;
+  }
+  let D, V, P = [];
+  const people = () => V.people.map((p) => { const rows = V.list.filter((c) => c.who === p.name); return { ...p, rows, qty: rows.reduce((t, c) => t + c.qty, 0), near: rows.find((c) => c.left != null) }; });
+  let who = "";
+  // 放幾天沒動：每個人一欄，同客戶同天數併成一格；格子只寫天數和客戶，其他滑過或點名字才看
+  function charts() {
+    const col = (p) => {
+      const g = new Map(); p.rows.filter((c) => c.idle > 0).sort((x, y) => y.idle - x.idle).forEach((c) => { const k = [c.idle, c.cust, c.reported].join("|"); if (!g.has(k)) g.set(k, []); g.get(k).push(c); });
+      const tile = (l) => { const c = l[0], n = c.idle;
+        return `<div class="b ${n >= 14 ? "l3" : n >= 7 ? "l2" : "l1"}" tabindex="0" data-pop="${esc([c.reported ? `最後報工 ${md(c.since)}` : `${md(c.since)} 開單，還沒報過工`, ...l.map((x) => `${x.wo}　${x.name}`)].join("\n"))}"><b>${n}<small>天</small></b><span>${esc(c.cust)}${l.length > 1 ? ` ${l.length} 件` : ""}</span></div>`; };
+      const no = [...new Set(p.rows.filter((c) => !c.wo).map((c) => c.cust))], lost = p.rows.filter((c) => c.wo && c.idle == null).map((c) => c.wo);
+      const d = (D.last || {})[p.name], quiet = p.name !== R.NONE && (!d || Date.parse(D.today) - Date.parse(d) >= 30 * 864e5);
+      const foot = [no.length && `${no.join("、")}：還沒填工單號`, lost.length && `${lost.join("、")}：系統查不到`, quiet && "本人沒有報工紀錄"].filter(Boolean).map((t) => `<span>${esc(t)}</span>`).join("");
+      return `<section class="ch" aria-label="${esc(p.name)}"><h3>${esc(p.name)}</h3><div class="ts">${[...g.values()].map(tile).join("")}</div>${foot ? `<p class="foot">${foot}</p>` : ""}</section>`;
+    };
+    return `<h2 class="cap">放幾天沒動</h2><div class="charts">${P.map(col).join("")}</div>`;
+  }
+  const pop = $("pop");
+  const showPop = (e) => { const b = e.target.closest && e.target.closest("[data-pop]"); if (!b) { pop.hidden = true; return; }
+    pop.replaceChildren(...b.dataset.pop.split("\n").map((t) => { const d = document.createElement("div"); d.textContent = t; return d; })); pop.hidden = false;
+    const r = b.getBoundingClientRect(), low = b.closest(".ch").getBoundingClientRect().bottom, w = pop.offsetWidth, h = pop.offsetHeight;
+    pop.style.left = Math.max(8, Math.min(r.left + 8, innerWidth - w - 8)) + "px"; pop.style.top = (low + h + 16 <= innerHeight ? low + 8 : Math.max(8, r.top - h - 8)) + "px"; };
+  ["mouseover", "focusin", "click"].forEach((t) => document.addEventListener(t, showPop)); addEventListener("scroll", () => { pop.hidden = true; });
+  function render() {
+    $("people").innerHTML = P.map((p) => `<button class="p" type="button" data-w="${esc(p.name)}" aria-expanded="${who === p.name}"><span>${esc(p.name === R.NONE ? "未指定負責人" : p.name)}</span>
+      <dl><div><dt>圖</dt><dd>${p.draw}</dd></div><div><dt>單</dt><dd>${p.open}</dd></div><div><dt>品檢表</dt><dd>${p.qc}</dd></div></dl>
+      <small>${p.n} 件，共 ${p.qty} 顆</small>${p.near ? `<small class="${p.near.left <= 3 ? "hot" : ""}">最近交期 ${+p.near.due.slice(5, 7)}/${+p.near.due.slice(8, 10)}，${soon(p.near)}</small>` : ""}</button>`).join("");
+    const p = P.find((x) => x.name === who);
+    $("list").innerHTML = p ? `<section><div class="r h"><span>工單</span><span>客戶、品名</span><span class="n">數量</span><span class="due">交期</span><span class="n">圖</span><span class="n">單</span><span class="n">品檢表</span></div>${p.rows.map(row).join("")}</section>` : charts();
+  }
+  $("people").onclick = (e) => {
+    const b = e.target.closest("[data-w]"); if (!b) return;
+    const k = b.dataset.w; who = who === k ? "" : k; render();
+    document.querySelector(`[data-w="${k}"]`).focus({ preventScroll: true });
+    if (who && innerWidth <= 820) $("list").scrollIntoView({ block: "start", behavior: "smooth" });
+  };
+  const show = (d, today, old) => {
+    D = { ...d, today }; V = R.build(D.rows, D.sys, today, D.people); P = people(); if (!P.some((p) => p.name === who)) who = "";
+    $("login").hidden = $("msg").hidden = true; pop.hidden = true; render();
+    const t = new Date(today + "T00:00:00");
+    $("day").textContent = `${t.getMonth() + 1}月${t.getDate()}日 星期${"日一二三四五六"[t.getDay()]}`; $("fill").href = D.link; $("fill").hidden = false;
+    $("at").textContent = (old ? "資料超過一天沒更新，" : "") + "資料時間 " + D.at; $("at").className = old ? "hot" : "";
+  };
+  if (window.RD_DATA) return show(window.RD_DATA, window.RD_DATA.today);        // 本機預覽檔用
+  // 資料由辦公室電腦定時存進 board_snapshot(rd)，要登入而且有權限才讀得到
+  const say = (s) => { $("msg").textContent = s; $("msg").hidden = false; $("login").hidden = true; };
+  let seen = "";
+  async function load() {
+    const { data, error } = await sb.from("board_snapshot").select("html,updated_at").eq("id", "rd").maybeSingle();
+    if (error) { if (D) { $("at").textContent = "連線失敗，畫面是 " + D.at + " 的資料"; $("at").className = "hot"; seen = ""; } else say("讀不到資料：" + error.message); return; }
+    if (!data) return say("這個帳號還沒開放 RD 看板，請找主管。");
+    const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Taipei" }), old = Date.now() - Date.parse(data.updated_at) > 864e5, key = data.updated_at + today + old;
+    if (key !== seen) { show(JSON.parse(data.html), today, old); seen = key; }   // 沒有新資料就不重畫，展開的內容不會被收掉
+  }
+  let timer;
+  async function boot() {
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) { $("login").hidden = false; return; }
+    $("logout").hidden = false; $("login").hidden = true; await load(); clearInterval(timer); timer = setInterval(load, 5 * 60 * 1000);
+  }
+  $("logout").onclick = async () => { await sb.auth.signOut(); location.reload(); };
+  $("login").onsubmit = async (e) => {
+    e.preventDefault();
+    const acc = $("acc").value.trim(), pw = $("pw").value; if (!acc || !pw) return;
+    const { error } = await sb.auth.signInWithPassword({ email: `${acc}@report.local`, password: pw });
+    if (error) $("loginMsg").textContent = "帳號或密碼錯誤"; else boot();
+  };
+  boot();
+})();
+</script>
+</body>
+</html>
