@@ -223,6 +223,7 @@ Home.renderLoadCard = async function () {
   }
   const r = await Home.calcLoad(emps.map((x) => x.id));
   if (req !== Home._hl || !App.ME) return;   // 期間換了個人／團隊或換人
+  if (r.failed) { body.innerHTML = `<p class="muted">${t("err_network")}</p>`; return; }
 
   const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const colOf = (p) => Home.loadLv(p).c;
@@ -272,7 +273,7 @@ Home.renderLoadCard = async function () {
   show();
 };
 
-// 與 Admin.loadLoad 同一套估算（同貨編同站實際中位數 → ERP 工時 → 全廠同站中位數）
+// 算法和主管的「人員負荷」共用 App.planLoad
 Home.calcLoad = async function (empIds) {
   const t0 = new Date(); t0.setHours(0, 0, 0, 0);
   const s = new Date(t0); s.setDate(s.getDate() - s.getDay());
@@ -286,65 +287,17 @@ Home.calcLoad = async function (empIds) {
   const per = {};
   if (!empIds.length) return { avail, per };
 
-  const { data: asg } = await sb.from("assignments")
-    .select("employee_id,work_order_no,station,due_date").in("employee_id", empIds);
-  const gone = await App.shippedSet((asg || []).map((a) => a.work_order_no));
-  const list = (asg || []).filter((a) => (!a.due_date || (a.due_date >= sKey && a.due_date <= eKey)) && !gone.has(a.work_order_no));
-  const nos = [...new Set(list.map((a) => a.work_order_no))].slice(0, 500);
-  if (!nos.length) return { avail, per };
-
-  const [{ data: wos }, { data: routes }, { data: jobs }] = await Promise.all([
-    sb.from("work_orders").select("work_order_no,sku,qty,customer,product_name").in("work_order_no", nos),
-    sb.from("work_order_routes").select("work_order_no,station,station_type,std_minutes").in("work_order_no", nos),
-    !App.seesAll() ? App.doneJobs(nos).then((data) => ({ data })) : App.fetchIn(nos, (part) => sb.from("jobs").select("work_order_no,station,qty,work_minutes,alloc_minutes,status").eq("status", "done").in("work_order_no", part).order("id")).then((data) => ({ data }), () => ({ data: [] })),
-  ]);
-  const woMap = {}; (wos || []).forEach((w) => (woMap[w.work_order_no] = w));
-  const routeMap = {}, stdOf = {};
-  (routes || []).forEach((r) => {
-    (routeMap[r.work_order_no] = routeMap[r.work_order_no] || []).push(r);
-    stdOf[r.work_order_no + "|" + r.station] = Number(r.std_minutes) || 0;
-  });
-  const bySkuSt = {}, bySt = {}, doneQty = {};
-  (jobs || []).forEach((j) => {
-    doneQty[j.work_order_no + "|" + j.station] = (doneQty[j.work_order_no + "|" + j.station] || 0) + (Number(j.qty) || 0);
-    const mins = App.jobMin(j);
-    if (isFinite(mins) && mins > 0) {
-      const perP = mins / Math.max(1, Number(j.qty) || 1);
-      if (perP > 0 && perP <= 480) {
-        const w = woMap[j.work_order_no] || {};
-        if (w.sku) (bySkuSt[w.sku + "|" + j.station] = bySkuSt[w.sku + "|" + j.station] || []).push(perP);
-        (bySt[j.station] = bySt[j.station] || []).push(perP);
-      }
-    }
-  });
-  const med = (a) => {
-    if (!a || !a.length) return null;
-    const b = [...a].sort((x, y) => x - y); const m = Math.floor(b.length / 2);
-    return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2;
-  };
-  const estPer = (wo, station) => {
-    const w = woMap[wo] || {};
-    return (w.sku && med(bySkuSt[w.sku + "|" + station]))
-      || (stdOf[wo + "|" + station] > 0 ? stdOf[wo + "|" + station] : null)
-      || med(bySt[station]) || 0;
-  };
-
-  list.forEach((a) => {
-    const w = woMap[a.work_order_no] || {};
-    const total = Number(w.qty);
-    const hasTotal = isFinite(total) && total > 0;
-    const targets = a.station
-      ? [a.station]
-      : (routeMap[a.work_order_no] || []).filter((r) => r.station_type !== "加工戶").map((r) => r.station);
-    targets.forEach((st) => {
-      const done = doneQty[a.work_order_no + "|" + st] || 0;
-      const left = hasTotal ? Math.max(0, total - done) : (done > 0 ? 0 : 1);
-      if (left <= 0) return;
-      const m = Math.round(estPer(a.work_order_no, st) * left);
-      const p = (per[a.employee_id] = per[a.employee_id] || { mins: 0, items: [] });
-      p.mins += m;
-      p.items.push({ wo: a.work_order_no, customer: w.customer, product_name: w.product_name, station: st, mins: m });
-    });
+  // 走 load_data：員工直接讀只看得到自己的派工，班組的數字會錯
+  const ld = await sb.rpc("load_data");
+  const asg = !ld.error && ld.data ? ld.data.assigns
+    : (await sb.from("assignments").select("employee_id,work_order_no,station,due_date").in("employee_id", empIds)).data;
+  const mine = new Set(empIds);
+  let r;
+  try { r = await App.planLoad(asg, sKey, eKey, mine); }
+  catch (err) { return { avail, per, failed: true }; }
+  r.items.forEach((it) => {
+    const p = (per[it.employee_id] = per[it.employee_id] || { mins: 0, items: [] });
+    p.mins += it.mins; p.items.push(it);
   });
   return { avail, per };
 };

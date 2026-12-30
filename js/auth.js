@@ -469,6 +469,100 @@ App.qtyGuard = function (wo, qty, scrap, total, warn, room) {
 // 看不到全廠報工的人直接讀 jobs 會少算 → 用 doneJobs（所有人的）；看得到的（App.seesAll，perm.js）直接讀
 App.isBoss = () => !!(App.ME && App.ME.role === "主管");
 
+// 每顆預估工時：① 加工製程單的製程時間 ② 製程單沒填 → 同貨編同站過去實際中位數 ③ 再沒有 → 其他製程單同一站的中位數
+// 傳入製程站的資料列和「工單 → 貨編」，回傳 (站) => { per, src, n } 或 null（2026-12-30 Tina 定案：以製程單為準）
+App.stdEst = async function (routes, skuOf) {
+  const has = (r) => Number(r.std_minutes) > 0;
+  const miss = routes.filter((r) => r.station_type !== "加工戶" && !has(r));
+  const med = (a) => { const b = [...a].sort((x, y) => x - y), m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; };
+  const act = {}, stStd = {};
+  const skus = [...new Set(miss.map((r) => skuOf[r.work_order_no]).filter(Boolean))];
+  if (skus.length) {
+    const same = await App.fetchIn(skus, (p) => sb.from("work_orders").select("work_order_no,sku").in("sku", p).order("work_order_no"));
+    const sk = {}; same.forEach((w) => (sk[w.work_order_no] = w.sku));
+    const js = await App.doneJobs(Object.keys(sk));
+    if (js.failed) throw new Error("network");
+    js.forEach((j) => {
+      const per = App.jobMin(j) / Math.max(1, Number(j.qty) || 1);
+      if (per > 0 && per <= 480) (act[sk[j.work_order_no] + "|" + j.station] = act[sk[j.work_order_no] + "|" + j.station] || []).push(per);   // 超過 8 小時＝忘記按結束
+    });
+  }
+  const left = miss.filter((r) => !act[skuOf[r.work_order_no] + "|" + r.station]).map((r) => r.station);
+  if (left.length) {
+    (await App.fetchIn(left, (p) => sb.from("work_order_routes").select("work_order_no,seq,station,std_minutes").in("station", p).order("work_order_no").order("seq")))
+      .filter(has).forEach((r) => (stStd[r.station] = stStd[r.station] || []).push(Number(r.std_minutes)));
+  }
+  const r1 = (n) => Math.round(n * 10) / 10;
+  return (r) => {
+    if (has(r)) return { per: Number(r.std_minutes), src: "erp", n: 0 };
+    const a = act[skuOf[r.work_order_no] + "|" + r.station];
+    if (a) return { per: r1(med(a)), src: "actual", n: a.length };
+    const b = stStd[r.station];
+    return b ? { per: r1(med(b)), src: "station", n: b.length } : null;
+  };
+};
+
+// 已派工作還剩多少（人員負荷頁和首頁負載卡共用）。算進來的：期間內、沒排日期、日期已過但還沒做完
+// only＝只算這些人（同一站派給好幾個人要平均分，所以 assigns 還是要給全部的）
+App.planLoad = async function (assigns, sKey, eKey, only) {
+  const today = fmtDate(new Date());
+  let list = (assigns || []).filter((a) => (!only || only.has(a.employee_id)) && (!a.due_date || (a.due_date <= eKey && (a.due_date >= sKey || a.due_date < today))));
+  const gone = await App.shippedSet(list.map((a) => a.work_order_no));
+  list = list.filter((a) => !gone.has(a.work_order_no));
+  const out = { items: [], noEst: 0, guess: 0 }, nos = [...new Set(list.map((a) => a.work_order_no))];
+  if (!nos.length) return out;
+  const [wos, routes, done] = await Promise.all([
+    App.fetchIn(nos, (p) => sb.from("work_orders").select("work_order_no,sku,qty,customer,product_name,due_date").in("work_order_no", p).order("work_order_no")),
+    App.fetchIn(nos, (p) => sb.from("work_order_routes").select("*").in("work_order_no", p).order("work_order_no").order("seq")),
+    App.doneJobs(nos),
+  ]);
+  if (done.failed) throw new Error("network");            // 沒抓齊就不要算出錯的數字
+  const wMap = {}, skuOf = {}, rOf = {}, dSeq = {}, dSt = {};
+  wos.forEach((w) => { wMap[w.work_order_no] = w; skuOf[w.work_order_no] = w.sku; });
+  routes.forEach((r) => (rOf[r.work_order_no] = rOf[r.work_order_no] || []).push(r));
+  done.forEach((j) => {
+    const k = j.work_order_no + "|" + j.station, q = Number(j.qty) || 0;
+    if (j.route_seq) dSeq[k + "|" + j.route_seq] = (dSeq[k + "|" + j.route_seq] || 0) + q; else dSt[k] = (dSt[k] || 0) + q;
+  });
+  const est = await App.stdEst(routes, skuOf);
+  // 每一道還剩幾顆。同一站有好幾道時一道一道算；沒記是第幾道的報工，從前面的道次補起
+  const leftOf = {};
+  nos.forEach((no) => {
+    const total = Number((wMap[no] || {}).qty) || 0, pool = {};
+    (rOf[no] || []).forEach((r) => {
+      const k = no + "|" + r.station, only = rOf[no].filter((x) => x.station === r.station).length === 1;
+      if (!(k in pool)) pool[k] = dSt[k] || 0;
+      let d = dSeq[k + "|" + r.seq] || 0;
+      if (only) d = Object.keys(dSeq).filter((x) => x.startsWith(k + "|")).reduce((s, x) => s + dSeq[x], 0);
+      const take = only ? pool[k] : Math.min(pool[k], Math.max(0, (total || 1) - d));
+      pool[k] -= take; d += take;
+      leftOf[no + "|" + r.seq] = r.closed_at ? 0 : total ? Math.max(0, total - d) : (d > 0 ? 0 : 1);   // 已關閉的站當作做完
+    });
+  });
+  // 這一站派給幾個人（不管排哪一天；派「不限站」的人每一站都算有份）
+  const share = (no, st) => new Set((assigns || []).filter((x) => x.work_order_no === no && (!x.station || x.station === st)).map((x) => x.employee_id)).size || 1;
+  const seen = new Set();
+  list.forEach((a) => {
+    const w = wMap[a.work_order_no] || {}, total = Number(w.qty) || null, all = rOf[a.work_order_no] || [];
+    let rs = all.filter((r) => r.station_type !== "加工戶" && (!a.station || r.station === a.station));
+    if (a.station && !all.some((r) => r.station === a.station)) rs = [{ work_order_no: a.work_order_no, seq: "?" + a.station, station: a.station }];   // 製程單上找不到這一站
+    if (!all.length && !a.station) out.noEst++;            // 整張單沒有製程站：算不出來，要提醒，不能默默當 0
+    rs.forEach((r) => {
+      const k = a.employee_id + "|" + a.work_order_no + "|" + r.seq;
+      if (seen.has(k)) return;                             // 派「不限站」又派其中一站，只算一次
+      seen.add(k);
+      const lk = a.work_order_no + "|" + r.seq, left = lk in leftOf ? leftOf[lk] : (total || 1);
+      if (!(left > 0)) return;
+      const e = est(r), n = share(a.work_order_no, r.station);
+      if (!e) out.noEst++; else if (e.src !== "erp") out.guess++;
+      out.items.push({ employee_id: a.employee_id, wo: a.work_order_no, customer: w.customer, product_name: w.product_name,
+        station: r.station, left, total, share: n, per: e ? e.per : null, src: e ? e.src : "", mins: e ? Math.round(e.per * left / n) : 0,
+        due: w.due_date, plan: a.due_date });             // due＝客戶交期、plan＝主管排的製作日期
+    });
+  });
+  return out;
+};
+
 // 這些工單「所有人」做完的報工（jobs 只讀得到自己的，進度要走資料庫函式 v130；還沒裝就退回直接讀）。
 App.doneJobs = async function (nos) {
   const list = [...new Set(nos)], out = [];

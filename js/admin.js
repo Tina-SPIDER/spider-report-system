@@ -109,115 +109,34 @@ Admin.loadLoad = async function () {
     sb.from("jobs").select("work_order_no,station,machine,start_at,status,employee_id").in("status", ["running", "paused"]),
   ])).map((r) => r.data);
   const staff = App.reporters(emps);
-  // 期間內或沒排日期的指派都算進來（沒排日期＝隨時可能要做）
-  const gone = await App.shippedSet((assigns || []).map((a) => a.work_order_no));
-  const asg = (assigns || []).filter((a) => (!a.due_date || (a.due_date >= sKey && a.due_date <= eKey)) && !gone.has(a.work_order_no));
-  const nos = [...new Set(asg.map((a) => a.work_order_no))];
-
-  // 進行中的報工要全抓，不能只看「有被指派的工單」——
-  // 員工自己輸入工單號開工的很常見，只看指派會漏掉
+  // 進行中的報工要全抓，不能只看「有被指派的工單」——員工自己輸入工單號開工的很常見
   const running = runJobs || [];
-  const allNos = [...new Set(nos.concat(running.map((j) => j.work_order_no)))];
-
-  let wos = [], routes = [], jobs = [];
-  if (allNos.length) {
-    let r;
-    try { r = await Promise.all([
-      App.fetchIn(allNos, (part) => sb.from("work_orders").select("work_order_no,sku,qty,customer,product_name,due_date").in("work_order_no", part).order("work_order_no")),
-      App.fetchIn(allNos, (part) => sb.from("work_order_routes").select("work_order_no,seq,station,station_type,std_minutes").in("work_order_no", part).order("work_order_no").order("seq")),
-      App.doneJobs(allNos),
-    ]); } catch (err) { return toast(friendlyErr(err), "err"); }
-    [wos, routes, jobs] = r;
-    if (jobs.failed) return toast(t("err_network"), "err");      // 沒抓齊就不要算出錯的數字
-  }
-  const woMap = {}; wos.forEach((w) => (woMap[w.work_order_no] = w));
-  const routeMap = {}; routes.forEach((r) => { (routeMap[r.work_order_no] = routeMap[r.work_order_no] || []).push(r); });
-  const stdOf = {}; routes.forEach((r) => { stdOf[r.work_order_no + "|" + r.station] = Number(r.std_minutes) || 0; });
-
-  // 每顆預估工時：同貨編同站的實際中位數 → ERP 工時 → 全廠同站中位數
-  const bySkuSt = {}, bySt = {}, doneQty = {}, runByEmp = {};
-  jobs.forEach((j) => {
-    const w = woMap[j.work_order_no] || {};
-    doneQty[j.work_order_no + "|" + j.station] = (doneQty[j.work_order_no + "|" + j.station] || 0) + (Number(j.qty) || 0);
-    const mins = App.jobMin(j);
-    if (isFinite(mins) && mins > 0) {
-      const per = mins / Math.max(1, Number(j.qty) || 1);
-      if (per > 0 && per <= 480) {
-        if (w.sku) (bySkuSt[w.sku + "|" + j.station] = bySkuSt[w.sku + "|" + j.station] || []).push(per);
-        (bySt[j.station] = bySt[j.station] || []).push(per);
-      }
-    }
-  });
-  running.forEach((j) => { (runByEmp[j.employee_id] = runByEmp[j.employee_id] || []).push(j); });
-  const med = (arr) => {
-    if (!arr || !arr.length) return null;
-    const a = [...arr].sort((x, y) => x - y); const m = Math.floor(a.length / 2);
-    return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
-  };
-  let noEst = 0;
-  const estPer = (wo, station) => {
-    const w = woMap[wo] || {};
-    const v1 = w.sku ? med(bySkuSt[w.sku + "|" + station]) : null;
-    if (v1) return v1;
-    const v2 = stdOf[wo + "|" + station];
-    if (v2 > 0) return v2;
-    const v3 = med(bySt[station]);
-    if (v3) return v3;
-    noEst++; return 0;
-  };
-
-  // 每筆指派還剩多少工時
-  const loadOf = (a) => {
-    const w = woMap[a.work_order_no] || {};
-    const total = Number(w.qty);
-    const hasTotal = isFinite(total) && total > 0;
-    const targets = a.station
-      ? [a.station]
-      : (routeMap[a.work_order_no] || []).filter((r) => r.station_type !== "加工戶").map((r) => r.station);
-    let mins = 0, open = 0;
-    const items = [];
-    targets.forEach((st) => {
-      const done = doneQty[a.work_order_no + "|" + st] || 0;
-      const left = hasTotal ? Math.max(0, total - done) : (done > 0 ? 0 : 1);
-      if (left > 0) {
-        open++;
-        const m = estPer(a.work_order_no, st) * left;
-        mins += m;
-        items.push({ wo: a.work_order_no, customer: w.customer, product_name: w.product_name,
-          station: st, left, total: hasTotal ? total : null, mins: Math.round(m),
-          due: w.due_date,        // 客戶交期
-          plan: a.due_date });    // 主管排的製作日期
-      }
-    });
-    return { mins, open, items };
-  };
+  let plan, runWos = [];
+  try {
+    [plan, runWos] = await Promise.all([
+      App.planLoad(assigns, sKey, eKey),
+      App.fetchIn(running.map((j) => j.work_order_no), (p) => sb.from("work_orders").select("work_order_no,customer,product_name,due_date").in("work_order_no", p).order("work_order_no")),
+    ]);
+  } catch (err) { return toast(friendlyErr(err), "err"); }
+  const woMap = {}; runWos.forEach((w) => (woMap[w.work_order_no] = w));
 
   const rows = staff.map((emp) => {
-    const mine = asg.filter((a) => a.employee_id === emp.id);
-    let mins = 0, cnt = 0;
-    const items = [];
-    mine.forEach((a) => {
-      const l = loadOf(a);
-      if (l.open > 0) { mins += l.mins; cnt++; items.push(...l.items); }
-    });
     // 依客戶交期排序（急的在前），沒交期的排最後；同交期再看工時多寡
-    items.sort((x, y) =>
+    const items = plan.items.filter((x) => x.employee_id === emp.id).sort((x, y) =>
       String(x.due || "9999").localeCompare(String(y.due || "9999")) || (y.mins - x.mins));
-    const runs = (runByEmp[emp.id] || []).map((j) => {
+    const runs = running.filter((j) => j.employee_id === emp.id).map((j) => {
       const w = woMap[j.work_order_no] || {};
       return { ...j, customer: w.customer, product_name: w.product_name, due: w.due_date };
     });
-    return { ...emp, mins: Math.round(mins), cnt, items, runs };
+    return { ...emp, mins: items.reduce((n, x) => n + x.mins, 0), cnt: items.length, items, runs };
   }).sort((a, b) => b.mins - a.mins);
 
-  // 沒派給任何人的（有交期落在期間內）
-  const assigned = new Set(asg.map((a) => a.work_order_no));
-  const unNos = wos.filter((w) => !assigned.has(w.work_order_no)).map((w) => w.work_order_no);
-  let unMins = 0;
-  unNos.forEach((no) => { const l = loadOf({ work_order_no: no, station: "" }); unMins += l.mins; });
+  // 正在做、但沒有派給任何人的工單（員工自己輸入開工的）
+  const assigned = new Set((assigns || []).map((a) => a.work_order_no));
+  const unNos = [...new Set(running.map((j) => j.work_order_no))].filter((n) => woMap[n] && !assigned.has(n));
 
   $("#ldInfo").innerHTML = t("ld_info", { from: sKey, to: eKey, d: days, m: avail });
-  $("#ldNote").innerHTML = t("ld_note") + (noEst ? "　" + t("ld_no_est", { n: noEst }) : "");
+  $("#ldNote").innerHTML = t("ld_note") + (plan.guess ? "　" + t("ld_guess", { n: plan.guess }) : "") + (plan.noEst ? "　" + t("ld_no_est", { n: plan.noEst }) : "");
 
   if (!rows.length) { $("#ldTable").innerHTML = `<p class="muted">${t("no_data")}</p>`; return; }
   const head = `<tr><th>${t("name")}</th><th>${t("team")}</th>
@@ -246,9 +165,8 @@ Admin.loadLoad = async function () {
       <td class="r" style="white-space:nowrap">${pctCell}</td><td>${bar}</td></tr>
       <tr class="ld-detail hide" data-for="${r.id}"><td colspan="8"><div class="ld-box"></div></td></tr>`;
   }).join("");
-  const unRow = unMins > 0
-    ? `<tr class="warn-row"><td colspan="4"><strong>${t("ld_unassigned")}</strong></td>
-       <td class="r"><strong>${Math.round(unMins)}</strong></td><td colspan="3">${t("ld_unassigned_hint", { n: unNos.length })}</td></tr>` : "";
+  const unRow = unNos.length
+    ? `<tr class="warn-row"><td colspan="8"><strong>${t("ld_unassigned")}</strong>　${t("ld_unassigned_hint", { n: unNos.length })}</td></tr>` : "";
   $("#ldTable").innerHTML = `<table>${head}${body}${unRow}</table>`;
 
   // 交期：過了今天標紅、7 天內標琥珀，一眼看出哪張最急
@@ -284,9 +202,9 @@ Admin.loadLoad = async function () {
              <th>${t("ld_due")}</th><th>${t("due_date")}</th></tr>` +
             r.items.map((it) => `<tr><td>${esc(it.wo)}</td><td>${esc(it.customer)}</td>
               <td>${esc(it.product_name)}</td><td>${esc(it.station)}</td>
-              <td class="r">${it.left}${it.total ? ` / ${it.total}` : ""}</td>
-              <td class="r">${it.mins}</td>
-              <td>${dueCell(it.due)}</td><td>${it.plan || ""}</td></tr>`).join("") +
+              <td class="r">${it.left}${it.total ? ` / ${it.total}` : ""}${it.share > 1 ? `<br><small class="muted">${t("ld_share", { n: it.share })}</small>` : ""}</td>
+              <td class="r">${it.src ? it.mins : "—"}${it.src === "erp" ? "" : ` <small class="muted">${t(it.src ? "ld_tag_guess" : "ld_tag_none")}</small>`}</td>
+              <td>${dueCell(it.due)}</td><td>${it.plan && it.plan < today ? `<span class="badge err">${it.plan}</span>` : it.plan || ""}</td></tr>`).join("") +
             `</table>` : `<p class="muted">${t("no_data")}</p>`);
       }
       tr.classList.remove("hide");
@@ -2417,18 +2335,12 @@ Admin.initAssign = async function () {
   if (form) form.classList.toggle("hide", !App.can("assign"));
   const emps = await sb.from("employees").select("id,name,team").eq("active", true).in("role", ["員工", "組長"]).order("name");
   $("#asEmp").innerHTML = App.reporters(emps.data).map((e) => `<option value="${e.id}">${esc(e.name)}${e.team ? " (" + esc(e.team) + ")" : ""}</option>`).join("");
-  $("#asStation").innerHTML = `<option value="">${t("any_station")}</option>`;
-  // 輸入工單號後，站別下拉只列該工單的製程站
   $("#asWo").onchange = Admin.loadAssignStations;
   $("#btnAssign").onclick = Admin.doAssign;
   $("#asFilter").onchange = Admin.loadAssignList;
   Admin.loadAssignList();
 };
 
-// 輸入工單號後列出製程站，並帶出每站的預估工時。
-// 工時有兩個來源，優先用實際的：
-//   ① 同貨編同站過去報工的「實際工時中位數（每顆）」— 剔除單顆超過 8 小時的忘記結束紀錄
-//   ② ERP 的製程時間T（work_order_routes.std_minutes）— 實際只有約 4% 有值
 Admin.assignBadge = function (p) {
   // 有指定站別看顆數，沒指定看「做完幾站」——兩者單位不同，要標清楚
   const u = p.unit === "station" ? t("as_u_station") : t("as_u_qty");
@@ -2439,106 +2351,91 @@ Admin.assignBadge = function (p) {
   return `<span class="badge mute">${t("as_st_none")}</span>${qty}`;
 };
 
+// 輸入工單號後列出製程站：每站的預估工時、已經派給誰，勾選要派的站（可以一次勾很多站，每站各自排日期）
 Admin.loadAssignStations = async function () {
-  const wo = $("#asWo").value.trim();
-  const sel = $("#asStation");
-  sel.innerHTML = `<option value="">${t("any_station")}</option>`;
-  $("#asEst").innerHTML = "";
+  const wo = $("#asWo").value.trim(), box = $("#asEst");
+  Admin._asWo = null; box.innerHTML = "";
   if (!wo) return;
-
-  const [{ data: routes }, { data: w }] = await Promise.all([
-    sb.from("work_order_routes").select("seq,station,station_type,std_minutes").eq("work_order_no", wo).order("seq"),
-    sb.from("work_orders").select("*").eq("work_order_no", wo).maybeSingle(),
+  const [{ data: routes }, { data: w }, { data: had }] = await Promise.all([
+    sb.from("work_order_routes").select("work_order_no,seq,station,station_type,std_minutes").eq("work_order_no", wo).order("seq"),
+    sb.from("work_orders").select("work_order_no,sku,qty,customer,product_name").eq("work_order_no", wo).maybeSingle(),
+    sb.from("assignments").select("station,due_date,employees(name)").eq("work_order_no", wo),
   ]);
   const rs = routes || [];
-  if (!rs.length) { $("#asEst").innerHTML = `<p class="muted" style="font-size:14px">${t("wo_not_found")}</p>`; return; }
-
-  // 同貨編過去的實際工時
-  const act = {};
-  if (w && w.sku) {
-    const { data: sameSku } = await sb.from("work_orders").select("work_order_no").eq("sku", w.sku).limit(500);
-    const nos = (sameSku || []).map((x) => x.work_order_no);
-    if (nos.length) {
-      const jobs = await App.fetchIn(nos, (part) => sb.from("jobs")
-        .select("station,work_minutes,alloc_minutes,qty,status").eq("status", "done").in("work_order_no", part).order("id")).catch(() => []);
-      const bag = {};
-      (jobs || []).forEach((j) => {
-        const mins = App.jobMin(j);
-        if (!isFinite(mins) || mins <= 0) return;
-        const per = mins / Math.max(1, Number(j.qty) || 1);
-        if (per <= 0 || per > 480) return;              // 剔除忘記按結束的離群值
-        (bag[j.station] = bag[j.station] || []).push(per);
-      });
-      Object.entries(bag).forEach(([st, arr]) => {
-        const a = [...arr].sort((x, y) => x - y);
-        const m = Math.floor(a.length / 2);
-        const med = a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;   // 偶數筆要取兩個中間值的平均
-        act[st] = { med: Math.round(med * 10) / 10, n: a.length };
-      });
-    }
-  }
-
-  const qty = Number(w && w.qty);
-  const hasQty = isFinite(qty) && qty > 0;
-  const estOf = (r) => {
-    const a = act[r.station];
-    if (a) return { per: a.med, src: "actual", n: a.n };
-    const s = Number(r.std_minutes);
-    if (isFinite(s) && s > 0) return { per: s, src: "erp", n: 0 };
-    return null;
-  };
-
-  rs.forEach((r) => {
-    const e = estOf(r);
-    const o = document.createElement("option");
-    o.value = r.station;
-    o.textContent = `${r.seq} ${r.station}` + (e ? ` · ${t("as_est")} ${e.per} ${t("minutes")}` : "");
-    sel.appendChild(o);
-  });
-
-  // 下方列出全部站別的預估，方便主管抓整體節奏
-  const head = `<tr><th>${t("sp_seq")}</th><th>${t("station")}</th><th class="r">${t("as_est_per")}</th>
-    ${hasQty ? `<th class="r">${t("as_est_total")}</th>` : ""}<th>${t("as_est_src")}</th></tr>`;
+  let est;
+  try { est = await App.stdEst(rs, { [wo]: w && w.sku }); } catch (err) { return toast(friendlyErr(err), "err"); }
+  if ($("#asWo").value.trim() !== wo) return;              // 期間又改了工單號
+  Admin._asWo = wo;
+  if (!rs.length) { box.innerHTML = `<p class="muted" style="font-size:14px">${t("wo_not_found")}</p>`; return; }
+  const qty = Number(w && w.qty) > 0 ? Number(w.qty) : 0;
+  const who = (st) => (had || []).filter((a) => (a.station || "") === st).map((a) => esc((a.employees || {}).name || "") + (a.due_date ? ` ${a.due_date.slice(5)}` : "")).join("、");
+  const seen = new Set();
   let sum = 0;
   const body = rs.map((r) => {
-    const e = estOf(r);
-    if (e) sum += e.per * (hasQty ? qty : 1);
-    const src = !e ? `<span class="muted">—</span>`
-      : e.src === "actual" ? `<span class="badge go">${t("as_src_actual", { n: e.n })}</span>`
-      : `<span class="badge mute">${t("as_src_erp")}</span>`;
-    return `<tr${r.station_type === "加工戶" ? ' style="opacity:.55"' : ""}>
-      <td>${r.seq}</td><td>${esc(r.station)}</td>
-      <td class="r">${e ? e.per : "—"}</td>
-      ${hasQty ? `<td class="r">${e ? Math.round(e.per * qty) : "—"}</td>` : ""}
+    const out = r.station_type === "加工戶", e = out ? null : est(r), n = rs.filter((x) => x.station === r.station).length;
+    if (e) sum += e.per * (qty || 1);
+    const src = !e ? `<span class="muted">—</span>` : e.src === "erp" ? `<span class="badge go">${t("as_src_erp")}</span>`
+      : `<span class="badge mute">${t(e.src === "actual" ? "as_src_actual" : "as_src_station", { n: e.n })}</span>`;
+    const first = !out && !seen.has(r.station); seen.add(r.station);
+    const st = esc(r.station).replace(/"/g, "&quot;");
+    return `<tr${out ? ' style="opacity:.55"' : ""}>
+      <td>${first ? `<input type="checkbox" class="as-ck" data-st="${st}" aria-label="${st}" style="width:24px;height:24px">` : ""}</td>
+      <td>${r.seq}</td><td>${esc(r.station)}${n > 1 && !out ? ` <small class="muted">${t("as_multi", { n })}</small>` : ""}</td>
+      <td>${first ? `<input type="date" class="cell as-dt" style="min-width:140px">` : ""}</td>
+      <td>${first ? who(r.station) : ""}</td>
+      <td class="r">${e ? e.per : "—"}</td>${qty ? `<td class="r">${e ? Math.round(e.per * qty) : "—"}</td>` : ""}
       <td>${src}</td></tr>`;
   }).join("");
-  const foot = sum > 0
-    ? `<p class="muted" style="font-size:14px;margin:8px 0 0">${t("as_est_sum", { n: Math.round(sum), q: hasQty ? qty : 1 })}</p>` : "";
-  $("#asEst").innerHTML = `<table>${head}${body}</table>${foot}
+  box.innerHTML = `<p style="margin:0 0 6px"><b>${esc(wo)}</b>　${esc((w && w.customer) || "")}　${esc((w && w.product_name) || "")}${qty ? `　${qty} ${t("as_u_qty")}` : ""}</p>
+    <p class="muted" style="font-size:14px;margin:0 0 6px">${t("as_pick")}</p>
+    <label style="display:inline-flex;align-items:center;gap:8px;margin:0 0 8px"><input type="checkbox" id="asAll" style="width:24px;height:24px">${t("as_all")}</label>
+    <table><tr><th></th><th>${t("sp_seq")}</th><th>${t("station")}</th><th>${t("due_date")}</th><th>${t("as_had")}</th>
+    <th class="r">${t("as_est_per")}</th>${qty ? `<th class="r">${t("as_est_total")}</th>` : ""}<th>${t("as_est_src")}</th></tr>${body}</table>
+    ${sum > 0 ? `<p class="muted" style="font-size:14px;margin:8px 0 0">${t("as_est_sum", { n: Math.round(sum), q: qty || 1 })}</p>` : ""}
     <p class="muted" style="font-size:13px;margin:6px 0 0">${t("as_est_note")}</p>`;
+  App.cards("#asEst");
+  $("#asAll").onchange = () => $$("#asEst .as-ck").forEach((c) => (c.checked = $("#asAll").checked));
+  $$("#asEst .as-dt").forEach((d) => (d.onchange = () => { if (d.value) d.closest("tr").querySelector(".as-ck").checked = true; }));
 };
 
 Admin.doAssign = async function () {
-  const emp = $("#asEmp").value, wo = $("#asWo").value.trim();
-  const station = $("#asStation").value || null;
-  const due = $("#asDate").value || null;
-  if (!emp || !wo) return toast(t("err"), "err");
-  const { error } = await sb.from("assignments").upsert(
-    { work_order_no: wo, employee_id: emp, station: station, due_date: due, assigned_by: App.ME.id }, { onConflict: "work_order_no,employee_id" });
-  if (error) return toast(t("err") + ": " + error.message, "err");
-  toast(t("ok"), "ok"); $("#asWo").value = ""; $("#asDate").value = ""; Admin.loadAssignList();
+  const emp = $("#asEmp").value, wo = $("#asWo").value.trim(), btn = $("#btnAssign");
+  if (!emp || !wo) return toast(t("as_need"), "err");
+  if (Admin._asWo !== wo) { await Admin.loadAssignStations(); return toast(t("as_pick"), "err"); }
+  const picks = $$("#asEst .as-ck").filter((c) => c.checked)
+    .map((c) => ({ station: c.dataset.st, due: c.closest("tr").querySelector(".as-dt").value || $("#asDate").value || null }));
+  if (!$$("#asEst .as-ck").length) picks.push({ station: null, due: $("#asDate").value || null });   // 沒有製程站可勾的單：整張派
+  if (!picks.length) return toast(t("as_pick"), "err");
+  if (btn.disabled) return;
+  btn.disabled = true;
+  let bad = null;
+  try {
+    const old = await sb.from("assignments").select("id,station").eq("work_order_no", wo).eq("employee_id", emp);
+    bad = old.error;
+    for (const p of bad ? [] : picks) {
+      const same = (old.data || []).find((a) => (a.station || null) === p.station);
+      const { error } = same                               // 同一站已經派過這個人：只改日期
+        ? await sb.from("assignments").update({ due_date: p.due, assigned_by: App.ME.id }).eq("id", same.id)
+        : await sb.from("assignments").insert({ work_order_no: wo, employee_id: emp, station: p.station, due_date: p.due, assigned_by: App.ME.id });
+      if (error) { bad = error; break; }
+    }
+  } finally { btn.disabled = false; }
+  if (bad) toast(bad.code === "23505" ? t("as_dup") : friendlyErr(bad), "err");
+  else toast(t("as_ok", { n: picks.length }), "ok");
+  Admin.loadAssignStations(); Admin.loadAssignList();      // 工單號留著，可以接著派給下一個人
 };
 
 Admin.loadAssignList = async function () {
-  const { data, error } = await sb.from("assignments")
-    .select("id,work_order_no,employee_id,station,due_date,assigned_by,created_at,employees(name,team)").order("created_at", { ascending: false });
-  if (error) return toast(t("err") + ": " + error.message, "err");
-  let rows = data || [];
+  let rows;
+  try {
+    rows = await App.fetchAll(() => sb.from("assignments")
+      .select("id,work_order_no,employee_id,station,due_date,assigned_by,created_at,employees(name,team)").order("created_at", { ascending: false }).order("id"));
+  } catch (err) { return toast(friendlyErr(err), "err"); }
   if (rows.length === 0) { $("#assignCount").textContent = ""; $("#assignTable").innerHTML = `<p class="muted">${t("no_data")}</p>`; return; }
   // 客戶/品名 + 指派人名稱
   const nos = [...new Set(rows.map((r) => r.work_order_no))];
   const woMap = {};
-  if (nos.length) { const { data: wos } = await sb.from("work_orders").select("work_order_no,customer,product_name,qty").in("work_order_no", nos); (wos || []).forEach((w) => (woMap[w.work_order_no] = w)); }
+  if (nos.length) { (await App.fetchIn(nos, (p) => sb.from("work_orders").select("work_order_no,customer,product_name,qty,shipped_at").in("work_order_no", p).order("work_order_no"))).forEach((w) => (woMap[w.work_order_no] = w)); }
   const ids = [...new Set(rows.map((r) => r.assigned_by).filter(Boolean))];
   const empMap = {};
   if (ids.length) { const { data: es } = await sb.from("employees").select("id,name").in("id", ids); (es || []).forEach((e) => (empMap[e.id] = e.name)); }
@@ -2546,7 +2443,7 @@ Admin.loadAssignList = async function () {
   // 站別下拉要列該工單的製程站，所以一次把這批工單的路線抓回來
   const routeMap = {};
   if (nos.length) {
-    const { data: rts } = await sb.from("work_order_routes").select("work_order_no,seq,station,station_type").in("work_order_no", nos).order("seq");
+    const rts = await App.fetchIn(nos, (p) => sb.from("work_order_routes").select("work_order_no,seq,station,station_type").in("work_order_no", p).order("work_order_no").order("seq"));
     (rts || []).forEach((r) => { (routeMap[r.work_order_no] = routeMap[r.work_order_no] || []).push(r); });
   }
 
@@ -2556,8 +2453,8 @@ Admin.loadAssignList = async function () {
   const doneQty = {}, running = {};      // 依「員工|工單|站」
   const woDone = {}, woRun = {};         // 依「工單|站」，不分人
   if (nos.length) {
-    const { data: js } = await sb.from("jobs")
-      .select("work_order_no,station,qty,status,employee_id").in("work_order_no", nos);
+    const js = await App.fetchIn(nos, (p) => sb.from("jobs")
+      .select("id,work_order_no,station,qty,status,employee_id").in("work_order_no", p).order("id"));
     (js || []).forEach((j) => {
       const st = j.station || "";
       const k = j.employee_id + "|" + j.work_order_no + "|" + st;
@@ -2605,7 +2502,7 @@ Admin.loadAssignList = async function () {
   rows = rows.map((a) => ({ ...a, _p: stateOf(a) }));
 
   const mode = ($("#asFilter") && $("#asFilter").value) || "open";
-  if (mode === "open") rows = rows.filter((a) => a._p.state !== "done");
+  if (mode === "open") rows = rows.filter((a) => a._p.state !== "done" && !(woMap[a.work_order_no] || {}).shipped_at);
   else if (mode === "done") rows = rows.filter((a) => a._p.state === "done");
   $("#assignCount").textContent = t("jobs_total", { n: rows.length });
   if (!rows.length) { $("#assignTable").innerHTML = `<p class="muted">${t("no_data")}</p>`; return; }
@@ -2650,7 +2547,7 @@ Admin.loadAssignList = async function () {
       const id = inp.closest("tr").dataset.aid;
       const f = inp.dataset.af;
       const { error } = await sb.from("assignments").update({ [f]: inp.value || null }).eq("id", id);
-      if (error) return toast(t("err") + ": " + error.message, "err");
+      if (error) { toast(error.code === "23505" ? t("as_dup") : friendlyErr(error), "err"); return Admin.loadAssignList(); }
       toast(t("saved"), "ok");
     };
   });

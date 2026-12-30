@@ -128,7 +128,7 @@ Cal.load = async function () {
 
   const mineQ = await sb.from("assignments").select("work_order_no,station").eq("employee_id", App.ME.id);
   const mine = {};
-  (mineQ.data || []).forEach((a) => { if (!(a.work_order_no in mine)) mine[a.work_order_no] = a.station || ""; });
+  (mineQ.data || []).forEach((a) => { mine[a.work_order_no] = a.work_order_no in mine ? "" : a.station || ""; });   // 派了好幾站就不預選，讓他自己選
   if (Cal.pref.mine) wos = wos.filter((w) => w.work_order_no in mine);
 
   Cal.list = await Cal.build(wos, mine);
@@ -194,7 +194,7 @@ Cal.loadLate = async function () {
     sb.from("assignments").select("work_order_no,station").eq("employee_id", App.ME.id),
   ]);
   const mine = {};
-  (mineQ.data || []).forEach((a) => { if (!(a.work_order_no in mine)) mine[a.work_order_no] = a.station || ""; });
+  (mineQ.data || []).forEach((a) => { mine[a.work_order_no] = a.work_order_no in mine ? "" : a.station || ""; });   // 派了好幾站就不預選，讓他自己選
   let wos = (res.data || []).filter((w) => !w.list_hidden_at);
   if (Cal.pref.mine) wos = wos.filter((w) => w.work_order_no in mine);
   Cal.lateRaw = wos; Cal.lateMine = mine; Cal.lateList = null;
