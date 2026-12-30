@@ -137,11 +137,19 @@
     .wv { text-align: right; white-space: nowrap; line-height: 1.15; }
     .wv b { font-size: 1.55em; font-weight: 800; }
     .wv span { margin-left: .4em; font-size: 1.15em; font-weight: 700; color: var(--muted); }
-    .wbars.many .wb { grid-template-columns: 9em minmax(0, 1fr) 9em; }
+    .wbars.many .wb { grid-template-columns: 11em minmax(0, 1fr) 9em; }
     .wbars.many .wn { font-size: 1.15em; }
     .wbars.many .wn small { display: inline; margin-left: .5em; }
     .wbars.many .wt { height: .85em; }
     .wbars.many .wv b { font-size: 1.3em; }
+    .lv { display: inline-block; margin-left: .5em; padding: .1em .55em; border-radius: 1em; background: #22d3ee; color: #04222b; font-style: normal; font-weight: 800; font-size: .95em; }
+    .lv.ps { background: #facc15; color: #1f1600; }
+    .wone .lv { font-size: 1.4em; margin: .3em 0 0; }
+    .wn .lv { margin-left: 0; }
+    .wn small { word-spacing: .3em; }
+    .wbars.many .wn { display: flex; align-items: center; }
+    .wbars.many .wn span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .wbars.many .wn small { flex: none; }
     .wone { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.2; }
     .wone span { font-size: 1.7em; font-weight: 800; }
     .wone b { font-size: 5.6em; font-weight: 800; }
@@ -496,10 +504,24 @@ function mins(person, p, field) {
   Object.entries(person.days || {}).forEach(([d, v]) => { if (PP.inP(d, p)) Object.entries(v[field] || {}).forEach(([k, n]) => (m[k] = (m[k] || 0) + Number(n || 0))); });
   return m;
 }
+// 還沒按結束的報工（Tina 2026-12-30）：今天開始的，算到現在；暫停中的算到按暫停那一刻；合併報工平均分給每一張
+function liveJobs(person, p) {
+  if (!PP.inP(PD.today, p)) return [];
+  const now = Date.now() + skew, tw = (t) => new Date(t).toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' });
+  const L = (PD.live || []).filter((j) => j.emp === person.id && tw(j.start_at) === PD.today);
+  return L.map((j) => {
+    const end = j.status === 'paused' && j.paused_at ? new Date(j.paused_at).getTime() : now;
+    const n = j.batch ? L.filter((x) => x.batch === j.batch).length : 1;
+    return { station: j.station || '', mach: j.machine && j.machine !== 'null' ? j.machine : '', run: j.status === 'running', batch: !!j.batch, n: Math.max(0, (end - new Date(j.start_at)) / 60000 - (Number(j.paused_minutes) || 0)) / n };
+  }).filter((x) => x.station);
+}
+// 站別分鐘：已結束＋進行中
+function stMins(person, p) { const m = mins(person, p, 'st'); liveJobs(person, p).forEach((x) => (m[x.station] = (m[x.station] || 0) + x.n)); return m; }
+const liveTag = (v) => (v ? `<em class="lv${v === 2 ? '' : ' ps'}">${v === 2 ? '進行中' : '暫停中'}</em>` : '');   // 2＝有在做、1＝全部暫停
 // 橫向長條：小時、占比、完成件數（長度以最大的那項為滿格）
 function barList(rows, total) {
   const max = Math.max(...rows.map((x) => x[1]));
-  return `<div class="wbars${rows.length > 3 ? ' many' : ''}">${rows.map(([name, n, code]) => `<div class="wb"><div class="wn">${esc(name)}${code ? `<small>${esc(code)}</small>` : ''}</div>
+  return `<div class="wbars${rows.length > 3 ? ' many' : ''}">${rows.map(([name, n, code, lv]) => `<div class="wb"><div class="wn"><span>${esc(name)}</span>${code || lv ? `<small>${esc(code)} ${liveTag(lv)}</small>` : ''}</div>
     <div class="wt"><i style="width:${n / max * 100}%"></i></div><div class="wv"><b>${f1(n / 60)} h</b><span>${Math.round(n / total * 100)}%</span></div></div>`).join('')}</div>`;
 }
 // 本月加班分週（週一到週日一根，跨月只算本月的天數）。依報工時間推算，只供參考：不寫上限、不警示
@@ -518,7 +540,8 @@ function weekPanel(person) {
 }
 
 function workPanel(person, p, s) {
-  const st = mins(person, p, 'st'), total = Object.values(st).reduce((a, b) => a + b, 0), rd = person.rd || RD_IDS.includes(person.id);
+  const st = stMins(person, p), live = liveJobs(person, p), total = Object.values(st).reduce((a, b) => a + b, 0), rd = person.rd || RD_IDS.includes(person.id);
+  const liveMin = live.reduce((a, x) => a + x.n, 0), mark = (hit) => live.filter(hit).reduce((v, x) => Math.max(v, x.run ? 2 : 1), 0);
   const stopH = (s.abn || []).reduce((a, x) => a + Number(x[2] || 0), 0) / 60;
   // 重點放標題下面一排大色塊：報廢／停工有發生＝實心紅／橘；停工原因直接寫在那一塊
   const why = {};   // 同一類加總時數和次數，「其他：…」保留填寫的內容
@@ -528,24 +551,26 @@ function workPanel(person, p, s) {
   const tile = (c, label, num, unit, sub) => `<div class="st ${c}"><div><span>${label}</span><b>${num}</b>${unit ? `<span>${unit}</span>` : ''}</div>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`;
   const tags = (s.q || s.sc ? tile('info', '完成', s.q, '件') + tile(s.sc ? 'red' : 'ok', '報廢', s.sc, '件') : '')
     + (stopH ? tile('org', '停工', f1(stopH), 'h', reason) : total ? tile('ok', '異常停工', '無', '') : '');
-  const head = `<div class="ptitle">${rd ? '我負責的工作' : '我負責的製程工序'}<small>${p.short}${total ? `　共 ${f1(total / 60)} h` : ''}</small></div>${tags ? `<div class="sts">${tags}</div>` : ''}`;
-  if (!total) return `<div class="panel">${head}<div class="wone"><span class="muted">${p.short}還沒有完成的報工</span></div></div>`;
+  const head = `<div class="ptitle">${rd ? '我負責的工作' : '我負責的製程工序'}<small>${p.short}${total ? `　共 ${f1(total / 60)} h${liveMin >= 1 ? `（含還沒結束 ${f1(liveMin / 60)} h）` : ''}` : ''}</small></div>${tags ? `<div class="sts">${tags}</div>` : ''}`;
+  if (!total) return `<div class="panel">${head}<div class="wone"><span class="muted">${p.short}還沒有報工</span></div></div>`;
   let rows;
   if (rd) {
-    rows = RD_KINDS.map(([name, list]) => [name, list.reduce((n, k) => n + (st[k] || 0), 0)]);
-    rows.push(['其他工作', total - rows.reduce((n, x) => n + x[1], 0)]);
+    const known = RD_KINDS.flatMap((x) => x[1]);
+    rows = RD_KINDS.map(([name, list]) => [name, list.reduce((n, k) => n + (st[k] || 0), 0), '', mark((x) => list.includes(x.station))]);
+    rows.push(['其他工作', total - rows.reduce((n, x) => n + x[1], 0), '', mark((x) => !known.includes(x.station))]);
     rows = rows.filter((x) => x[1] >= 1);
   } else {
     // 有用機台的照機台分，剩下的時間算在那個工序
     const rest = { ...st };
-    let L = Object.entries(mins(person, p, 'mc')).map(([k, n]) => { const [mach, station] = k.split('|'); if (rest[station] != null) rest[station] -= n; return { name: station, sub: mach.replace('-', ' ').split(' ')[0], n }; });
-    L = L.concat(Object.entries(rest).filter(([, n]) => n >= 1).map(([name, n]) => ({ name, sub: '', n }))).sort((a, b) => b.n - a.n);
-    if (L.length > 4) L = L.slice(0, 3).concat({ name: '其他', sub: '', n: L.slice(3).reduce((n, x) => n + x.n, 0) });
-    rows = L.map((x) => [x.name, x.n, x.sub]);
+    const mc = mins(person, p, 'mc'); live.forEach((x) => { if (x.mach) { const k = `${x.mach}|${x.station}`; mc[k] = (mc[k] || 0) + x.n; } });
+    let L = Object.entries(mc).map(([k, n]) => { const [mach, station] = k.split('|'); if (rest[station] != null) rest[station] -= n; return { name: station, sub: mach.replace('-', ' ').split(' ')[0], n, lv: mark((x) => x.mach === mach && x.station === station) }; });
+    L = L.concat(Object.entries(rest).filter(([, n]) => n >= 1).map(([name, n]) => ({ name, sub: '', n, lv: mark((x) => !x.mach && x.station === name) }))).sort((a, b) => b.n - a.n);
+    if (L.length > 4) L = L.slice(0, 3).concat({ name: '其他', sub: '', n: L.slice(3).reduce((n, x) => n + x.n, 0), lv: Math.max(...L.slice(3).map((x) => x.lv)) });
+    rows = L.map((x) => [x.name, x.n, x.sub, x.lv]);
   }
   const sum = rows.reduce((n, x) => n + x[1], 0);
   const body = rows.length === 1   // 只有一項就不畫長條，直接放大
-    ? `<div class="wone"><span>${esc(rows[0][0])} ${esc(rows[0][2])}</span><b>${f1(rows[0][1] / 60)} h</b></div>`
+    ? `<div class="wone"><span>${esc(rows[0][0])} ${esc(rows[0][2])}</span><b>${f1(rows[0][1] / 60)} h</b>${liveTag(rows[0][3])}</div>`
     : barList(rows, sum);
   return `<div class="panel">${head}${body}</div>`;
 }
@@ -587,16 +612,17 @@ function actionPanel(person, s, p) {
       : s.on ? ['ok', '全廠沒有逾期', '個人經手無延誤'] : ['', `${p.short}沒有到期工單`, ''];
 
   // 效率：RD 看出圖佔比；只做一種工作的看總工時；其他看合併報工比例
-  const st = mins(person, p, 'st'), list = Object.entries(st).filter(([, n]) => n >= 1).sort((a, b) => b[1] - a[1]);
+  const st = stMins(person, p), list = Object.entries(st).filter(([, n]) => n >= 1).sort((a, b) => b[1] - a[1]);
   const total = list.reduce((a, x) => a + x[1], 0);
   let c4;
-  if (!total) c4 = ['', '沒有完成的報工', ''];
+  if (!total) c4 = ['', '還沒有報工', ''];
   else if (rd) {
     const draw = RD_KINDS[1][1].reduce((n, k) => n + (st[k] || 0), 0);
     c4 = ['ok', `核心出圖佔比 ${Math.round(draw / total * 100)}%`, `總工時 ${f1(total / 60)} h`];
   } else if (list.length === 1) c4 = ['ok', `總工時 ${f1(total / 60)} h`, `${list[0][0]} 100%`];
   else {
-    const b = Math.round(s.batchPct || 0);
+    const live = liveJobs(person, p), sum = (L) => L.reduce((a, x) => a + x.n, 0), all = (s.tm || 0) + sum(live);
+    const b = all ? Math.round(((s.bm || 0) + sum(live.filter((x) => x.batch))) / all * 100) : 0;
     c4 = [b >= BATCH_GOAL ? 'ok' : 'org', `合併報工 ${b}%`, b >= BATCH_GOAL ? `達到建議的 ${BATCH_GOAL}%` : `→ 建議高於 ${BATCH_GOAL}%，可合併的工單一起報`];
   }
 
@@ -757,6 +783,7 @@ function demoOrders(P) { const m = {}; (P.people || []).forEach((p) => (p.wos ||
 async function load() {
   try {
     PD = DEMO ? demoPeople() : await (async () => { const { data, error } = await sb.rpc('floor_people', {}); if (error) throw error; return data; })();
+    PD.live = DEMO ? [] : await (async () => { const { data, error } = await sb.rpc('floor_board'); if (error) throw error; return data.running || []; })().catch(() => []);   // 抓不到就只顯示已結束的
     PD.orders = DEMO ? demoOrders(PD) : await loadOrders(PD).catch(() => undefined);
     PD.shipped = DEMO ? undefined : await loadShipped(PD).catch(() => []);
     if (!DEMO) await loadAbsentInfo(PD).catch(() => {});
