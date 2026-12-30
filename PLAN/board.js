@@ -14,10 +14,10 @@
 
   let D = null, V = null, today = "", loadedAt = "", canEdit = !!PRE, canAsg = !!PRE, noTable = false, busy = false, saving = 0;
   let view = "gantt", sort = "", pick = "all", at = "", q = "", mine = false, open = "", tw = 46, dw = 46;                    // tw＝一天想要多寬，dw＝排滿畫面後實際多寬
-  const VIEWS = { gantt: "甘特圖", cards: "卡片看板", list: "清單表格", load: "產能負荷", people: "人員派工" };
+  const VIEWS = { boss: "主管總覽", gantt: "甘特圖", cards: "卡片看板", list: "清單表格", load: "產能負荷", people: "人員派工" };
   const F = { all: () => true, late: (x) => x.left != null && x.left < 0, soon: (x) => x.left != null && x.left >= 0 && x.left <= R.CFG.soonDays, os: (x) => x.os, stuck: (x) => x.stuck, adj: (x) => x.adjusted, unset: (x) => x.unset };
   function habits() {                                                              // 讀回這個帳號上次的看法
-    view = keep.get("view", "gantt"); if (!VIEWS[view]) view = "gantt";
+    view = new URLSearchParams(location.search).get("view") || keep.get("view", "boss"); if (!VIEWS[view]) view = "boss";
     sort = keep.get("sort", ""); pick = keep.get("pick", "all"); if (!F[pick]) pick = "all";
     mine = keep.get("mine", "") === "1"; tw = Number(keep.get("dw", 46)) || 46; setLeft(Number(keep.get("left", 0)));
   }
@@ -32,11 +32,11 @@
   const get = (wo) => V.rows.find((x) => x.wo === wo);
 
   // ---------- 小零件 ----------
-  const rel = (x) => (x.left == null ? "" : x.left < 0 ? `逾期 ${-x.left} 天` : x.left === 0 ? "今天到期" : `剩 ${x.left} 天`);
+  const rel = (x) => (x.left == null ? "" : x.left < 0 ? `晚 ${-x.left} 天` : x.left === 0 ? "今天交" : `剩 ${x.left} 天`);
   const dueBtn = (x, tag = "button") => (canEdit && tag === "button" ? `<button type="button" class="due" data-due="${esc(x.wo)}" aria-label="修改 ${esc(x.wo)} 的交期">${x.due ? md(x.due) : "填交期"}</button>` : `<span class="due">${x.due ? md(x.due) : "沒有交期"}</span>`);
   const was = (x) => (x.adjusted ? `<span class="was"><i class="dia"></i>原 ${md(x.orig)}</span>` : "");
   const TC = { stuck: "y", os: "v", ready: "g", doing: "b", new: "" };
-  const state = (x) => `<span class="tag ${x.label === "異常處理中" ? "r" : TC[x.phase]}">${x.label}</span>`;
+  const state = (x) => `<span class="tag ${x.label === "異常處理中" || x.label === "停滯" ? "r" : TC[x.phase]}">${x.label}</span>`;
   const warnTags = (x) => x.tags.filter(([, t]) => t !== x.label && t !== "停滯").map(([c, t]) => `<span class="tag ${c}">${esc(t)}</span>`).join(" ");
   const mover = (x) => (canEdit ? `<div class="mv"><button type="button" class="grip" data-grip aria-label="拖曳 ${esc(x.wo)} 調整順序" title="按住上下拖曳">⋮⋮</button><button type="button" data-mv="-1" aria-label="${esc(x.wo)} 往上移">↑</button><button type="button" data-mv="1" aria-label="${esc(x.wo)} 往下移">↓</button></div>` : "");
   const todo = (x) => (x.hereMin ? `<small>這站未做 ${x.hereGuess ? "估 " : ""}${hm(x.hereMin)}</small>` : "");
@@ -50,17 +50,16 @@
     const c = (k) => V.rows.filter(F[k]), qty = (l) => l.reduce((t, x) => t + (Number(x.qty) || 0), 0);
     $("day").textContent = `${+today.slice(5, 7)}月${+today.slice(8)}日 星期${wd(today)}`;
     $("updated").textContent = "更新 " + loadedAt;
-    const k = (id, t, cls = "") => `<button type="button" class="${cls}" data-pick="${id}" aria-pressed="${pick === id}"><span>${t}</span><b>${num(c(id).length)}</b><i>張<u>　${num(qty(c(id)))} 顆</u></i></button>`;
-    $("kpi").innerHTML = k("all", "排程中工單") + k("late", "已逾期", "late") + k("soon", "3天內/今日到期", "soon") + k("os", "待送／委外中", "os") + k("adj", "已調整交期");
     $("tabs").innerHTML = Object.entries(VIEWS).map(([v, t]) => `<button type="button" class="btn" role="tab" data-view="${v}" aria-selected="${view === v}">${t}</button>`).join("");
-    $("pills").innerHTML = [["all", "全部"], ["late", "已逾期"], ["soon", "3天內到期"], ["os", "待送／委外中"], ["stuck", "異常/停工"], ["unset", "還沒派工"]].map(([id, t]) => `<button type="button" class="btn" data-pick="${id}" aria-pressed="${pick === id}">${t} ${num(c(id).length)}</button>`).join("") +
+    $("pills").innerHTML = [["all", "全部"], ["late", "晚交"], ["soon", "3天內"], ["os", "委外"], ["stuck", "卡關"], ["unset", "未派工"], ...(c("adj").length ? [["adj", "改過廠交"]] : [])].map(([id, t]) => `<button type="button" class="btn" data-pick="${id}" aria-pressed="${pick === id}">${t} ${num(c(id).length)}</button>`).join("") +
       (at ? `<button type="button" class="btn" data-clear aria-label="取消站別篩選">${esc(at.name)} ✕</button>` : "");
     $("sort").value = sort; $("mine").checked = mine;
     $("zoom").innerHTML = view === "gantt" ? `<button type="button" class="btn" data-pan="-7" aria-label="往前看一週">◀ 前一週</button><button type="button" class="btn" data-today ${off ? "" : "disabled"}>回到今天</button><button type="button" class="btn" data-pan="7" aria-label="往後看一週">後一週 ▶</button><button type="button" class="btn" data-zoom="-1" aria-label="縮小日期" ${tw <= 14 ? "disabled" : ""}>－</button><button type="button" class="btn" data-zoom="1" aria-label="放大日期" ${tw >= 66 ? "disabled" : ""}>＋</button>` : "";
     $("warn").hidden = !noTable; $("warn").textContent = noTable ? "順序和交期的資料表還沒安裝，目前只能看，不能拖曳或改交期。" : "";
-    const l = shown();
-    $("view").innerHTML = view === "load" ? loadView() : view === "people" ? peopleView() : !l.length ? `<p class="empty">${mine && !D.asg.some((a) => a.employee_id === D.uid) ? "目前沒有工單指派給您。" : "找不到符合的工單。"}</p>` : { gantt, cards, list }[view](l);
-    $("foot").innerHTML = view === "people" ? `工時＝這一站還沒做的工時，同一站派好幾個人就平分；做完的不列。一天以 8 小時算。派工和報工 APP 的「工單指派」是同一份，兩邊會一起變。` : view === "load" ? `100%＝該站近 4 週最忙 5 天的平均產量 × 5 個工作天。製程單沒填工時的，用同站平常工時估，一半以上靠估的會標「估」。製程單沒有排機台，所以只能照站別算。`
+    const l = shown(); $("main").classList.toggle("boss", view === "boss");
+    $("view").innerHTML = view === "boss" ? bossView() : view === "load" ? loadView() : view === "people" ? peopleView() : !l.length ? `<p class="empty">${mine && !D.asg.some((a) => a.employee_id === D.uid) ? "目前沒有工單指派給您。" : "找不到符合的工單。"}</p>` : { gantt, cards, list }[view](l);
+    $("foot").innerHTML = view === "boss" ? `只看還救得回來的，同一張單可能同時出現在兩格。已經超過廠內交期的另有 ${num(V.rows.filter(F.late).length)} 張，只有快到客戶交期的才會列在上面。` : view === "people" ? `工時＝這一站還沒做的工時，同一站派好幾個人就平分；做完的不列。一天以 8 小時算。派工和報工 APP 的「工單指派」是同一份，兩邊會一起變。` : view === "load" ? `100%＝該站近 4 週最忙 5 天的平均產量 × 5 個工作天。製程單沒填工時的，照近半年實際報工估（先看同樣產品，沒有就看同一站、數量相近的），一半以上靠估的會標「估」。製程單沒有排機台，所以只能照站別算。`
+      : view === "list" ? `${num(l.length)} 張，${num(qty(l))} 顆。滑鼠移到那一列看更多，點工單看明細。改廠交只改這個看板，不影響達交率。`
       : `顯示 ${num(l.length)} 張，${num(qty(l))} 顆。${view === "gantt" ? "淡色外框從開單日到交期，黑色直條是交期。每一格是一站，做過的照報工時間對準上面的日期，太短的會放寬到看得見；" : ""}<i class="dia" style="margin:0 6px 0 4px"></i>是原交期。調整交期只影響這個看板，達交率仍照原交期算。${view === "gantt" ? legend() : ""}`;
     if (open) drawer(false);
   }
@@ -149,11 +148,16 @@
         <div class="more">${dueBtn(x)}<span class="rel">${rel(x)}</span>${was(x)}${asgBtn(x)}${warnTags(x)}</div></article>`).join("") || `<p class="empty" style="margin:0;padding:18px">沒有工單</p>`}</div></section>`; }).join("")}</div>`;
   }
 
+  // 一張一列，每格只放一件事；其他次要的放在滑鼠提示，點工單看明細
   function list(l) {
-    return `<div class="tx" data-scroll="list"><table><thead><tr>${canEdit ? "<th>順序</th>" : ""}<th>工單</th><th>客戶</th><th>品名</th><th class="n">數量</th><th>目前站別</th><th class="n">進度</th><th>交期</th><th class="pro">答應客戶</th><th class="n idle">停滯天數</th><th>狀態</th></tr></thead><tbody data-list>${
-      l.map((x) => `<tr class="tone-${x.tone}" data-wo="${esc(x.wo)}">${canEdit ? `<td>${mover(x)}</td>` : ""}<td><button type="button" class="wo" data-open>${esc(x.wo)}</button></td><td class="nw">${esc(x.cust)}</td><td class="nm">${esc(x.name)}</td><td class="n">${x.qty == null ? "—" : num(x.qty)}</td>
-        <td class="at">${esc(x.at)}${x.who ? `<small>${esc(x.who)}</small>` : ""}${todo(x)}${asgBtn(x)}</td><td class="n nw">${pct(x)}</td><td class="nw">${dueBtn(x)} <span class="rel">${rel(x)}</span>${x.adjusted ? `<small>${was(x)}</small>` : ""}</td><td class="nw pro">${md(x.promise)}</td>
-        <td class="n idle" ${x.idle > 2 ? 'style="color:var(--redt);font-weight:800"' : ""}>${x.idle == null ? "—" : x.idle < 1 ? "0" : Math.floor(x.idle * 10) / 10}</td><td class="ta">${state(x)} ${warnTags(x)}</td></tr>`).join("")}</tbody></table></div>`;
+    const sd = (s) => (R.isDate(s) ? `${+s.slice(5, 7)}/${+s.slice(8, 10)}` : esc(s || "—"));                // 清單只寫月/日，年份放滑鼠提示
+    const need = (x) => (!x.hereMin ? "" : x.hereMin >= 60 ? `還要 ${num(Math.round(x.hereMin / 6) / 10)}h` : `剩 ${Math.max(1, Math.round(x.hereMin))} 分`);
+    const asg = (x) => { const a = x.nowAsg, t = a.length ? `<span>${a.map((v) => esc(v.who)).join("、")}</span>${a[0].due_date ? `<i>·</i>${sd(a[0].due_date)}` : ""}` : "＋ 派工"; return x.finished || (x.os && !x.asg.length) ? "" : canAsg ? `<button type="button" class="pl${a.length ? "" : " no"}" data-asg="${esc(x.wo)}" aria-label="${esc(x.wo)} 派工">${t}</button>` : a.length ? `<div class="pl">${t}</div>` : ""; };
+    const due = (x) => { const t = x.due ? sd(x.due) : "填日期"; return canEdit ? `<button type="button" class="pl" data-due="${esc(x.wo)}" aria-label="修改 ${esc(x.wo)} 的廠交">${t}</button>` : t; };
+    const more = (x) => esc([x.name, `${x.at}${x.who ? `（${x.who}）` : ""}`, x.hereMin && x.hereGuess ? "工時是照以前報工估的" : "", `廠交 ${x.due || "沒有"}${x.promise ? `，客交 ${x.promise}` : ""}`, x.adjusted ? `原廠交 ${md(x.orig)}` : "", x.idle >= 1 ? `停了 ${Math.floor(x.idle)} 個工作天` : "", [...new Set([x.label, ...x.tags.map(([, t]) => t)])].join("、")].filter(Boolean).join("\n"));
+    return `<div class="tx" data-scroll="list"><table><thead><tr>${canEdit ? "<th class=\"ord\">順序</th>" : ""}<th>工單</th><th>客戶</th><th class="nm">品名</th><th class="n">數量</th><th>站別</th><th>還要多久</th><th>派工</th><th class="n prg">進度</th><th>廠交</th><th>客交</th><th>狀態</th></tr></thead><tbody data-list>${
+      l.map((x) => `<tr class="tone-${x.tone}" data-wo="${esc(x.wo)}" title="${more(x)}">${canEdit ? `<td class="ord">${mover(x)}</td>` : ""}<td><button type="button" class="wo" data-open>${esc(x.wo)}</button></td><td class="el cu">${esc(x.cust)}</td><td class="nm"><div><span>${esc(x.name)}</span>${x.rush ? '<i class="mk r">急</i>' : ""}${x.sens ? '<i class="mk y">敏</i>' : ""}</div></td><td class="n">${x.qty == null ? "—" : num(x.qty)}</td>
+        <td class="el sa">${x.finished ? "做完" : esc(x.at.replace(/^(在外|待送)：/, ""))}</td><td class="nw">${need(x)}</td><td class="as1">${asg(x)}</td><td class="n prg">${x.pct == null ? "—" : x.pct + "%"}</td><td class="nw">${due(x)} <span class="rel">${rel(x)}</span></td><td class="nw${x.custLate ? " bad" : ""}">${sd(x.promise)}</td><td class="nw"><b class="vd ${x.sum[0]}">${esc(x.sum[1])}</b></td></tr>`).join("")}</tbody></table></div>`;
   }
 
   function loadView() {
@@ -163,6 +167,22 @@
       <div class="h">${l.guess > l.min / 2 ? "估 " : ""}${H(l.min)}／可用 ${H(l.cap)} 小時<small>${l.level === "full" ? "超過產能，瓶頸站" : l.level === "warn" ? "快滿了" : ""}</small></div>
       <div class="bs">${B(l, "here", "現在在這站", l.here, l.hereMin, l.hereGuess)}${B(l, "soon", "5 天內要做", l.soon, l.min, l.guess)}${B(l, "all", "全部未做", l.all, l.allMin, l.allGuess)}</div></div>`).join("")}
       <div class="lr"><h2>委外</h2><div class="h" style="grid-column:2/5">輪到委外的有 ${os.length} 張，其中 ${os.filter((x) => x.tags.some(([, t]) => t === "委外沒登記送出")).length} 張沒登記送出<small>廠商產能沒有資料，只列張數</small></div><button type="button" class="btn" data-at="委外" data-w="os" ${os.length ? "" : "disabled"}>現在在委外 ${os.length}</button></div></div>`;
+  }
+
+  // ---------- 主管總覽：只放領先指標，點下去才看是哪些單 ----------
+  function bossView() {
+    const L = R.lead(V), H = (m) => num(Math.round(m / 60)), o = L.over[0], soon = R.CFG.soonDays;
+    const card = (cls, t, big, unit, say, k, more) => `<${k ? `button type="button" data-lead="${k}"` : "div"} class="bc ${cls}"><span>${t}</span><b>${big}<i>${unit}</i></b><p>${say}</p>${more ? `<p class="mo">${more}</p>` : ""}</${k ? "button" : "div"}>`;
+    const cnt = (l, cls, t, say, none, k, more) => (l.length ? card(cls, t, num(l.length), "張", say, k, more) : card("g", t, "0", "張", none));
+    const sens = (n) => (n == null ? "" : n ? `含 ${n} 張敏感單，建議優先搶救` : "裡面沒有敏感單"), man = o ? (o.min - o.cap) / (480 * R.CFG.loadDays) : 0;
+    const why = [[L.rd, "缺圖／未開單", "RD"], [L.mat, "缺料", "採購"], [L.go, "可以開工", "現場"]].filter(([n]) => n).map(([n, t, w]) => `${t} ${n} 張（${w}）`).join("、");
+    const head = !L.due.length ? "未來 5 個工作天沒有要交的單" : `未來 5 個工作天要交 ${num(L.due.length)} 張，${L.dueRisk ? `預估 <em>${num(L.dueRisk)} 張來不及</em>` : "廠內都來得及"}${L.dueMaybe ? `，另有 ${num(L.dueMaybe)} 張要先確認委外` : ""}`;
+    return `<div class="bs1"><h2>${head}</h2>${L.stale.length ? `<button type="button" class="btn st8" data-lead="stale" data-name="停滯警示"><b>停滯警示 ${num(L.stale.length)} 張</b>同一站超過 ${R.CFG.stallHours} 小時沒有報工，最久 ${L.staleMax} 個工作天${L.staleSens ? `，含 ${L.staleSens} 張敏感單` : ""}</button>` : ""}<div class="bg">
+      ${cnt(L.risk, "r w", "會遲交", `剩下的工時做不完。${L.riskSoon ? `其中 ${L.riskSoon} 張 ${soon} 天內就到期` : `都還有 ${soon} 天以上`}${L.stuckAt ? `，最多卡在${esc(L.stuckAt[0])}（${L.stuckAt[1]} 張）` : ""}。`, "目前沒有做不完的單。", "risk", sens(L.riskSens))}
+      ${o ? card("r w", "瓶頸站", esc(o.name), o.pct + "%", `5 天內要做 ${H(o.min)} 小時，只有 ${H(o.cap)} 小時產能，還差 ${H(o.min - o.cap)} 小時。${L.over.length > 1 ? `另外 ${L.over.slice(1).map((l) => `${esc(l.name)} ${l.pct}%`).join("、")} 也超過。` : ""}`, "load", `建議：補約 ${man < 0.1 ? "0.1" : num(Math.round(man * 10) / 10)} 人力，或加班／轉委外共 ${H(o.min - o.cap)} 小時`) : L.top ? card(L.top.level === "warn" ? "y w" : "w", "瓶頸站", esc(L.top.name), L.top.pct + "%", `目前最滿的一站。5 天內要做 ${H(L.top.min)} 小時，可用 ${H(L.top.cap)} 小時，還剩 ${H(L.top.cap - L.top.min)} 小時。`, "load") : card("w", "瓶頸站", "—", "", "還沒有產能資料。")}
+      ${cnt(L.cust, "r", "快到客戶交期", `${soon} 天內就是答應客戶的日期，還沒做完。`, `${soon} 天內沒有答應客戶要交的單。`, "cust", sens(L.custSens))}
+      ${cnt(L.notStarted, "y", "該開工還沒開工", `${R.CFG.notStartedDays} 天內要交，現場還沒開始做。`, `${R.CFG.notStartedDays} 天內要交的都開工了。`, "notStarted", why)}
+      ${cnt(L.os, "y", "委外要追", `${R.CFG.notStartedDays} 天內要交，還沒登記送出，或廠商過期沒回來。${L.maybe ? `其中 ${L.maybe} 張如果真的還沒送，會來不及。` : ""}`, `${R.CFG.notStartedDays} 天內要交的委外都正常。`, "os")}</div></div>`;
   }
 
   // ---------- 人員派工：每個人這幾天排了什麼 ----------
@@ -266,7 +286,7 @@
     el.innerHTML = `<div class="dh"><h2>${esc(x.cust)}　${esc(x.wo)}<br><span style="font-size:19px;font-weight:500">${esc(x.name)}　${x.qty == null ? "—" : num(x.qty)} 顆</span></h2><button type="button" class="btn" data-close>關閉</button></div>
       <div class="dt">${state(x)} ${warnTags(x)}</div>
       <div class="box tone-${x.tone}">交期 <b style="font-size:22px">${x.due ? md(x.due) : "沒有"}</b><span class="rel">${rel(x)}</span>${was(x)}${canEdit ? `<button type="button" class="btn" data-due="${esc(x.wo)}">調整交期</button>` : ""}</div>
-      <p class="note">答應客戶 ${md(x.promise)}　開單 ${md(x.start)}　目前在 ${esc(x.at)}${x.idle > 0.5 ? `，停了 ${Math.floor(x.idle * 10) / 10} 天` : ""}</p>
+      <p class="note">客交 ${md(x.promise)}　開單 ${md(x.start)}　目前在 ${esc(x.at)}${x.idle > 0.5 ? `，停了 ${Math.floor(x.idle * 10) / 10} 天` : ""}</p>
       ${canAsg && !x.finished ? `<div class="box" style="margin-top:10px">派工 <span>${x.nowAsg.length ? `現在這站：<b>${whos(x.nowAsg)}</b>` : x.asg.length ? "現在這站還沒派" : "還沒派"}</span><button type="button" class="btn go" data-asg="${esc(x.wo)}">派工</button></div>` : ""}
       <h3>製程路線　${pct(x)}</h3>${x.steps.length ? `<p class="note" style="margin:0 0 8px">廠內預估 ${hm(est)}，目前實際 ${hm(act)}${x.hereMin ? `，現在這站未做 ${x.hereGuess ? "估 " : ""}${hm(x.hereMin)}` : ""}</p><div class="steps">${x.steps.map(step).join("")}</div>` : `<p class="note">系統沒有這張單的製程單，看不到路線。</p>`}
       ${x.other.length ? `<h3>圖面、開單與其他報工</h3><ul class="lg">${x.other.map((o) => `<li>${esc(o.station)}　${o.live ? "進行中" : hm(o.act)}<small>${esc(o.who)}　${ts(o.at)}</small></li>`).join("")}</ul>` : ""}
@@ -392,6 +412,8 @@
     else if (on("[data-today]")) { off = 0; render(); }
     else if ((b = on("[data-pan]"))) { off += Number(b.dataset.pan); render(); }
     else if ((b = on("[data-zoom]"))) { const z = [14, 24, 46, 66], i = z.indexOf(tw); tw = z[Math.max(0, Math.min(3, (i < 0 ? 2 : i) + Number(b.dataset.zoom)))]; keep.set("dw", tw); render(); }
+    else if ((b = on("[data-lead]"))) {
+      const k = b.dataset.lead, L = R.lead(V); at = { name: k === "load" ? `${L.top.name}：5 天內要做` : b.dataset.name || b.querySelector("span").textContent, wos: new Set(L[k]) }; pick = "all"; q = $("q").value = ""; mine = false; view = "list"; render(); scrollTo(0, 0); }
     else if ((b = on("[data-at]"))) { const l = V.load.find((x) => x.name === b.dataset.at), w = b.dataset.w; at = { name: `${b.dataset.at}：${w === "soon" ? "5 天內要做" : w === "all" ? "全部未做" : "現在在這站"}`, wos: new Set(w === "os" ? V.rows.filter((x) => x.os).map((x) => x.wo) : l[w]) }; pick = "all"; q = $("q").value = ""; mine = false; view = "list"; render(); scrollTo(0, 0); }
     else if ((b = on("[data-mv]"))) {
       const el = b.closest("[data-wo]"), dir = Number(b.dataset.mv), nb = dir < 0 ? el.previousElementSibling : el.nextElementSibling, wo = el.dataset.wo;
@@ -422,6 +444,16 @@
     const out = [];
     for (let i = 0; ; i += 1000) { const { data, error } = await make().range(i, i + 999); if (error) throw error; out.push(...data); if (data.length < 1000) return out; }
   }
+  let H = null;                                                                    // 近半年實際報工（估工時用），開著看板時一天重讀一次
+  async function history() {
+    const day = new Date().toDateString(); if (H && H.day === day) return H;
+    const ago = (n) => new Date(Date.now() - n * DAY).toISOString();
+    const [jobs, names] = await Promise.all([
+      every(() => sb.from("jobs").select("id,work_order_no,station,qty,work_minutes,alloc_minutes").eq("status", "done").gt("qty", 0).gte("start_at", ago(180)).order("id")),
+      every(() => sb.from("work_orders").select("work_order_no,product_name").gte("created_at", ago(240)).order("work_order_no")),
+    ]);
+    return (H = { day, jobs, names });
+  }
   async function fetchAll() {
     if (PRE) return D || { ...PRE, asg: PRE.asg || [], staff: PRE.staff || [], log: PRE.log || [] };
     const chunk = async (nos, make) => { const p = []; for (let i = 0; i < nos.length; i += 50) p.push(every(() => make(nos.slice(i, i + 50)))); return (await Promise.all(p)).flat(); };
@@ -430,7 +462,7 @@
       try { const [o, l] = await Promise.all([every(() => sb.from("plan_orders").select("work_order_no,sort_order,plan_due").order("work_order_no")), every(() => sb.from("plan_log").select("id,work_order_no,old_due,new_due,kind,changed_at,changed_name").order("id", { ascending: false }))]); return { o, l }; }
       catch (e) { if (e.code === "PGRST205" || e.code === "42P01") return null; throw e; }
     };
-    const [orders, snap, emps, recent, abns, asg, pl, due, asgOk, noRep] = await Promise.all([
+    const [orders, snap, emps, recent, abns, asg, pl, due, asgOk, noRep, sens, hist] = await Promise.all([
       every(() => sb.from("work_orders").select("work_order_no,customer,product_name,qty,due_date,created_at,shipped_at,list_hidden_at,rework_of").is("shipped_at", null).is("list_hidden_at", null).order("work_order_no")),
       sb.from("board_snapshot").select("html").eq("id", "promise").maybeSingle(),
       every(() => sb.from("employees").select("id,name,role,active").order("id")),
@@ -438,6 +470,7 @@
       every(() => sb.from("work_abnormals").select("id,work_order_no,employee_id,category,note,started_at,ended_at,minutes").not("work_order_no", "is", null).order("id")),
       every(() => sb.from("assignments").select("id,work_order_no,employee_id,station,due_date").order("id")),
       plan(), sb.rpc("has_perm", { p_key: "due" }), sb.rpc("has_perm", { p_key: "assign" }), sb.rpc("perm_no_report"),
+      sb.from("qc_sensitive_customers").select("customer"), history(),
     ]);
     if (snap.error) throw snap.error;
     noTable = !pl; canEdit = !!pl && due.data === true; canAsg = asgOk.data === true;           // 派工權限跟報工 APP 的「工單指派」同一個
@@ -449,7 +482,7 @@
     ]);
     [...jobs, ...abns, ...asg].forEach((j) => { j.who = name[j.employee_id] || ""; });
     orders.forEach((w) => { const p = P.get(w.work_order_no) || {}; w.sort_order = p.sort_order ?? null; w.plan_due = p.plan_due || null; });
-    return { orders, routes, jobs, recent, abns, promise: snap.data ? JSON.parse(snap.data.html) : {}, noPromise: !snap.data, asg, uid: user.id, staff, log: pl ? pl.l : [], me: name[user.id] || "" };
+    return { orders, routes, jobs, recent, abns, promise: snap.data ? JSON.parse(snap.data.html) : {}, noPromise: !snap.data, hist, sens: sens.data && sens.data.length ? sens.data.map((x) => x.customer) : null, asg, uid: user.id, staff, log: pl ? pl.l : [], me: name[user.id] || "" };
   }
   const modal = () => $("dlg").open || $("ad").open;
   async function load() {

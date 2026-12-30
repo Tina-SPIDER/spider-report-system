@@ -53,4 +53,20 @@ const G = build({ orders: O, routes: R, jobs: J, recent: [], promise: P, staff: 
 assert.deepEqual(g("甲").items.map((i) => [i.x.wo, i.station, i.min, i.share]), [["A", "線切割", 30, 2], ["A", "拋光", 60, 1]], "D 的線切割做完了不算"); assert.equal(g("甲").min, 30, "2/1 在 5 天後"); assert.equal(g("甲").cap, 2400);
 assert.equal(g("乙").min, 30 + 60 + 60, "整張單＝每站都算，重複派其中一站只算一次"); assert.equal(gx("A").unset, false); assert.equal(gx("D").unset, true, "派的是做完的站，現在這站還沒人"); assert.equal(gx("C").unset, true);
 assert.deepEqual(globalThis.PlanRules.usual([..."aaab"].map((e) => ({ employee_id: e, station: "拋光加工" })), "拋光"), ["a"]);
+const { lead } = globalThis.PlanRules, L = lead(V), LV = (x) => ({ need: [], tags: [], finished: false, due: "2026-12-31", left: 1, risk: false, notStarted: false, os: false, osLate: false, custLeft: null, ...x });
+assert.ok(L.risk.every((w) => row(w).risk && row(w).left >= 0)); assert.equal(L.late, V.rows.filter((x) => x.left < 0).length);
+const M = lead({ until: "2027-01-06", load: [{ name: "研磨", pct: 214 }, { name: "拋光", pct: 27 }, { name: "RD", pct: null }], rows: [
+  LV({ wo: "廠內", risk: true, need: [{ station: "拋光", min: 10 }, { station: "平面研磨", min: 90 }] }), LV({ wo: "沒登記", risk: true, os: true, need: [{ station: "滲氮", vendor: true, min: 960 }], tags: [["y", "委外沒登記送出"]] }),
+  LV({ wo: "廠商晚", os: true, osLate: true }), LV({ wo: "逾期", left: -2, due: "2026-12-28", custLeft: 1 }), LV({ wo: "做完", finished: true, custLeft: 0 }), LV({ wo: "沒開工", notStarted: true, left: 5 })] });
+assert.deepEqual([M.risk, M.maybe, M.stuckAt, M.os, M.cust, M.notStarted, M.late, M.over.length, M.dueRisk, M.dueMaybe, M.due.length], [["廠內"], 1, ["研磨", 1], ["沒登記", "廠商晚"], ["逾期"], ["沒開工"], 1, 1, 1, 1, 4]);
+{ const day = 864e5, W = (no, c, due) => ({ work_order_no: no, customer: c, qty: 1, due_date: due, created_at: "2026-12-20T00:00:00+08:00" }), rt = (no) => ({ work_order_no: no, seq: 10, station: "拋光", station_type: "廠內", std_minutes: 30 });
+  const T = (sens) => build({ orders: [W("缺圖", "甲 (台灣)", "2027-01-04"), W("缺料", "乙", "2027-01-04"), W("等現場", "丙", "2027-01-04"), W("停滯", "甲（台灣）", "2027-01-20")], routes: ["缺料", "等現場", "停滯"].map(rt),
+    jobs: [{ work_order_no: "停滯", station: "拋光", status: "done", qty: 0, progress_pct: 30, start_at: "2026-12-22T09:00:00+08:00", end_at: "2026-12-22T10:00:00+08:00" }], recent: [], promise: { 缺料: { now: "2026-12-31" } }, abns: [{ work_order_no: "缺料", category: "待料", started_at: "2026-12-29T09:00:00+08:00", ended_at: "2026-12-29T10:00:00+08:00" }], sens }, now);
+  const a = lead(T(["甲(台灣)", "乙"])); assert.deepEqual([a.rd, a.mat, a.go, a.stale, a.staleSens, a.custSens, a.staleMax >= 5], [1, 1, 1, ["停滯"], 1, 1, true]);
+  const S2 = Object.fromEntries(T(null).rows.map((x) => [x.wo, x.sum[1]])); assert.deepEqual([S2.缺圖, S2.缺料, S2.等現場], ["缺圖", "缺料", "未開工"]); assert.match(S2.停滯, /^卡 [56] 天$/); assert.equal(row("S3").sum[1], "缺料");
+  const b = T(null); assert.equal(lead(b).staleSens, null, "看不到名單就不寫"); assert.ok(!b.rows.some((x) => x.sens)); }
+{ const jb = (w, q, m, st = "CNC研磨加工") => ({ work_order_no: w, station: st, qty: q, work_minutes: m }), nm = (w, n) => ({ work_order_no: w, product_name: n });
+  const f = globalThis.PlanRules.learn({ names: [nm("a", "D16 內模"), nm("b", "D16內模"), nm("x", "D16內模")], jobs: [jb("a", 10, 100), jb("b", 20, 400), jb("c", 1, 300), jb("d", 1, 200), jb("e", 1, 280), jb("t", 1, 1), jb("a", 1, 999, "畫圖")] });
+  assert.equal(f("CNC研磨", 10, "D16內模"), 15, "同樣產品：10 和 20 分的中間"); assert.equal(f("CNC研磨加工", 1, "沒做過"), 280, "數量相近的 3 張"); assert.equal(f("CNC研磨加工", 10, "沒做過"), 200, "全部 5 張的中位");
+  assert.equal(f("拋光", 1, "x"), 0); assert.equal(f("CNC研磨加工", 10, "D16內模", "a"), 240, "不拿自己估自己"); assert.equal(globalThis.PlanRules.learn(null)("拋光", 1, ""), 0); }
 console.log("生產排程看板規則：全部通過");
