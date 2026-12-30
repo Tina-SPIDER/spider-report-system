@@ -16,6 +16,10 @@
     simple("90002", 60, 9, "乙陽極", { sent_at: day(-3), due_back: day(0) }, 60);            // 今天要回
     simple("90003", 80, 8, "丁電鍍", { sent_at: day(-10), due_back: null }, 80);             // 沒填
     simple("90004", 40, 4, "丙線切割", {}, 40, -5);                                          // 可送未送 5 天
+    simple("90011", 50, 14, "甲熱處理", { plan_send: day(4) }, 50, -1);                       // 排了未來日期，來得及
+    simple("90012", 120, 9, "乙陽極", { plan_send: day(0) }, 120, -2);                       // 今天要送
+    simple("90013", 30, 7, "丙線切割", { plan_send: day(-2), plan_send_first: day(-4), plan_send_changes: 1, plan_send_reason: "等廠商排爐" }, 30, -6); // 過期沒送
+    simple("90014", 75, 8, "甲熱處理", { plan_send: day(3) }, 75, -1);                        // 排的日期會趕不上
     simple("90005", 100, 12, "乙陽極", {}, 85);                                              // 快要送
     simple("90006", 100, 12, "乙陽極", {}, 50);                                              // 還早，不列
     simple("90007", 90, 2, "丙線切割", { sent_at: day(-6), due_back: day(-1), back_at: day(-1) }, 90); // 回廠待加工

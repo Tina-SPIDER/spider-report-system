@@ -5,6 +5,7 @@
 //   ・已出貨的工單不列
 //   ・前一站完成度 100% 也算做完（不只看數量）
 //   ・「已放幾天」從前一站最後一次報工結束那天起算
+//   ・預計送出日 plan_send：有排就用它推算回廠日；過了還沒送＝該送未送
 // ============================================================
 (function (root) {
   const SOON_AT = 0.8;          // 前一站做到八成 → 快要送
@@ -67,6 +68,10 @@
     return { ratio, done: ratio >= 1, lastDay };
   }
 
+  // 哪天送 → 哪天回；沒排日期或日期已過，就當最早能送的那天送
+  const etaIfSent = (plan, earliest, avg) => addDays(plan && plan > earliest ? plan : earliest, avg);
+  const buffer = (r, eta) => (r.due ? diff(eta, r.due) - r.left * DAYS_PER_STEP : null);
+
   // data: { orders, routes, jobs, history }
   function build(data, today) {
     const vendors = vendorStats(data.history, today);
@@ -92,7 +97,8 @@
           wo: w.work_order_no, cust: w.customer || "", name: w.product_name || "", qty: total,
           seq: r.seq, vendor: r.station, due: w.due_date || "", left: after.filter((x) => !x.closed_at).length,
           dueBack: r.due_back || "", first: r.due_back_first || "", times: Number(r.due_back_changes) || 0,
-          sentAt: r.sent_at || "", lateDays: 0,
+          sentAt: r.sent_at || "", lateDays: 0, avg,
+          plan: r.plan_send || "", planFirst: r.plan_send_first || "", planTimes: Number(r.plan_send_changes) || 0, planWhy: r.plan_send_reason || "",
         };
         let row = null;
 
@@ -112,13 +118,14 @@
 
           if (movedOn) unlogged.push({ ...base, stage: "unlogged" });
           else if (ready) row = { ...base, stage: "wait", readyDay, first_step: !prev,
-            waited: readyDay ? Math.max(0, diff(readyDay, today)) : null, eta: addDays(today, avg) };
+            waited: readyDay ? Math.max(0, diff(readyDay, today)) : null, eta: etaIfSent(r.plan_send, today, avg),
+            lateDays: r.plan_send ? Math.max(0, diff(r.plan_send, today)) : 0 };
           else if (prev && prev.station_type === "工作站" && ratio >= SOON_AT) {
-            row = { ...base, stage: "soon", prog: Math.round(ratio * 100), eta: addDays(today, avg + 1) };
+            row = { ...base, stage: "soon", prog: Math.round(ratio * 100), eta: etaIfSent(r.plan_send, addDays(today, 1), avg) };
           }
         }
         if (row) {
-          row.buf = row.due ? diff(row.eta, row.due) - row.left * DAYS_PER_STEP : null;
+          row.buf = buffer(row, row.eta);
           rows.push(row);
         }
       });
@@ -126,7 +133,7 @@
     return { rows, unlogged, vendors };
   }
 
-  const api = { build, vendorStats, canon, diff, addDays, SOON_AT, DAYS_PER_STEP, DEFAULT_VENDOR_DAYS, MIN_SAMPLES };
+  const api = { build, buffer, etaIfSent, vendorStats, canon, diff, addDays, SOON_AT, DAYS_PER_STEP, DEFAULT_VENDOR_DAYS, MIN_SAMPLES };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.OSRules = api;
 })(this);

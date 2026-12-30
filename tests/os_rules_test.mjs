@@ -47,4 +47,10 @@ t = R.build(two, today);
 assert.equal(t.rows.find((r) => r.seq === "040").stage, "wait");
 assert.equal(t.rows.find((r) => r.seq === "040").waited, 2);
 
+// 預計送出日：過期＝該送未送；排在以後的用那天推算；沒排的當今天送
+assert.equal(find("90013").lateDays, 2);
+assert.equal(find("90013").eta, find("90004").eta, "過期或沒排，都當今天送");
+assert.equal(find("90011").lateDays, 0);
+assert.equal(R.diff(today, find("90011").eta), 4 + v.vendors["甲熱處理"].avgDays);
+
 console.log("OS 規則測試全部通過");
