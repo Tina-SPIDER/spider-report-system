@@ -20,7 +20,7 @@ header span{font-size:1.5rem;font-weight:700}header #at{margin-left:auto;font-si
 #fill:hover{background:#7dd3fc}#fill:focus-visible{outline:.2rem solid #fff;outline-offset:.15rem}
 /* 第一層：每個人的總數 */
 .people{display:grid;grid-template-columns:repeat(auto-fit,minmax(20rem,1fr));gap:1.2rem}
-.p{padding:.9rem 1.3rem 1rem;border:.15rem solid var(--soft);border-radius:.9rem;background:var(--card);color:inherit;font:inherit;text-align:left;cursor:pointer}
+.p{display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;padding:.9rem 1.3rem 1rem;border:.15rem solid var(--soft);border-radius:.9rem;background:var(--card);color:inherit;font:inherit;text-align:left;cursor:pointer}
 .p:hover{background:#2763c0}
 .p[aria-expanded=true]{background:#2a6bd0;border-color:#fff}
 .p:focus-visible,summary:focus-visible{outline:.2rem solid var(--cyan);outline-offset:.1rem}
@@ -33,18 +33,16 @@ header span{font-size:1.5rem;font-weight:700}header #at{margin-left:auto;font-si
 .p dd{margin:0;font-size:3rem;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
 .p small{display:block;font-size:1.25rem;font-weight:700;color:var(--text2)}
 .hot{color:#ffd0d2!important}
-.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(20rem,1fr));gap:1.2rem;align-items:start}
-.cap{margin:1.4rem 0 .7rem;font-size:1.9rem;font-weight:800}
-.ts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem}
-.b{padding:.7rem 1rem .8rem;border-radius:.8rem;min-width:0}
+.cap{margin:.9rem 0 .5rem;font-size:1.9rem;font-weight:800}
+.ts{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.65rem}
+.b{padding:.45rem .9rem .5rem;border-radius:.8rem;min-width:0}
 .b:hover,.b:focus-visible{outline:.2rem solid #fff;outline-offset:.1rem}
-.b b{display:block;font-size:4.6rem;line-height:1.05;font-weight:900;font-variant-numeric:tabular-nums}
-.b small{margin-left:.3rem;font-size:1.5rem;font-weight:800}
-.b span{display:block;font-size:1.6rem;font-weight:800;line-height:1.3}
+.b b{display:flex;align-items:flex-end;height:3.9rem;font-size:4rem;line-height:3.9rem;font-weight:900;font-variant-numeric:tabular-nums}
+.b small{margin:0 0 .3rem .4rem;font-size:1.35rem;font-weight:800;line-height:1.2;white-space:nowrap}.none small{margin-left:0}.b i{font-style:normal;font-size:3.1rem}
+.b span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:1.5rem;font-weight:800;line-height:1.3}
 .l3{background:#e02d3c;color:#fff}.l2{background:#ffb52e;color:#1a1000}.l1{background:#8fd0ff;color:#06203f}
-.ch h3{display:none;margin:.6rem 0 .4rem;font-size:1.5rem;font-weight:800}
-.foot span{display:block}
-.foot{margin:.8rem .2rem 0;font-size:1.3rem;font-weight:700;color:var(--text2)}
+.b strong{display:flex;justify-content:space-between;align-items:baseline;gap:.4rem;font-size:1.75rem;font-weight:900;line-height:1.25;white-space:nowrap}
+.b em{font-style:normal;font-size:1.25rem;font-weight:700}
 #pop{position:fixed;z-index:9;max-width:min(46rem,calc(100vw - 16px));padding:.8rem 1.2rem;border-radius:.7rem;background:#fff;color:#0b152d;font-size:1.4rem;font-weight:700;line-height:1.6;box-shadow:0 .4rem 1.6rem #000a;pointer-events:none}
 #pop[hidden]{display:none}#pop div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#pop div:first-child{font-weight:900}
 
@@ -77,7 +75,7 @@ details[open] .wo::before{transform:rotate(135deg)}
 @media (max-width:820px) and (orientation:portrait),(max-width:600px){
   html{font-size:12.5px}body{padding:1.2rem}header{flex-wrap:wrap;gap:.2rem 1.2rem}header #at{margin:0;flex:1}.panel{margin-top:2rem;max-width:none}
   #fill{flex:1 1 100%;order:1;margin-top:.5rem;padding:.7rem;text-align:center;font-size:1.4rem}.people{grid-template-columns:minmax(0,1fr);gap:.8rem}.p dd{font-size:2.6rem}
-  .charts{grid-template-columns:minmax(0,1fr)}.ch h3{display:block}
+  .ts{grid-template-columns:repeat(2,minmax(0,1fr))}
   .h{display:none}.r{grid-template-columns:repeat(4,1fr);gap:.3rem .5rem}
   .row>.r{padding:.8rem 0}.r>.wo,.r>.what,.r>.due{grid-column:1/-1}.r>.what,.r>.due{padding-left:1.4rem}
   .r>.what{order:-2}.r>.wo{order:-3}.r>.due{order:-1}.r>.n{text-align:center}.r>.n::before{content:attr(data-l);display:block;font-size:1.15rem;font-weight:500;color:var(--text2)}
@@ -97,10 +95,10 @@ details[open] .wo::before{transform:rotate(135deg)}
 .p[aria-expanded=true]{background:#d7dfe4;border-color:#7f95a5}
 .hot,.wo.none,.panel p{color:#94423f!important}
 .sens{background:#cf9992;border-color:#cf9992;color:#33201e}
-.lack{border-color:#b9837d;color:#84433f}
+.lack{border-color:#b9837d;color:#84433f}.p .lk{color:#84433f}
 .late{background:#ddb594;border-color:#ddb594;color:#3a2818}
 .clash{background:#e0d2a6;border-color:#e0d2a6;color:#3a321a}
-.l3{background:#cf9992;color:#33201e}.l2{background:#dfc6a0;color:#3a2d18}.l1{background:#b3c1cb;color:#26323c}
+.l3{background:#cf9992;color:#33201e}.l2{background:#dfc6a0;color:#3a2d18}.l1{background:#b3c1cb;color:#26323c}.none{background:var(--card);box-shadow:inset 0 0 0 .12rem var(--soft)}.none b{color:#84433f}
 #pop{background:#4a4c55;color:#fff;box-shadow:0 .4rem 1.4rem #35343a55}
 #list>section,.p,.panel{box-shadow:0 .1rem .5rem #35343a14}
 .panel input{border-color:#a59c91}
@@ -147,29 +145,28 @@ details[open] .wo::before{transform:rotate(135deg)}
   let D, V, P = [];
   const people = () => V.people.map((p) => { const rows = V.list.filter((c) => c.who === p.name); return { ...p, rows, qty: rows.reduce((t, c) => t + c.qty, 0), near: rows.find((c) => c.left != null) }; });
   let who = "";
-  // 放幾天沒動：每個人一欄，同客戶同天數併成一格；格子只寫天數和客戶，其他滑過或點名字才看
+  // 放幾天沒動：一張單一格，放最久的在最前面；今天有報工的（0 天）不顯示；算不出天數的（沒填工單號）排最後
   function charts() {
-    const col = (p) => {
-      const g = new Map(); p.rows.filter((c) => c.idle > 0).sort((x, y) => y.idle - x.idle).forEach((c) => { const k = [c.idle, c.cust, c.reported].join("|"); if (!g.has(k)) g.set(k, []); g.get(k).push(c); });
-      const tile = (l) => { const c = l[0], n = c.idle;
-        return `<div class="b ${n >= 14 ? "l3" : n >= 7 ? "l2" : "l1"}" tabindex="0" data-pop="${esc([c.reported ? `最後報工 ${md(c.since)}` : `${md(c.since)} 開單，還沒報過工`, ...l.map((x) => `${x.wo}　${x.name}`)].join("\n"))}"><b>${n}<small>天</small></b><span>${esc(c.cust)}${l.length > 1 ? ` ${l.length} 件` : ""}</span></div>`; };
-      const no = [...new Set(p.rows.filter((c) => !c.wo).map((c) => c.cust))], lost = p.rows.filter((c) => c.wo && c.idle == null).map((c) => c.wo);
-      const d = (D.last || {})[p.name], quiet = p.name !== R.NONE && (!d || Date.parse(D.today) - Date.parse(d) >= 30 * 864e5);
-      const foot = [no.length && `${no.join("、")}：還沒填工單號`, lost.length && `${lost.join("、")}：系統查不到`, quiet && "本人沒有報工紀錄"].filter(Boolean).map((t) => `<span>${esc(t)}</span>`).join("");
-      return `<section class="ch" aria-label="${esc(p.name)}"><h3>${esc(p.name)}</h3><div class="ts">${[...g.values()].map(tile).join("")}</div>${foot ? `<p class="foot">${foot}</p>` : ""}</section>`;
-    };
-    return `<h2 class="cap">放幾天沒動</h2><div class="charts">${P.map(col).join("")}</div>`;
+    const quiet = (w) => { const d = (D.last || {})[w]; return w !== R.NONE && (!d || Date.parse(D.today) - Date.parse(d) >= 30 * 864e5); };   // 本人平常不報工，天數只能參考
+    const order = (c) => P.findIndex((p) => p.name === c.who);
+    const tile = (c) => { const n = c.idle, tip = n == null ? [c.wo ? "系統查不到這個工單號" : "還沒填工單號，算不出幾天"] : [c.reported ? `最後報工 ${md(c.since)}` : `${md(c.since)} 開單，還沒報過工`, ...(quiet(c.who) ? ["本人平常沒有報工，天數只能參考"] : [])];
+      return `<div class="b ${n == null ? "none" : n >= 14 ? "l3" : n >= 7 ? "l2" : "l1"}" tabindex="0" data-pop="${esc([...tip, c.name].join("\n"))}"><strong>${esc(c.who === R.NONE ? "未指定" : c.who)}<em>${esc(c.wo)}</em></strong><b>${
+        n == null ? `<small>${c.wo ? "系統查不到" : "缺工單號"}<br>算不出天數</small>` : `${n > 99 ? `<i>${n}</i>` : n}<small>${c.reported ? "天沒動" : "天<br>完全沒動"}</small>`}</b><span>${esc(c.cust)}</span></div>`; };
+    return `<h2 class="cap">放幾天沒動</h2><div class="ts">${V.list.filter((c) => c.idle !== 0).sort((x, y) => (y.idle ?? -1) - (x.idle ?? -1) || order(x) - order(y) || x.wo.localeCompare(y.wo)).map(tile).join("") || "沒有放著的單"}</div>`;
   }
   const pop = $("pop");
   const showPop = (e) => { const b = e.target.closest && e.target.closest("[data-pop]"); if (!b) { pop.hidden = true; return; }
     pop.replaceChildren(...b.dataset.pop.split("\n").map((t) => { const d = document.createElement("div"); d.textContent = t; return d; })); pop.hidden = false;
-    const r = b.getBoundingClientRect(), low = b.closest(".ch").getBoundingClientRect().bottom, w = pop.offsetWidth, h = pop.offsetHeight;
+    const r = b.getBoundingClientRect(), low = r.bottom, w = pop.offsetWidth, h = pop.offsetHeight;
     pop.style.left = Math.max(8, Math.min(r.left + 8, innerWidth - w - 8)) + "px"; pop.style.top = (low + h + 16 <= innerHeight ? low + 8 : Math.max(8, r.top - h - 8)) + "px"; };
   ["mouseover", "focusin", "click"].forEach((t) => document.addEventListener(t, showPop)); addEventListener("scroll", () => { pop.hidden = true; });
+  // 算不出放幾天的單：沒填工單號，或系統裡沒有這個號碼
+  const lack = (p) => { const no = [...new Set(p.rows.filter((c) => !c.wo).map((c) => c.cust))], lost = p.rows.filter((c) => c.wo && c.idle == null).map((c) => c.wo);
+    return (no.length ? `<small class="lk">缺工單號：${esc(no.join("、"))}</small>` : "") + (lost.length ? `<small class="lk">系統查不到：${esc(lost.join("、"))}</small>` : ""); };
   function render() {
     $("people").innerHTML = P.map((p) => `<button class="p" type="button" data-w="${esc(p.name)}" aria-expanded="${who === p.name}"><span>${esc(p.name === R.NONE ? "未指定負責人" : p.name)}</span>
       <dl><div><dt>圖</dt><dd>${p.draw}</dd></div><div><dt>單</dt><dd>${p.open}</dd></div><div><dt>品檢表</dt><dd>${p.qc}</dd></div></dl>
-      <small>${p.n} 件，共 ${p.qty} 顆</small>${p.near ? `<small class="${p.near.left <= 3 ? "hot" : ""}">最近交期 ${+p.near.due.slice(5, 7)}/${+p.near.due.slice(8, 10)}，${soon(p.near)}</small>` : ""}</button>`).join("");
+      <small>${p.n} 件，共 ${p.qty} 顆</small>${p.near ? `<small class="${p.near.left <= 3 ? "hot" : ""}">最近交期 ${+p.near.due.slice(5, 7)}/${+p.near.due.slice(8, 10)}，${soon(p.near)}</small>` : ""}${lack(p)}</button>`).join("");
     const p = P.find((x) => x.name === who);
     $("list").innerHTML = p ? `<section><div class="r h"><span>工單</span><span>客戶、品名</span><span class="n">數量</span><span class="due">交期</span><span class="n">圖</span><span class="n">單</span><span class="n">品檢表</span></div>${p.rows.map(row).join("")}</section>` : charts();
   }
