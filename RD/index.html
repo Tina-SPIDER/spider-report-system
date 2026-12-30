@@ -6,11 +6,13 @@
 <meta name="robots" content="noindex">
 <title>SPiDER 通產工業｜RD 產能負荷</title>
 <style>
-:root{--bg:#060d1f;--card:#10244a;--in:#0b152d;--soft:#2a4877;--text:#fff;--text2:#cbd5e1;--zero:#8296b4;--cyan:#38bdf8;color-scheme:dark}
+:root{--bg:#123a7a;--card:#1f56ab;--in:#153f83;--soft:#5b93e6;--text:#fff;--text2:#e3edfb;--zero:#a9c5ee;--cyan:#5fd4ff;color-scheme:dark}
 html{font-size:min(1vw,1.778vh)}
 *{box-sizing:border-box}
 body{margin:0;padding:1.2rem 2rem;background:var(--bg);color:var(--text);font:500 1.25rem/1.4 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
-header{display:flex;align-items:baseline;gap:1.5rem;margin-bottom:1rem}
+header{display:flex;align-items:center;gap:1.5rem;margin-bottom:1rem}
+/* 白底黑字的 LOGO 反白後疊在深色底上，白底會消失（跟 /QC 一樣） */
+.logo{flex:none;align-self:center;height:5.8rem;width:auto;margin:0 0 -.5rem -.4rem;filter:invert(1);mix-blend-mode:screen}
 h1{margin:0;font-size:2.3rem;font-weight:800}
 header span{font-size:1.5rem;font-weight:700}header #at{margin-left:auto;font-size:1.25rem;font-weight:500;color:var(--text2)}
 #fill{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;align-self:center;padding:.3rem 1.1rem;border-radius:.6rem;background:var(--cyan);color:#04121f;font-size:1.3rem;font-weight:800;text-decoration:none}
@@ -19,8 +21,8 @@ header span{font-size:1.5rem;font-weight:700}header #at{margin-left:auto;font-si
 /* 第一層：每個人的總數 */
 .people{display:grid;grid-template-columns:repeat(auto-fit,minmax(20rem,1fr));gap:1.2rem}
 .p{padding:.9rem 1.3rem 1rem;border:.15rem solid var(--soft);border-radius:.9rem;background:var(--card);color:inherit;font:inherit;text-align:left;cursor:pointer}
-.p:hover{background:#16315f}
-.p[aria-expanded=true]{background:#1b3b70;border-color:var(--cyan)}
+.p:hover{background:#2763c0}
+.p[aria-expanded=true]{background:#2a6bd0;border-color:#fff}
 .p:focus-visible,summary:focus-visible{outline:.2rem solid var(--cyan);outline-offset:.1rem}
 .p>span{display:flex;align-items:center;justify-content:space-between;gap:1rem;font-size:1.9rem;font-weight:800}
 .p>span::after{content:"";flex:none;width:.7rem;height:.7rem;border:solid var(--cyan);border-width:0 .22rem .22rem 0;transform:translateY(-.15rem) rotate(45deg)}
@@ -30,7 +32,7 @@ header span{font-size:1.5rem;font-weight:700}header #at{margin-left:auto;font-si
 .p dt{font-size:1.2rem;font-weight:700;color:var(--text2)}
 .p dd{margin:0;font-size:3rem;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
 .p small{display:block;font-size:1.25rem;font-weight:700;color:var(--text2)}
-.hot{color:#ff9ea1!important}
+.hot{color:#ffd0d2!important}
 .charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(20rem,1fr));gap:1.2rem;align-items:start}
 .cap{margin:1.4rem 0 .7rem;font-size:1.9rem;font-weight:800}
 .ts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem}
@@ -39,7 +41,7 @@ header span{font-size:1.5rem;font-weight:700}header #at{margin-left:auto;font-si
 .b b{display:block;font-size:4.6rem;line-height:1.05;font-weight:900;font-variant-numeric:tabular-nums}
 .b small{margin-left:.3rem;font-size:1.5rem;font-weight:800}
 .b span{display:block;font-size:1.6rem;font-weight:800;line-height:1.3}
-.l3{background:#c62f3a;color:#fff}.l2{background:#f2a33a;color:#1a1000}.l1{background:#2563a8;color:#fff}
+.l3{background:#e02d3c;color:#fff}.l2{background:#ffb52e;color:#1a1000}.l1{background:#8fd0ff;color:#06203f}
 .ch h3{display:none;margin:.6rem 0 .4rem;font-size:1.5rem;font-weight:800}
 .foot span{display:block}
 .foot{margin:.8rem .2rem 0;font-size:1.3rem;font-weight:700;color:var(--text2)}
@@ -59,14 +61,14 @@ summary:hover .wo{text-decoration:underline;text-underline-offset:.3rem}
 .wo{position:relative;padding-left:1.4rem;font-size:1.45rem;font-weight:800}
 summary .wo::before{content:"";position:absolute;left:0;top:.65rem;width:.55rem;height:.55rem;border:solid var(--cyan);border-width:.2rem .2rem 0 0;transform:rotate(45deg)}
 details[open] .wo::before{transform:rotate(135deg)}
-.wo.none{font-size:1.15rem;color:#ffb3b5}
+.wo.none{font-size:1.15rem;color:#ffd0d2}
 .cust{font-size:1.45rem;font-weight:800;margin-right:.8rem}
 .name{font-size:1.2rem;color:var(--text2);overflow-wrap:anywhere}
 .due{padding-left:1rem;font-weight:700}
 .chips{display:flex;flex-wrap:wrap;gap:.3rem .4rem;margin-top:.15rem}
 .chip{padding:0 .65rem;border:.12rem solid;border-radius:9rem;font-size:1.05rem;font-weight:700;line-height:1.4;white-space:nowrap}
-.sens{background:#c81e2b;border-color:#c81e2b;color:#fff}
-.lack{border-color:#ff6b70;color:#ffb3b5}
+.sens{background:#d81f30;border-color:#d81f30;color:#fff}
+.lack{border-color:#ff9da1;color:#ffe0e1}
 .late{background:#fb923c;border-color:#fb923c;color:#2a1200}
 .clash{background:#fde047;border-color:#fde047;color:#241d00}
 .d{margin:.1rem 0 .7rem 9.5rem;padding:.6rem 1rem;background:var(--in);border-radius:.6rem;font-size:1.2rem;color:var(--text2)}
@@ -85,11 +87,27 @@ details[open] .wo::before{transform:rotate(135deg)}
 .btn{align-self:center;padding:.25rem 1rem;border:.12rem solid var(--soft);border-radius:.6rem;background:var(--card);color:inherit;font:inherit;font-weight:700;cursor:pointer}
 .panel{max-width:26rem;margin:4rem auto;padding:2rem;background:var(--card);border-radius:.9rem;font-size:1.4rem}
 .panel input{display:block;width:100%;margin:.8rem 0;padding:.7rem 1rem;border:.12rem solid #4a7ab5;border-radius:.6rem;background:var(--in);color:inherit;font:inherit}
-.panel .btn{width:100%;padding:.6rem;background:var(--cyan);border-color:var(--cyan);color:#04121f}.panel p{margin:.8rem 0 0;color:#ff9ea1;font-weight:700}
+.panel input::placeholder{color:var(--zero);opacity:1}.panel .btn{width:100%;padding:.6rem;background:var(--cyan);border-color:var(--cyan);color:#04121f}.panel p{margin:.8rem 0 0;color:#ffd0d2;font-weight:700}
+/* 莫蘭迪淺色配色（蓋掉上面的顏色） */
+:root{--bg:#f1ede6;--card:#fcfaf6;--in:#f1ece4;--soft:#cdc4b8;--text:#35343a;--text2:#5d5a5c;--zero:#7d7877;--cyan:#566d80;color-scheme:light}
+.logo{filter:none;mix-blend-mode:multiply}
+#fill,.panel .btn{background:#b3c1cb;border-color:#b3c1cb;color:#26323c}#fill:hover{background:#a2b3bf}
+#fill:focus-visible,.b:hover,.b:focus-visible{outline-color:#566d80}
+.p:hover{background:#edf0f1}
+.p[aria-expanded=true]{background:#d7dfe4;border-color:#7f95a5}
+.hot,.wo.none,.panel p{color:#94423f!important}
+.sens{background:#cf9992;border-color:#cf9992;color:#33201e}
+.lack{border-color:#b9837d;color:#84433f}
+.late{background:#ddb594;border-color:#ddb594;color:#3a2818}
+.clash{background:#e0d2a6;border-color:#e0d2a6;color:#3a321a}
+.l3{background:#cf9992;color:#33201e}.l2{background:#dfc6a0;color:#3a2d18}.l1{background:#b3c1cb;color:#26323c}
+#pop{background:#4a4c55;color:#fff;box-shadow:0 .4rem 1.4rem #35343a55}
+#list>section,.p,.panel{box-shadow:0 .1rem .5rem #35343a14}
+.panel input{border-color:#a59c91}
 </style>
 </head>
 <body>
-<header><h1>RD 產能負荷</h1><span id="day"></span><a id="fill" hidden target="_blank" rel="noopener">去哪裡填？<u>點我開啟 RD 進度追蹤表</u><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 14a8 8 0 0 1-8 8h-2c-2.800 0-4.500-.860-5.990-2.340l-3.600-3.600a2 2 0 0 1 2.830-2.820L7 15V6a2 2 0 1 1 4 0v5M18 11a2 2 0 1 1 4 0v3M14 10V9a2 2 0 1 0-4 0v1M18 11v-1a2 2 0 1 0-4 0"/><path d="M4.500 3 3.300 1.800M9 1.600V0M13.500 3l1.200-1.200"/></svg></a><span id="at"></span><button class="btn" id="logout" type="button" hidden>登出</button></header>
+<header><img class="logo" src="/logo.png?v=168" alt="SPIDER 蜘蛛擠出"><h1>RD 產能負荷</h1><span id="day"></span><a id="fill" hidden target="_blank" rel="noopener">去哪裡填？<u>點我開啟 RD 進度追蹤表</u><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 14a8 8 0 0 1-8 8h-2c-2.800 0-4.500-.860-5.990-2.340l-3.600-3.600a2 2 0 0 1 2.830-2.820L7 15V6a2 2 0 1 1 4 0v5M18 11a2 2 0 1 1 4 0v3M14 10V9a2 2 0 1 0-4 0v1M18 11v-1a2 2 0 1 0-4 0"/><path d="M4.500 3 3.300 1.800M9 1.600V0M13.500 3l1.200-1.200"/></svg></a><span id="at"></span><button class="btn" id="logout" type="button" hidden>登出</button></header>
 <form class="panel" id="login" hidden><b>請用報工系統的帳號登入</b>
   <input id="acc" placeholder="帳號" aria-label="帳號" autocomplete="username" autocapitalize="none">
   <input id="pw" type="password" placeholder="密碼" aria-label="密碼" autocomplete="current-password">
