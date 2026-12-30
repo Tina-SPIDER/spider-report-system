@@ -2,7 +2,7 @@
 <html data-mode="dark" lang="zh-TW">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0" />
   <title>SPIDER 通產工業｜現場看板</title>
   <style>
     /* ============================================================
@@ -31,7 +31,7 @@
     /* 固定 1600×900 的畫布，再由 fit() 整張等比放大縮小：電視瀏覽器只回報 960×540，用 vw 或最小字級會疊字（Tina 2026-12-30） */
     html { height: 100%; overflow: hidden; background: var(--bg); }
     body {
-      display: flex; flex-direction: column; width: 1600px; height: 900px; overflow: hidden; transform-origin: 0 0;
+      display: flex; flex-direction: column; width: 100%; height: 100%; overflow: hidden; transform-origin: 0 0;
       background: var(--bg); color: var(--text);
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft JhengHei", "PingFang TC", sans-serif;
       font-size: 20px;
@@ -329,13 +329,18 @@ const now = () => Date.now() + skew;
 const per = () => (views[vi] && views[vi].kind === 'rank' ? RANK : PER);
 
 /* ---------- 整張畫面等比縮放（手機直向例外，走手機版面） ---------- */
+// 一定要量 documentElement.clientWidth：電視瀏覽器的 innerWidth 會被 1600 寬的內容撐大，變成不縮放（2026-12-30 實際發生）
+let fitKey = '';
 function fit() {
-  const b = document.body.style;
-  if (matchMedia('(max-width: 900px) and (orientation: portrait)').matches) { b.transform = b.width = b.height = ''; return; }
-  const k = Math.min(innerWidth / 1600, innerHeight / 900);
-  b.width = innerWidth / k + 'px'; b.height = innerHeight / k + 'px'; b.transform = `scale(${k})`;
+  const b = document.body.style, W = document.documentElement.clientWidth, H = document.documentElement.clientHeight;
+  const phone = matchMedia('(max-width: 900px) and (orientation: portrait)').matches, key = [W, H, phone].join();
+  if (!W || !H || key === fitKey) return;
+  fitKey = key;
+  if (phone) { b.transform = b.width = b.height = ''; return; }
+  const k = Math.min(W / 1600, H / 900);
+  b.width = W / k + 'px'; b.height = H / k + 'px'; b.transform = `scale(${k})`;
 }
-fit(); window.addEventListener('resize', fit);
+fit(); window.addEventListener('resize', fit); setInterval(fit, 1000);
 
 /* ---------- 時鐘、輪播 ---------- */
 setInterval(() => {
