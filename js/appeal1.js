@@ -76,7 +76,7 @@
     // 從某張紅單／某個缺失點進來：直接帶到那一天
     const preRed = pre.redId && reds.find((r) => String(r.id) === String(pre.redId));
     if (preRed) { f.day = redDay(preRed); f.pick = "red:" + preRed.id; }
-    else if (pre.d) { f.day = String(pre.d).slice(0, 10); if (pre.job_id && jobs.some((j) => j.id === pre.job_id)) f.pick = pre.job_id; }
+    else if (pre.d) { f.day = String(pre.d).slice(0, 10); if (pre.job_id && jobs.some((j) => j.id === pre.job_id)) f.pick = pre.job_id; if (pre.chk) { f.pick = "none"; f.reason = "other"; } }
 
     let m = document.getElementById("a1Modal");
     if (!m) { m = document.createElement("div"); m.id = "a1Modal"; m.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:80;display:flex;align-items:center;justify-content:center;padding:14px"; document.body.appendChild(m); }
@@ -142,7 +142,8 @@
         keep();
         const fail = (k) => { q("#a1Err").textContent = tx(k); };
         if (!f.reason) return fail("e_reason");
-        const isRedOnly = ["leave", "new"].includes(f.reason) || (f.reason === "other" && canRed(red));
+        const isChk = !!pre.chk && f.reason === "other" && f.pick === "none" && f.day === String(pre.d).slice(0, 10);   // 從「本月點數」的檢表那一筆送出
+        const isRedOnly = !isChk && (["leave", "new"].includes(f.reason) || (f.reason === "other" && canRed(red)));
         const theJob = dayJobs.find((j) => j.id === (onRed ? f.job : f.pick));
         if (["end", "deny", "edit", "void", "team"].includes(f.reason) && !theJob) return fail("e_job");
         if (f.reason === "add") { m.remove(); return MyStats.openCorrect(null, A1.after); }
@@ -161,7 +162,7 @@
         const row = {
           employee_id: App.ME.id, work_date: f.day, note: f.note.trim(),
           kind: isRedOnly ? "red" : f.reason === "end" ? "fix" : f.reason === "sc" ? "deny" : f.reason,
-          item: `${isRedOnly ? tx("only_red") + "：" + tx(f.reason) : is ? MyStats.kindName(is.kind) : tx(f.reason)}　${md(f.day)}　${where}`.trim(),
+          item: isChk ? pre.item : `${isRedOnly ? tx("only_red") + "：" + tx(f.reason) : is ? MyStats.kindName(is.kind) : tx(f.reason)}　${md(f.day)}　${where}`.trim(),
           job_id: theJob ? theJob.id : null, work_order_no: theJob ? theJob.work_order_no : null, station: theJob ? theJob.station : null,
           actual_end: f.reason === "end" ? new Date(q("#a1Time").value).toISOString() : null,
         };
