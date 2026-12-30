@@ -13,14 +13,14 @@
       --border: #1a2f4d;
       --border-hi: #2b4f7e;
       --text: #eef4ff;
-      --muted: #93a7c4;
+      --muted: #b4c4dc;
       --cyan: #22d3ee;
       --blue: #3b82f6;
       --green: #10b981;
       --amber: #f59e0b;
       --red: #ef4444;
       /* 填報頁用 */
-      --ink: #eef4ff; --ink2: #93a7c4; --grid: rgba(25, 44, 71, 0.7);
+      --ink: #eef4ff; --ink2: #b4c4dc; --grid: rgba(25, 44, 71, 0.7);
       --wash: rgba(34, 211, 238, 0.08); --ng: #f87171; --goodtext: #34d399;
       --goodbg: rgba(16, 185, 129, 0.16); --warnbg: rgba(245, 158, 11, 0.16); --ngbg: rgba(239, 68, 68, 0.16);
     }
@@ -35,14 +35,14 @@
         var(--bg);
       color: var(--text);
       padding: 12px 16px;
-      font-size: 14px;
+      font-size: 18px;
     }
     .container { width: 100%; max-width: 1920px; margin: 0 auto; }
     .hide { display: none !important; }
 
     /* 頁面切換列（看板／填報） */
     .appbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 12px; margin-bottom: 10px; }
-    .appbar .who { color: var(--muted); font-size: 13px; }
+    .appbar .who { color: var(--muted); font-size: 17px; }
     .appbar a.action-btn { text-decoration: none; }
 
     /* Top Bar */
@@ -54,9 +54,11 @@
       box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
     }
     .brand-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .brand-title { font-size: 19px; font-weight: 800; color: #fff; }
+    .brand-title { font-size: 25px; font-weight: 800; color: #fff; }
+    /* 白底黑字的 LOGO 反白後疊在深色底上，白底會消失 */
+    .brand-logo { height: 72px; width: auto; flex: none; object-view-box: inset(0 1% 9% 4%); filter: invert(1); mix-blend-mode: screen; }
     .brand-sub {
-      font-size: 12px; color: var(--cyan); font-weight: 600;
+      font-size: 16px; color: var(--cyan); font-weight: 600;
       background: rgba(34, 211, 238, 0.1); border: 1px solid rgba(34, 211, 238, 0.25);
       padding: 2px 9px; border-radius: 999px;
     }
@@ -67,7 +69,7 @@
     }
     .btn-group button {
       background: transparent; border: none; color: var(--muted);
-      padding: 6px 11px; border-radius: 7px; font-size: 13px; font-weight: 600; cursor: pointer;
+      padding: 6px 11px; border-radius: 7px; font-size: 17px; font-weight: 600; cursor: pointer;
     }
     .btn-group button:hover { color: #fff; }
     .btn-group button.active {
@@ -75,7 +77,7 @@
     }
     select, .action-btn {
       background: var(--card-inner); color: var(--text); border: 1px solid var(--border);
-      padding: 6px 11px; border-radius: 9px; font-size: 13px; font-weight: 600; cursor: pointer;
+      padding: 6px 11px; border-radius: 9px; font-size: 17px; font-weight: 600; cursor: pointer;
     }
     select:hover, .action-btn:hover { border-color: var(--border-hi); background: var(--card-elev); }
     .action-btn.print { border-color: rgba(148, 163, 184, 0.35); color: #cbd5e1; }
@@ -94,25 +96,25 @@
     .banner-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex: 1; }
     .banner-pill {
       background: rgba(34, 211, 238, 0.16); color: var(--cyan); border: 1px solid rgba(34, 211, 238, 0.38);
-      font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; white-space: nowrap;
+      font-size: 16px; font-weight: 700; padding: 3px 10px; border-radius: 999px; white-space: nowrap;
     }
-    .banner-desc { font-size: 14px; color: #e2e8f0; font-weight: 700; }
+    .banner-desc { font-size: 18px; color: #e2e8f0; font-weight: 700; }
     .focus-chip {
       display: inline-flex; align-items: center; gap: 6px;
       background: rgba(245, 158, 11, 0.16); border: 1px solid rgba(251, 191, 36, 0.42);
-      color: #fde68a; font-size: 13px; font-weight: 700; padding: 3px 11px; border-radius: 8px;
+      color: #fde68a; font-size: 17px; font-weight: 700; padding: 3px 11px; border-radius: 8px;
     }
     .focus-chip.ok {
       background: rgba(16, 185, 129, 0.16); border-color: rgba(52, 211, 153, 0.42); color: #a7f3d0;
     }
     .banner-metrics { display: flex; gap: 22px; align-items: center; }
     .banner-metrics .m-item { display: flex; align-items: baseline; gap: 6px; }
-    .banner-metrics .m-label { font-size: 12px; color: var(--muted); font-weight: 600; }
-    .banner-metrics .m-val { font-size: 21px; font-weight: 800; color: var(--cyan); }
+    .banner-metrics .m-label { font-size: 16px; color: var(--muted); font-weight: 600; }
+    .banner-metrics .m-val { font-size: 28px; font-weight: 800; color: var(--cyan); }
     .banner-metrics .m-val.amber { color: var(--amber); }
 
     /* 系統訊息（示範資料、讀取失敗） */
-    .notice { padding: 8px 14px; border-radius: 10px; margin-bottom: 10px; font-size: 13px; font-weight: 600; }
+    .notice { padding: 8px 14px; border-radius: 10px; margin-bottom: 10px; font-size: 17px; font-weight: 600; }
     .notice.warn { background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(251, 191, 36, 0.4); color: #fde68a; }
     .notice.err { background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(248, 113, 113, 0.45); color: #fecaca; }
     .notice a { color: inherit; }
@@ -131,13 +133,13 @@
       cursor: pointer; transition: border-color 0.15s ease, transform 0.12s ease;
     }
     .kpi-card:hover { border-color: var(--border-hi); transform: translateY(-1px); }
-    .kpi-title { font-size: 14px; color: var(--muted); font-weight: 700; }
-    .kpi-val { font-size: 30px; font-weight: 800; color: #fff; line-height: 1.15; margin: 4px 0 6px; }
-    .kpi-val.muted { color: #94a3b8; font-size: 24px; }
+    .kpi-title { font-size: 18px; color: var(--muted); font-weight: 700; }
+    .kpi-val { font-size: 42px; font-weight: 800; color: #fff; line-height: 1.15; margin: 4px 0 6px; }
+    .kpi-val.muted { color: #94a3b8; font-size: 32px; }
     .kpi-sub-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
 
     .target-pill {
-      display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 6px;
+      display: inline-block; font-size: 16px; font-weight: 700; padding: 2px 8px; border-radius: 6px;
     }
     .pill-pass { background: rgba(16, 185, 129, 0.16); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35); }
     .pill-fail { background: rgba(239, 68, 68, 0.16); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.35); }
@@ -146,13 +148,13 @@
     .pill-flat { background: rgba(148, 163, 184, 0.12); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.25); }
 
     /* Ring Gauge */
-    .ring-wrap { position: relative; width: 66px; height: 66px; flex-shrink: 0; }
-    .ring-wrap svg { width: 66px; height: 66px; transform: rotate(-90deg); }
+    .ring-wrap { position: relative; width: 88px; height: 88px; flex-shrink: 0; }
+    .ring-wrap svg { width: 88px; height: 88px; transform: rotate(-90deg); }
     .ring-wrap circle.bg { fill: none; stroke: #172942; stroke-width: 6.5; }
     .ring-wrap circle.fg { fill: none; stroke-width: 6.5; stroke-linecap: round; }
     .ring-center {
       position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-      font-size: 13px; font-weight: 800; color: #f1f5f9;
+      font-size: 17px; font-weight: 800; color: #f1f5f9;
     }
 
     /* Full-Width Side-by-Side Dual Charts */
@@ -168,23 +170,23 @@
     .panel-header {
       display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px; flex-wrap: wrap;
     }
-    .panel-title { font-size: 16px; font-weight: 800; color: #fff; }
-    .chart-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+    .panel-title { font-size: 21px; font-weight: 800; color: #fff; }
+    .chart-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 16px; color: var(--muted); margin-bottom: 4px; }
 
-    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    table { width: 100%; border-collapse: collapse; font-size: 17px; }
     th, td { padding: 7px 8px; border-bottom: 1px solid rgba(25, 44, 71, 0.7); text-align: left; }
-    th { color: var(--muted); font-weight: 700; font-size: 12px; }
+    th { color: var(--muted); font-weight: 700; font-size: 16px; }
     tr.clickable-row { cursor: pointer; }
     tr.clickable-row:hover { background: rgba(34, 211, 238, 0.1); }
     tr.selected-row { background: rgba(37, 99, 235, 0.3) !important; }
 
     /* Enlarged Anomaly Table */
-    .anom-table { font-size: 15px; }
-    .anom-table th { font-size: 13px; color: #cbd5e1; padding: 8px 10px; }
+    .anom-table { font-size: 19px; }
+    .anom-table th { font-size: 17px; color: #cbd5e1; padding: 8px 10px; }
     .anom-table td { padding: 9px 10px; font-weight: 600; color: #f8fafc; }
     .anom-tag {
       display: inline-block; padding: 3px 9px; border-radius: 6px;
-      font-size: 13px; font-weight: 800; letter-spacing: 0.2px;
+      font-size: 17px; font-weight: 800; letter-spacing: 0.2px;
     }
     .tag-red { background: rgba(239, 68, 68, 0.22); color: #fecaca; border: 1px solid rgba(248, 113, 113, 0.45); }
     .tag-amber { background: rgba(245, 158, 11, 0.22); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.45); }
@@ -197,7 +199,7 @@
     }
     .drawer-backdrop.open { display: block; }
     .detail-drawer {
-      position: fixed; top: 0; right: 0; width: 470px; max-width: 100vw; height: 100vh;
+      position: fixed; top: 0; right: 0; width: 580px; max-width: 100vw; height: 100vh;
       background: linear-gradient(180deg, #0f1f38 0%, #081222 100%);
       border-left: 1px solid rgba(34, 211, 238, 0.45);
       box-shadow: -12px 0 36px rgba(0, 0, 0, 0.65);
@@ -211,26 +213,26 @@
       display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
       padding-bottom: 10px; border-bottom: 1px solid var(--border);
     }
-    .drawer-title { font-weight: 800; color: var(--cyan); font-size: 16px; line-height: 1.4; }
+    .drawer-title { font-weight: 800; color: var(--cyan); font-size: 21px; line-height: 1.4; }
     .drawer-close {
       background: var(--card-inner); border: 1px solid var(--border-hi); color: #e2e8f0;
-      border-radius: 7px; padding: 5px 11px; font-size: 12.5px; font-weight: 700; cursor: pointer; flex-shrink: 0;
+      border-radius: 7px; padding: 5px 11px; font-size: 16px; font-weight: 700; cursor: pointer; flex-shrink: 0;
     }
     .drawer-close:hover { background: var(--card-elev); color: #fff; border-color: var(--cyan); }
-    .drawer-body { color: #f1f5f9; line-height: 1.65; font-size: 14px; }
+    .drawer-body { color: #f1f5f9; line-height: 1.65; font-size: 18px; }
     .drawer-gap-box {
       margin-top: 12px; padding: 11px 12px;
       background: rgba(11, 22, 40, 0.85); border: 1px solid var(--border);
-      border-radius: 10px; color: #cbd5e1; font-size: 13px; line-height: 1.6;
+      border-radius: 10px; color: #cbd5e1; font-size: 17px; line-height: 1.6;
     }
     .drawer-actions { margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap; }
 
     .anom-kpi-strip { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
     .clear-person-btn {
       background: rgba(239, 68, 68, 0.2); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.45);
-      padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer;
+      padding: 2px 8px; border-radius: 6px; font-size: 16px; font-weight: 700; cursor: pointer;
     }
-    .table-scroll { max-height: 245px; overflow-y: auto; }
+    .table-scroll { max-height: 340px; overflow-y: auto; }
     .svg-click { cursor: pointer; }
     .svg-click:hover { opacity: 0.85; }
 
@@ -239,47 +241,47 @@
       background: linear-gradient(180deg, var(--card-elev) 0%, var(--card) 100%);
       border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; margin-bottom: 10px;
     }
-    .card h2 { font-size: 16px; font-weight: 800; color: #fff; margin-bottom: 2px; }
-    .hint { color: var(--muted); font-size: 12px; margin-bottom: 8px; }
-    .login { max-width: 340px; margin: 12vh auto 0; }
+    .card h2 { font-size: 21px; font-weight: 800; color: #fff; margin-bottom: 2px; }
+    .hint { color: var(--muted); font-size: 16px; margin-bottom: 8px; }
+    .login { max-width: 420px; margin: 12vh auto 0; }
     .login input { width: 100%; margin-bottom: 10px; }
     .login .action-btn { width: 100%; padding: 10px; }
     input, textarea, .form select {
       font: inherit; color: var(--text); background: var(--card-inner); border: 1px solid var(--border);
-      border-radius: 9px; padding: 8px 10px; font-size: 15px;
+      border-radius: 9px; padding: 8px 10px; font-size: 19px;
     }
     input:focus, textarea:focus, select:focus { outline: none; border-color: var(--cyan); }
     .ebar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-bottom: 10px; }
     .ebar label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-weight: 600; }
     .form { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px 12px; }
     @media (max-width: 760px) { .form { grid-template-columns: repeat(2, 1fr); } }
-    .form label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); font-weight: 600; min-width: 0; }
+    .form label { display: flex; flex-direction: column; gap: 3px; font-size: 16px; color: var(--muted); font-weight: 600; min-width: 0; }
     .form label.w2 { grid-column: span 2; }
     .form label.wall { grid-column: 1 / -1; }
     .form .req { color: #f87171; margin-left: 2px; }
     .form select#fSt optgroup { color: var(--muted); }
     .form input, .form select, .form textarea { width: 100%; }
     .form .btn-group { align-self: flex-start; }
-    .form .btn-group button { padding: 8px 18px; font-size: 15px; }
+    .form .btn-group button { padding: 8px 18px; font-size: 19px; }
     .btn-group.ox button[data-v="X"].active { background: linear-gradient(135deg, #dc2626, #b91c1c); }
     .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
     .actions .sp { flex: 1; }
     .action-btn.primary { background: linear-gradient(135deg, #2563eb, #1d4ed8); border-color: #3b82f6; color: #fff; }
     .action-btn.danger { color: #f87171; border-color: rgba(239, 68, 68, 0.45); }
-    .action-btn.mini { padding: 2px 8px; font-size: 12px; }
+    .action-btn.mini { padding: 2px 8px; font-size: 16px; }
     details.card > summary { cursor: pointer; font-weight: 800; color: #fff; }
     details.card[open] > summary { margin-bottom: 10px; }
-    textarea { width: 100%; min-height: 110px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; white-space: pre; }
-    .chip { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+    textarea { width: 100%; min-height: 110px; font-family: ui-monospace, Consolas, monospace; font-size: 16px; white-space: pre; }
+    .chip { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 16px; font-weight: 700; white-space: nowrap; }
     .chip.good { background: var(--goodbg); color: var(--goodtext); }
     .chip.bad { background: var(--ngbg); color: var(--ng); }
     .chip.warn { background: var(--warnbg); color: #fde68a; }
     .mark { font-weight: 800; } .mark.o { color: var(--goodtext); } .mark.x { color: var(--ng); }
     .empty { color: var(--muted); padding: 18px 0; text-align: center; }
     .sens-list { display: flex; flex-wrap: wrap; gap: 6px; max-height: 260px; overflow-y: auto; padding: 4px 0; }
-    .sens-item { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border: 1px solid var(--line, #334155); border-radius: 999px; font-size: 13px; cursor: pointer; user-select: none; }
+    .sens-item { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border: 1px solid var(--line, #334155); border-radius: 999px; font-size: 17px; cursor: pointer; user-select: none; }
     .sens-item.on { background: rgba(245, 158, 11, .18); border-color: #f59e0b; color: #fde68a; font-weight: 700; }
-    .sens-item .n { color: var(--muted); font-weight: 400; font-size: 12px; }
+    .sens-item .n { color: var(--muted); font-weight: 400; font-size: 16px; }
     tr.hl td { background: rgba(245, 158, 11, 0.16); }
     td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
     .tblwrap { overflow-x: auto; }
@@ -288,7 +290,22 @@
     #toast.err { background: #ef4444; color: #fff; }
 
     @page { size: A4 landscape; margin: 10mm; }
+    @media (max-width: 640px) {
+      .brand-title { font-size: 22px; }
+      .brand-logo { height: 60px; }
+      .grid-charts, .grid-bot { grid-template-columns: minmax(0, 1fr); }
+      .btn-group button { padding: 8px 7px; font-size: 16px; white-space: nowrap; }
+      .kpi-val { font-size: 38px; }
+      .banner-metrics { flex-wrap: wrap; gap: 4px 20px; }
+      .tblwrap, .table-scroll { overflow-x: auto; }
+      .table-scroll th, .table-scroll td { white-space: nowrap; padding: 8px 6px; }
+      .form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .form .btn-group button { padding: 8px 9px; font-size: 16px; }
+    }
     @media print {
+      :root { --muted: #93a7c4; }
+      .brand-logo { filter: none; mix-blend-mode: normal; }
+      .container { zoom: 0.76; }   /* 螢幕字放大了，列印維持原本大小 */
       .controls, .appbar, .drawer-backdrop, .detail-drawer, .notice { display: none !important; }
       body { background: #fff !important; color: #000 !important; }
       .panel, .kpi-card, .topbar, .banner {
@@ -327,7 +344,8 @@
   <section id="vBoard" class="hide">
     <div class="topbar">
       <div class="brand-row">
-        <div class="brand-title">SPIDER 通產工業｜每日巡檢與準時達交績效整合看板</div>
+        <img class="brand-logo" src="/logo.png?v=168" alt="SPIDER 蜘蛛擠出">
+        <div class="brand-title">每日巡檢與準時達交績效整合看板</div>
         <div class="brand-sub" id="syncTime"></div>
       </div>
       <div class="controls">
@@ -383,7 +401,7 @@
       <div class="panel">
         <div class="panel-header">
           <div class="panel-title" id="statChartTitle">📊 巡檢站數與未交表直條圖</div>
-          <span id="latestChartTag" style="font-size:12px;color:#93c5fd;font-weight:700;"></span>
+          <span id="latestChartTag" style="font-size:16px;color:#93c5fd;font-weight:700;"></span>
         </div>
         <div class="chart-legend">
           <span><span style="color:#0ea5e9;">▮</span> 巡檢站數</span>
@@ -1259,7 +1277,7 @@ function renderSplitCharts(allRows) {
   }
   $('latestChartTag').textContent = `最新至 ${grouped[keys[keys.length - 1]].label}`;
 
-  const W = 680, H = 175, padL = 38, padR = 42, padT = 16, padB = 24;
+  const W = 680, H = 200, padL = 40, padR = 46, padT = 22, padB = 28;
   const plotW = W - padL - padR, plotH = H - padT - padB;
   const stepX = plotW / keys.length;
 
@@ -1270,7 +1288,7 @@ function renderSplitCharts(allRows) {
     const dash = pct === 95 ? ' stroke-dasharray="4,3"' : '';
     const col = pct === 95 ? '#f59e0b' : '#172942';
     qGrid += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="${col}" stroke-width="${pct===95?1.5:1}"${dash}/>`;
-    qGrid += `<text x="${W - padR + 6}" y="${y + 4}" fill="${pct===95?'#fbbf24':'#64748b'}" font-size="11">${pct}%</text>`;
+    qGrid += `<text x="${W - padR + 6}" y="${y + (pct === 95 ? 14 : pct === 100 ? 0 : 5)}" fill="${pct===95?'#fbbf24':'#64748b'}" font-size="14.5">${pct}%</text>`;
   });
   const flushQ = (sArr) => {
     if (!sArr.length) return;
@@ -1292,10 +1310,10 @@ function renderSplitCharts(allRows) {
       const rate = (d.pass / d.stations) * 100;
       const ry = padT + plotH - (Math.max(0, Math.min(100, rate)) / 100) * plotH;
       seg.push({ x: cx, y: ry, rate, label: d.label, fullKey: d.fullKey });
-      qLabels += `<text class="svg-click" onclick="inspectDatePoint('${d.fullKey}')" x="${cx}" y="${H - 5}" fill="${isLatest?'#22d3ee':'#94a3b8'}" font-size="11" font-weight="${isLatest?'800':'600'}" text-anchor="middle">${d.label}</text>`;
+      qLabels += `<text class="svg-click" onclick="inspectDatePoint('${d.fullKey}')" x="${cx}" y="${H - 7}" fill="${isLatest?'#22d3ee':'#94a3b8'}" font-size="14.5" font-weight="${isLatest?'800':'600'}" text-anchor="middle">${d.label}</text>`;
     } else {
       flushQ(seg); seg = [];
-      qLabels += `<text class="svg-click" onclick="inspectDatePoint('${d.fullKey}')" x="${cx}" y="${H - 5}" fill="${d.hasWorkday?'#f87171':'#64748b'}" font-size="11" font-weight="700" text-anchor="middle">${d.label}</text>`;
+      qLabels += `<text class="svg-click" onclick="inspectDatePoint('${d.fullKey}')" x="${cx}" y="${H - 7}" fill="${d.hasWorkday?'#f87171':'#64748b'}" font-size="14.5" font-weight="700" text-anchor="middle">${d.label}</text>`;
     }
   });
   flushQ(seg);
@@ -1307,28 +1325,28 @@ function renderSplitCharts(allRows) {
 
   // 2) 右側：巡檢站數與未交表直條圖
   const maxSt = Math.max(10, ...keys.map(k => grouped[k].stations));
-  let sGrid = `<text x="${padL - 6}" y="${padT + 8}" fill="#64748b" font-size="11" text-anchor="end">${maxSt}站</text>
-               <text x="${padL - 6}" y="${padT + plotH}" fill="#64748b" font-size="11" text-anchor="end">0</text>
+  let sGrid = `<text x="${padL - 6}" y="${padT + 8}" fill="#64748b" font-size="14.5" text-anchor="end">${maxSt}站</text>
+               <text x="${padL - 6}" y="${padT + plotH}" fill="#64748b" font-size="14.5" text-anchor="end">0</text>
                <line x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" stroke="#172942" stroke-width="1"/>`;
   let sBars = '', sLabels = '', sHitZones = '';
   keys.forEach((k, i) => {
     const d = grouped[k];
-    const cx = padL + stepX * i + stepX / 2, colX = padL + stepX * i, barW = Math.min(28, stepX * 0.5), isLatest = i === keys.length - 1;
+    const cx = padL + stepX * i + stepX / 2, colX = padL + stepX * i, barW = Math.min(32, stepX * 0.62), isLatest = i === keys.length - 1;
     sHitZones += `<rect class="svg-click" onclick="inspectDatePoint('${d.fullKey}')" x="${colX}" y="${padT}" width="${stepX}" height="${plotH + padB}" fill="transparent"><title>點擊查看 ${d.label} 巡檢與異常詳情</title></rect>`;
     const miss = [...d.miss].sort(), missTxt = CHART_MODE === 'daily' ? (miss.length > 1 ? '未交' : '缺' + (miss[0] || '').slice(-2, -1)) : '缺' + miss.length;
-    const missBar = miss.length ? `<rect class="svg-click" onclick="inspectDatePoint('${d.fullKey}')" x="${cx - barW/2}" y="${padT + plotH - 17}" width="${barW}" height="17" rx="4" fill="#dc2626"><title>未交表：${miss.join('、')}</title></rect>
-      <text class="svg-click" onclick="inspectDatePoint('${d.fullKey}')" x="${cx}" y="${padT + plotH - 5}" fill="#fff" font-size="11" font-weight="800" text-anchor="middle">${missTxt}</text>` : '';
+    const missBar = miss.length ? `<rect class="svg-click" onclick="inspectDatePoint('${d.fullKey}')" x="${cx - barW/2}" y="${padT + plotH - 20}" width="${barW}" height="20" rx="4" fill="#dc2626"><title>未交表：${miss.join('、')}</title></rect>
+      <text class="svg-click" onclick="inspectDatePoint('${d.fullKey}')" x="${cx}" y="${padT + plotH - 5}" fill="#fff" font-size="14.5" font-weight="800" text-anchor="middle">${missTxt}</text>` : '';
     if (d.stations > 0) {
-      const bh = Math.max(miss.length ? 24 : 6, (d.stations / maxSt) * plotH), by = padT + plotH - bh;
+      const bh = Math.max(miss.length ? 28 : 6, (d.stations / maxSt) * plotH), by = padT + plotH - bh;
       sBars += `<rect class="svg-click" onclick="inspectDatePoint('${d.fullKey}')" x="${cx - barW/2}" y="${by}" width="${barW}" height="${bh}" rx="4" fill="rgba(14,165,233,0.44)" stroke="${isLatest?'#38bdf8':'#0ea5e9'}"><title>${d.label}：巡檢 ${d.stations} 站</title></rect>`;
-      sBars += `<text class="svg-click" onclick="inspectDatePoint('${d.fullKey}')" x="${cx}" y="${by - 4}" fill="#bae6fd" font-size="11" font-weight="700" text-anchor="middle">${d.stations}</text>`;
+      sBars += `<text class="svg-click" onclick="inspectDatePoint('${d.fullKey}')" x="${cx}" y="${by - 4}" fill="#bae6fd" font-size="14.5" font-weight="700" text-anchor="middle">${d.stations}</text>`;
       sBars += missBar;
-      sLabels += `<text class="svg-click" onclick="inspectDatePoint('${d.fullKey}')" x="${cx}" y="${H - 5}" fill="${miss.length?'#f87171':isLatest?'#22d3ee':'#94a3b8'}" font-size="11" font-weight="${isLatest?'800':'600'}" text-anchor="middle">${d.label}</text>`;
+      sLabels += `<text class="svg-click" onclick="inspectDatePoint('${d.fullKey}')" x="${cx}" y="${H - 7}" fill="${miss.length?'#f87171':isLatest?'#22d3ee':'#94a3b8'}" font-size="14.5" font-weight="${isLatest?'800':'600'}" text-anchor="middle">${d.label}</text>`;
     } else if (d.hasWorkday) {
       sBars += missBar;
-      sLabels += `<text class="svg-click" onclick="inspectDatePoint('${d.fullKey}')" x="${cx}" y="${H - 5}" fill="#f87171" font-size="11" font-weight="700" text-anchor="middle">${d.label}</text>`;
+      sLabels += `<text class="svg-click" onclick="inspectDatePoint('${d.fullKey}')" x="${cx}" y="${H - 7}" fill="#f87171" font-size="14.5" font-weight="700" text-anchor="middle">${d.label}</text>`;
     } else {
-      sLabels += `<text class="svg-click" onclick="inspectDatePoint('${d.fullKey}')" x="${cx}" y="${H - 5}" fill="#64748b" font-size="11" text-anchor="middle">${d.label}</text>`;
+      sLabels += `<text class="svg-click" onclick="inspectDatePoint('${d.fullKey}')" x="${cx}" y="${H - 7}" fill="#64748b" font-size="14.5" text-anchor="middle">${d.label}</text>`;
     }
   });
   $('stationsChartBox').innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;">${sGrid}${sBars}${sLabels}${sHitZones}</svg>`;
