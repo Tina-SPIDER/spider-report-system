@@ -99,7 +99,7 @@ Nav.render = function () {
   const sysHtml = group(Nav.SYS);
   $("#nav").innerHTML =
     `<button type="button" class="nav-foldbtn" id="btnNavFold">« ${t("nav_fold")}</button>` +
-    `<div class="nav-main">${Nav.GROUPS.map(group).join("")}</div>` +
+    `<div class="nav-main">${Nav.GROUPS.map(group).join("")}${window.Teach ? `<button class="nav-item nav-teach" data-view="teach">${t("nav_teach")}</button>` : ""}</div>` +
     (sysHtml ? `<div class="nav-sys">${sysHtml}</div>` : "");
 
   $("#btnNavFold").onclick = Nav.fold;
