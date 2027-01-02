@@ -1,23 +1,22 @@
 // ============================================================
 //  /TV「現場狀態」頁：誰在做什麼（Tina 2026-12-15 選定：依狀態排序、整張上色）
-//  資料：floor_board()＋work_orders.qty，停在這頁時每 30 秒重抓。
+//  資料：floor_board()＋work_orders.qty，跟整個看板一起每 5 分鐘更新（TV/index.html 的 load）。
 // ============================================================
 window.NowBoard = (() => {
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const PM = '協助生產管理';
   let B = null, qty = {}, exempt = new Set();
 
-  async function load(demo) {
+  // data：floor_board() 的結果（看板已經抓好的，不再抓一次）
+  async function load(demo, data) {
     if (demo) { [B, qty] = demoData(); return; }
-    const { data, error } = await sb.rpc('floor_board');
-    if (error) throw error;
     const wos = [...new Set((data.running || []).map((j) => j.wo).concat((data.abn || []).filter((a) => !a.ended_at).map((a) => a.wo)).filter(Boolean))];
     const [w, e] = await Promise.all([
       wos.length ? sb.from('work_orders').select('work_order_no,qty,customer,product_name').in('work_order_no', wos) : { data: [] },
-      sb.from('employees').select('id').eq('report_exempt', true),
+      Poll.emps(),
     ]);
     const q = {}; (w.data || []).forEach((x) => (q[x.work_order_no] = x));
-    exempt = new Set((e.data || []).map((x) => x.id));
+    exempt = new Set((e.data || []).filter((x) => x.report_exempt).map((x) => x.id));
     B = data; qty = q; api.lastOk = Date.now();
   }
 

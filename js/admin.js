@@ -116,6 +116,7 @@ Admin.loadLoad = async function () {
     [plan, runWos] = await Promise.all([
       App.planLoad(assigns, sKey, eKey),
       App.fetchIn(running.map((j) => j.work_order_no), (p) => sb.from("work_orders").select("work_order_no,customer,product_name,due_date").in("work_order_no", p).order("work_order_no")),
+      App.planDues(),
     ]);
   } catch (err) { return toast(friendlyErr(err), "err"); }
   const woMap = {}; runWos.forEach((w) => (woMap[w.work_order_no] = w));
@@ -192,7 +193,7 @@ Admin.loadLoad = async function () {
              <th>${t("station")}</th><th>${t("machine")}</th><th>${t("ld_due")}</th><th>${t("status")}</th></tr>` +
             r.runs.map((j) => `<tr><td>${esc(j.work_order_no)}</td><td>${esc(j.customer)}</td>
               <td>${esc(j.product_name)}</td><td>${esc(j.station)}</td><td>${esc(j.machine)}</td>
-              <td>${dueCell(j.due)}</td>
+              <td>${dueCell(j.due)} ${App.planTag(j.work_order_no)}</td>
               <td>${j.status === "paused" ? `<span class="badge warn">${t("status_paused")}</span>` : `<span class="badge go">${t("status_running")}</span>`}</td></tr>`).join("") +
             `</table>` : `<p class="muted">${t("no_data")}</p>`);
       } else {
@@ -204,7 +205,7 @@ Admin.loadLoad = async function () {
               <td>${esc(it.product_name)}</td><td>${esc(it.station)}</td>
               <td class="r">${it.left}${it.total ? ` / ${it.total}` : ""}${it.share > 1 ? `<br><small class="muted">${t("ld_share", { n: it.share })}</small>` : ""}</td>
               <td class="r">${it.src ? it.mins : "—"}${it.src === "erp" ? "" : ` <small class="muted">${t(it.src ? "ld_tag_guess" : "ld_tag_none")}</small>`}</td>
-              <td>${dueCell(it.due)}</td><td>${it.plan && it.plan < today ? `<span class="badge err">${it.plan}</span>` : it.plan || ""}</td></tr>`).join("") +
+              <td>${dueCell(it.due)} ${App.planTag(it.wo)}</td><td>${it.plan && it.plan < today ? `<span class="badge err">${it.plan}</span>` : it.plan || ""}</td></tr>`).join("") +
             `</table>` : `<p class="muted">${t("no_data")}</p>`);
       }
       tr.classList.remove("hide");
@@ -2594,6 +2595,7 @@ Admin.showProgressDetail = async function (wo) {
     sb.from("work_orders").select("*").eq("work_order_no", wo).maybeSingle(),
     sb.from("work_order_routes").select("*").eq("work_order_no", wo).order("seq"),
     App.doneJobs([wo]).then((data) => ({ data })),
+    App.planDues(),
   ]);
   if (!woRes.data) { $("#pgInfo").innerHTML = ""; $("#pgTable").innerHTML = `<p class="muted">${t("wo_not_found")}</p>`; return; }
   const routes = routeRes.data || [];
@@ -2647,7 +2649,7 @@ Admin.showProgressDetail = async function (wo) {
       <span class="k">${t("customer")}</span><span>${esc(w.customer)}</span>
       <span class="k">${t("product")}</span><span>${esc(w.product_name)}</span>
       ${hasTotal ? `<span class="k">${t("wo_qty")}</span><span><strong>${total}</strong></span>` : ""}
-      <span class="k">${t("ld_due")}</span><span><strong>${due || "—"}</strong>${w.due_changed_at ? `　<small class="muted">${t("ship_due_new")} ${w.due_date}</small>` : ""}${w.shipped_at ? `　<small class="muted">${t("ship_done")} ${w.shipped_at}</small>` : ""}</span>
+      <span class="k">${t("ld_due")}</span><span><strong>${due || "—"}</strong>${w.shipped_at ? "" : " " + App.planTag(w.work_order_no, true)}${w.due_changed_at ? `　<small class="muted">${t("ship_due_new")} ${w.due_date}</small>` : ""}${w.shipped_at ? `　<small class="muted">${t("ship_done")} ${w.shipped_at}</small>` : ""}</span>
       <span class="k">${t("progress_pct")}</span><span><strong>${doneCount}/${inhouse.length}（${pct}%）</strong></span>
     </div>
     <div class="pg-status ${stCls}">${stTxt}</div>
@@ -2721,7 +2723,7 @@ Admin.loadWoIncidents = async function (wo) {
   box.innerHTML = rows.map((r) => {
     const e = r.employees || {};
     const done = r.status === "已處理";
-    return `<div class="job-card" style="border-left-color:${done ? "var(--muted)" : "var(--warn)"}">
+    return `<div class="job-card">
       <div class="job-head"><strong>${esc(r.category)}</strong>
         ${done ? `<span class="badge mute">${t("inc_done")}</span>` : `<span class="badge warn">${t("inc_open")}</span>`}</div>
       <div class="job-sub" style="white-space:pre-wrap;color:var(--txt)">${esc(r.content)}</div>
@@ -2796,7 +2798,7 @@ Admin.loadEmployees = async function () {
       }
       const { error } = await sb.from("employees").update({ [f]: val }).eq("id", id);
       if (error) { toast(friendlyErr(error), "err"); Admin.loadEmployees(); }
-      else toast(t("saved"), "ok");
+      else { Poll.empsChanged(); toast(t("saved"), "ok"); }
     };
   });
 
@@ -2825,6 +2827,7 @@ Admin.addEmployee = async function () {
   });
   const out = await res.json().catch(() => ({}));
   if (!res.ok || out.error) return toast(t("err") + ": " + (out.error || res.status), "err");
+  Poll.empsChanged();
   toast(t("created"), "ok");
   $("#neAccount").value = $("#nePassword").value = $("#neName").value = $("#neTeam").value = "";
   Admin.loadEmployees();

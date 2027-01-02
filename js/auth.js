@@ -72,6 +72,20 @@ App.fetchIn = async function (list, make) {
   return out;
 };
 
+// 排程調整日（生產排程看板調的，v171）：只多顯示，不影響交期、逾期、達交率。
+// 兩分鐘內不重抓；資料庫還沒裝或斷線就沿用上次的，不擋畫面。
+Object.assign(window.I18N.zh, { pl_due: "排程調整", pl_due_h: "排程看板調整的日期，原交期不變", pl_line: "排程調整 {d}（客戶交期 {o}）" });
+Object.assign(window.I18N.vi, { pl_due: "Lịch điều chỉnh", pl_due_h: "Ngày điều chỉnh theo lịch sản xuất, hạn gốc không đổi", pl_line: "Lịch điều chỉnh {d} (hạn khách {o})" });
+App.plan = {};
+App.planDues = async function () {
+  if (App._planAt && Date.now() - App._planAt < 120000) return App.plan;
+  const { data, error } = await sb.rpc("plan_dues");
+  if (!error) { App.plan = {}; (data || []).forEach((r) => (App.plan[r.work_order_no] = r.plan_due)); }
+  App._planAt = Date.now();
+  return App.plan;
+};
+App.planTag = (no, full) => { const d = App.plan[no]; return d ? `<span class="badge plan" title="${t("pl_due_h")}">${t("pl_due")} ${full ? d : Number(d.slice(5, 7)) + "/" + Number(d.slice(8))}</span>` : ""; };
+
 // 把技術性錯誤轉成白話
 window.friendlyErr = function (e) {
   const m = ((e && e.message) ? e.message : String(e || "")).toLowerCase();
@@ -202,7 +216,7 @@ App.showOffline = function () {
     v.style.cssText = "max-width:420px;margin:40px auto;text-align:center";
     $("#loginView").after(v);
     window.addEventListener("online", () => { if (!v.classList.contains("hide")) App.loadProfile(); });
-    setInterval(() => { if (!v.classList.contains("hide")) App.loadProfile(); }, 15000);
+    setInterval(() => { if (!document.hidden && !v.classList.contains("hide")) App.loadProfile(); }, 15000);
   }
   v.innerHTML = `<h2>📶 ${t("off_title")}</h2><p>${t("off_sub")}</p>
     <button type="button" class="btn primary" data-retry style="width:100%;font-size:18px;padding:14px">${t("off_retry")}</button>

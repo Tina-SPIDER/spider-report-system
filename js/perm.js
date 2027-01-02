@@ -223,7 +223,7 @@
       const { error } = await sb.rpc("perm_save", { p_emp: r.id, p_perms: same(r.now, std(r)) ? null : r.now, p_ver: 2 });
       if (error) toast(t("px_fail", { n: r.name, m: error.message }), "err"); else { r.was = Object.assign({}, r.now); n++; }
     }
-    if (n) toast(t("px_ok", { n }), "ok");
+    if (n) { Poll.empsChanged(); toast(t("px_ok", { n }), "ok"); }      // 會連帶改「免報工」
     const b = await sb.rpc("perm_no_report"); if (!b.error) App.noReport = new Set((b.data || []).map((x) => (typeof x === "string" ? x : x.perm_no_report)));
     P.draw();
   };

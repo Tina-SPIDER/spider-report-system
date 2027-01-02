@@ -105,6 +105,7 @@ Home.loadWos = async function () {
     sb.from("work_orders").select("*").in("work_order_no", nos),
     App.doneJobs(nos),
     sb.from("work_order_routes").select("*").in("work_order_no", nos),
+    App.planDues(),
   ]);
   // 主管／組長（或做完的人）已經「關閉」的站：當作做完了（v123；欄位還沒建時 closed_at 不存在 → 不影響）
   const closed = new Set((rts || []).filter((r) => r.closed_at).map((r) => r.work_order_no + "|" + r.station));
@@ -373,7 +374,7 @@ Home.paintWos = function () {
       : `<span class="badge mute">${a.when === "today" ? t("home_today") : a.when === "future" ? a.due_date : t("home_no_date")}</span>`;
     const q = a.station && a.doneQty > 0 ? `<span class="badge mute">${a.total ? t("hb_done_of", { n: a.doneQty, t: a.total }) : t("st_done_n", { n: a.doneQty })}</span>` : "";
     const sub = [homeEsc([a.customer, a.product_name].filter(Boolean).join(" ")), a.station ? homeEsc(stName(a.station)) : "", a.by ? t("assigner") + " " + homeEsc(a.by) : ""].filter(Boolean).join(" · ");
-    return `<button type="button" class="rp-as" data-wo="${homeAttr(a.work_order_no)}" data-st="${homeAttr(a.station || "")}"><span><b>${homeEsc(a.work_order_no)}</b><small>${sub}</small></span><em class="rp-tg">${tag}${q}</em><i>›</i></button>`;
+    return `<button type="button" class="rp-as" data-wo="${homeAttr(a.work_order_no)}" data-st="${homeAttr(a.station || "")}"><span><b>${homeEsc(a.work_order_no)}</b><small>${sub}</small></span><em class="rp-tg">${tag}${q}${App.planTag(a.work_order_no)}</em><i>›</i></button>`;
   }).join("") || `<p class="hb-line">${t("home_no_wo")}</p>`)
     + (later ? `<button type="button" class="run-more" id="btnWoAll">${Home.allWo ? t("hb_only_today") : t("hb_later", { n: later })} ›</button>` : "")
     + (Home.data.woDone ? `<p class="muted" style="font-size:14px;margin:8px 0 0">${t("as_done_hidden", { n: Home.data.woDone })}</p>` : "");
@@ -382,12 +383,13 @@ Home.paintWos = function () {
 };
 
 // ============================================================
-//  主管兩塊：需要您處理的事、現場現在的狀況（都是真資料，每 3 分鐘更新）
+//  主管兩塊：需要您處理的事、現場現在的狀況（都是真資料，每 5 分鐘更新）
 // ============================================================
 const hbMin = (ms) => { const m = Math.max(0, Math.floor(ms / 60000)), h = Math.floor(m / 60); return h ? t("hb_hm", { h, m: m % 60 }) : t("hb_m", { m }); };
 const hbMd = (d) => { const x = new Date(d); return x.getMonth() + 1 + "/" + x.getDate(); };
 
-Home.loadBoss = async function () {
+Home.loadBoss = Poll.make(async function () {
+  if (!App.ME) return;
   const req = (Home._bq = (Home._bq || 0) + 1), today = Home.today;
   const ok = (q) => Promise.resolve(q).then((r) => (r && !r.error ? r.data || [] : null), () => null);     // null＝讀不到，要講出來，不能當成沒有事
   const [ap, red, rw, inc, late, ab, jobs, emps] = await Promise.all([
@@ -396,9 +398,9 @@ Home.loadBoss = async function () {
     ok(sb.from("rework_reports").select("work_order_no,created_at").is("decided_at", null).order("created_at")),
     ok(sb.from("incidents").select("category,created_at").eq("status", "待處理").order("created_at")),
     ok(sb.from("work_orders").select("work_order_no,customer,product_name,due_date,list_hidden_at").is("shipped_at", null).lt("due_date", today).order("due_date").limit(1000)),
-    ok(sb.from("work_abnormals").select("*").is("ended_at", null).order("started_at")),
+    ok(sb.from("work_abnormals").select("employee_id,category,started_at,paused_at,paused_minutes").is("ended_at", null).order("started_at")),
     ok(sb.from("jobs").select("id,employee_id,status,start_at,paused_at,paused_minutes,work_order_no,station,batch_id").in("status", ["running", "paused"]).order("start_at")),
-    ok(sb.from("employees").select("id,name")),
+    ok(Poll.emps()),                                   // 員工名單 30 分鐘內不重抓
   ]);
   const why = {}, pz = (jobs || []).filter((j) => j.status === "paused").map((j) => j.id);
   if (pz.length) ((await ok(sb.from("job_pauses").select("job_id,reason,created_at").in("job_id", pz).order("created_at"))) || []).forEach((x) => (why[x.job_id] = x.reason));
@@ -408,7 +410,7 @@ Home.loadBoss = async function () {
   const inAp = new Set((ap || []).map((x) => x.red_ticket_id).filter(Boolean));
   Home.boss = { ap, red: red && red.filter((r) => !inAp.has(r.id)), rw, inc, late: late && late.filter((w) => !w.list_hidden_at), ab, jobs, why, nm };
   Home.paintBoss();
-};
+}, () => App.can("dash", "v") && App.activeView === "home" && Home.today);
 
 Home.paintBoss = function () {
   const d = Home.boss;
@@ -465,9 +467,7 @@ Home.paintBoss = function () {
     + (list.length > TOP ? `<button type="button" class="run-more" id="hbNowAll">${Home.allNow ? t("hb_fold") : t("hb_more_ppl", { n: list.length - TOP })} ›</button>` : "");
   if ($("#hbNowAll")) $("#hbNowAll").onclick = () => { Home.allNow = !Home.allNow; Home.paintBoss(); };
 };
-const homeBossTick = () => { if (!document.hidden && App.can("dash", "v") && App.activeView === "home" && Home.today) Home.loadBoss(); };
-setInterval(homeBossTick, 180000);
-document.addEventListener("visibilitychange", homeBossTick);
+Home.loadBoss.start();                                 // 每 5 分鐘更新，背景不抓（js/poll.js）
 
 Home.paintTodos = function () {
   const box = $("#homeTodo");

@@ -132,7 +132,7 @@ header #at{font-size:1.35rem}.h{font-size:1.4rem}.name{font-size:1.45rem}.wo,.cu
 #time #view-rdload .rd-leg i{width:1rem;height:1rem;margin-right:.5rem}
 #time #view-rdload .rd-foot{font-size:1.25rem}#time #view-rdload h3{font-size:1.8rem}#time #view-rdload table{font-size:1.45rem}#time #view-rdload .rd-tag{font-size:1.25rem}
 /* 登入後多一顆登出，標題列要整排放得下 */
-header{gap:.9rem}header span{font-size:1.4rem}header #at{font-size:1.25rem}#fill{padding:.3rem .8rem;font-size:1.2rem;white-space:nowrap}#logout{padding:.25rem .7rem;font-size:1.2rem;white-space:nowrap}
+header{gap:.9rem}header span{font-size:1.4rem}header #at{font-size:1.25rem}#fill{padding:.3rem .8rem;font-size:1.2rem;white-space:nowrap}#logout,#reload{padding:.25rem .7rem;font-size:1.2rem;white-space:nowrap}header #at.hot{white-space:normal}
 #time #view-rdload .rd-foot{margin-top:.5rem;font-size:1.2rem}#time #view-rdload .rd-2{margin-bottom:.5rem}#time #view-rdload .rd-leg>span:first-child{min-width:0}
 /* 視窗不夠寬：字不再跟著縮小，改成排版換行 */
 @media (min-width:601px) and (max-width:1200px){
@@ -144,7 +144,7 @@ header{gap:.9rem}header span{font-size:1.4rem}header #at{font-size:1.25rem}#fill
 </style>
 </head>
 <body>
-<header><img class="logo" src="/logo.png?v=168" alt="SPIDER 蜘蛛擠出"><h1>RD 產能負荷</h1><nav class="tabs" id="tabs" aria-label="切換內容" hidden><button type="button" data-tab="owe" aria-pressed="true">待辦進度</button><button type="button" data-tab="time" aria-pressed="false">工時分析</button></nav><span id="day"></span><a id="fill" hidden target="_blank" rel="noopener">去哪裡填？<u>點我開啟 RD 進度追蹤表</u><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 14a8 8 0 0 1-8 8h-2c-2.800 0-4.500-.860-5.990-2.340l-3.600-3.600a2 2 0 0 1 2.830-2.820L7 15V6a2 2 0 1 1 4 0v5M18 11a2 2 0 1 1 4 0v3M14 10V9a2 2 0 1 0-4 0v1M18 11v-1a2 2 0 1 0-4 0"/><path d="M4.500 3 3.300 1.800M9 1.600V0M13.500 3l1.200-1.200"/></svg></a><span id="at"></span><button class="btn" id="logout" type="button" hidden>登出</button></header>
+<header><img class="logo" src="/logo.png?v=168" alt="SPIDER 蜘蛛擠出"><h1>RD 產能負荷</h1><nav class="tabs" id="tabs" aria-label="切換內容" hidden><button type="button" data-tab="owe" aria-pressed="true">待辦進度</button><button type="button" data-tab="time" aria-pressed="false">工時分析</button></nav><span id="day"></span><a id="fill" hidden target="_blank" rel="noopener">去哪裡填？<u>點我開啟 RD 進度追蹤表</u><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 14a8 8 0 0 1-8 8h-2c-2.800 0-4.500-.860-5.990-2.340l-3.600-3.600a2 2 0 0 1 2.830-2.820L7 15V6a2 2 0 1 1 4 0v5M18 11a2 2 0 1 1 4 0v3M14 10V9a2 2 0 1 0-4 0v1M18 11v-1a2 2 0 1 0-4 0"/><path d="M4.500 3 3.300 1.800M9 1.600V0M13.500 3l1.200-1.200"/></svg></a><span id="at"></span><button class="btn" id="reload" type="button" title="重新整理" aria-label="重新整理" hidden>↻</button><button class="btn" id="logout" type="button" hidden>登出</button></header>
 <form class="panel" id="login" hidden><b>請用報工系統的帳號登入</b>
   <input id="acc" placeholder="帳號" aria-label="帳號" autocomplete="username" autocapitalize="none">
   <input id="pw" type="password" placeholder="密碼" aria-label="密碼" autocomplete="current-password">
@@ -156,6 +156,7 @@ header{gap:.9rem}header span{font-size:1.4rem}header #at{font-size:1.25rem}#fill
 <div id="pop" role="tooltip" hidden></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="/js/config.js?v=124"></script>
+<script src="/js/poll.js?v=3"></script>
 <script src="/RD/rules.js?v=1"></script>
 <script src="/js/rdload.js?v=168"></script>
 <script>
@@ -272,22 +273,55 @@ header{gap:.9rem}header span{font-size:1.4rem}header #at{font-size:1.25rem}#fill
   if (window.RD_DATA) return show(window.RD_DATA, window.RD_DATA.today);        // 本機預覽檔用
   // 資料由辦公室電腦定時存進 board_snapshot(rd)，要登入而且有權限才讀得到
   const say = (s) => { $("msg").textContent = s; $("msg").hidden = false; $("login").hidden = true; };
-  let seen = "";
-  async function load() {
+  let seen = "", snap = null, snapKey = "", cur = null;                            // snap＝辦公室電腦送來的；cur＝畫面上用的那份追蹤表 { rows, at, live }
+  // 直接讀最新的「RD進度追蹤表」（不經過 Supabase）。欄位規則跟 auto-import 的 push_rd.mjs 一樣，那邊改了這裡也要改
+  const SHEET_COLS = { light: "狀態燈號", star: "敏感單", wo: "工單號碼", cust: "客戶", name: "押出模具品項", qty: "訂單數量", open: "開幾張單", draw: "畫幾張圖", qc: "製作幾張品檢表",
+    due: "客戶交期", who: "負責人", openAt: "預計開單時間", drawAt: "預估出圖時間", shipAt: "預計出貨時間", note: "備註" };
+  async function readSheet(link) {
+    if (!window.XLSX) await new Promise((ok, no) => { const x = document.createElement("script"); x.src = "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"; x.onload = ok; x.onerror = () => no(new Error("讀表工具載入失敗")); document.head.appendChild(x); });
+    const res = await fetch(link + "/export?format=xlsx", { signal: AbortSignal.timeout(20000) });
+    if (!res.ok || !/spreadsheet/.test(res.headers.get("content-type"))) throw new Error("讀不到試算表");
+    const ws = XLSX.read(new Uint8Array(await res.arrayBuffer()), { type: "array", sheets: "RD進度追蹤表" }).Sheets["RD進度追蹤表"]; if (!ws) throw new Error("沒有 RD進度追蹤表 分頁");
+    const grid = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: "" }), h = grid.findIndex((r) => r.some((c) => String(c).trim() === "狀態燈號"));
+    if (h < 0) throw new Error("找不到標題列");
+    const head = grid[h].map((c) => String(c).replace(/\s/g, ""));
+    const C = Object.entries(SHEET_COLS).map(([k, n]) => { const i = head.findIndex((c) => c.startsWith(n)); if (i < 0) throw new Error("找不到欄位 " + n); return [k, i]; });
+    const txt = (v) => String(v).trim(), date = (v) => { if (typeof v !== "number") return txt(v); const d = XLSX.SSF.parse_date_code(v); return [d.y, String(d.m).padStart(2, "0"), String(d.d).padStart(2, "0")].join("-"); };
+    const nameAt = C.find(([k]) => k === "name")[1];
+    const rows = grid.slice(h + 1).filter((r) => txt(r[nameAt] ?? "")).map((r) => Object.fromEntries(C.map(([k, i]) => [k, /At$|^due$/.test(k) ? date(r[i]) : /^(qty|open|draw|qc)$/.test(k) ? Number(r[i]) || 0 : txt(r[i])])));
+    if (!rows.length) throw new Error("試算表沒有任何一件");
+    return rows;
+  }
+  const load = (window.Poll ? Poll.make : (f) => f)(async () => {
     const read = (c) => sb.from("board_snapshot").select(c).eq("id", "rd").maybeSingle(), fail = (error) => { if (D) { $("at").textContent = "連線失敗，畫面是 " + D.at + " 的資料"; $("at").className = "hot"; seen = ""; } else say("讀不到資料：" + error.message); };
     const { data, error } = await read("updated_at"); if (error) return fail(error);
     if (!data) return say("這個帳號沒有開放 RD 看板，請主管在「權限設定」開放。");
     const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Taipei" }), old = Date.now() - Date.parse(data.updated_at) > 864e5, key = data.updated_at + today + old;
-    if (key === seen) return;                                                     // 沒有新資料就不重抓也不重畫，展開的內容不會被收掉
-    const full = await read("html"); if (full.error || !full.data) return fail(full.error || { message: "請重新整理" });
-    show(JSON.parse(full.data.html), today, old); seen = key;
-  }
-  let timer;
+    const fresh = !snap || data.updated_at !== snapKey;
+    if (fresh) {                                                                  // 辦公室電腦有送新的才重抓（系統報工、工時分析）
+      const full = await read("html"); if (full.error || !full.data) return fail(full.error || { message: "請重新整理" });
+      snap = JSON.parse(full.data.html); snapKey = data.updated_at;
+      if (!D) show(snap, today, old);                                             // 第一次打開先有畫面，再換成最新的追蹤表
+    }
+    let bad = false; const n = new Date();
+    try { cur = { rows: await readSheet(snap.link), live: true, at: `${n.getMonth() + 1}/${n.getDate()} ${n.toTimeString().slice(0, 5)}` }; }
+    catch (e) { console.error(e); bad = true; if (!cur || fresh) cur = { rows: snap.rows, at: snap.at }; }      // 讀不到就留原本那份
+    const k = key + JSON.stringify(cur.rows);
+    if (k !== seen) { show({ ...snap, rows: cur.rows, at: cur.at }, today, false); seen = k; }      // 內容沒變就不重畫，展開的不會被收掉
+    const stop = Date.now() - Date.parse(data.updated_at) > 4 * 864e5;                // 超過週末那麼久：辦公室電腦可能停了
+    D.at = cur.at; $("at").title = "系統報工資料 " + snap.at;
+    $("at").textContent = (bad ? "讀不到追蹤表，畫面是 " + cur.at + " 的資料" : "追蹤表更新 " + cur.at) + (stop ? "，報工資料停在 " + snap.at : ""); $("at").className = bad || stop ? "hot" : "";
+  });
   async function boot() {
     const { data: { session } } = await sb.auth.getSession();
     if (!session) { $("login").hidden = false; return; }
-    $("logout").hidden = false; $("login").hidden = true; await load(); clearInterval(timer); timer = setInterval(load, 5 * 60 * 1000);
+    $("logout").hidden = $("reload").hidden = false; $("login").hidden = true; await load(); load.start();      // 每 5 分鐘更新，背景不抓（js/poll.js）
   }
+  $("reload").onclick = async () => {
+    const b = $("reload"); b.disabled = true; $("at").textContent = "讀取追蹤表…";
+    await Promise.race([load(), new Promise((ok) => setTimeout(ok, 30000))]); b.disabled = false;      // 網路卡住時按鈕不會一直鎖住
+    if (/^讀取/.test($("at").textContent)) { $("at").textContent = "網路沒有回應，請再按一次"; $("at").className = "hot"; }
+  };
   $("logout").onclick = async () => { await sb.auth.signOut(); location.reload(); };
   $("login").onsubmit = async (e) => {
     e.preventDefault();

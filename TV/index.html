@@ -276,6 +276,7 @@
     </div>
     <div class="tabs" id="tabs"></div>
     <button class="tbtn hide" id="btnPause">暫停</button>
+    <button class="tbtn hide" id="btnReload">重新整理</button>
     <button class="tbtn" id="btnFull">全螢幕</button>
     <div class="clk"><b id="clock">--:--</b><span id="dateNow"></span></div>
   </div>
@@ -301,17 +302,18 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="/js/config.js?v=147"></script>
+<script src="/js/poll.js?v=3"></script>
 <script src="/TV/people.js?v=143"></script>
-<script src="/TV/now.js?v=169"></script>
+<script src="/TV/now.js?v=170"></script>
 <script>
 /* ============================================================
    現場產能看板（電視輪播，同一頁）
    - 上排：全廠／報工完整榜／每個人，自動一個換一個
    - 每一個畫面裡「今天 → 昨天 → 上週 → 上上週」輪流反白，每段 6 秒（一個人 24 秒）
-   - 資料：floor_people()＋work_orders（全廠訂單達交），每 5 分鐘重抓
+   - 資料：floor_people()＋work_orders（全廠訂單達交），每 5 分鐘重抓，只在 08:00～21:00（時段在 js/poll.js）
    - 鍵盤：← → 換人、空白鍵暫停；網址加 ?demo 看示範資料
    ============================================================ */
-const PERIOD_SEC = 6, REFRESH_SEC = 300;
+const PERIOD_SEC = 6;
 const QS = new URLSearchParams(location.search), DEMO = QS.has('demo');
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -325,6 +327,8 @@ const teamLite = (t) => (/A/.test(t || '') ? '#1d4ed8' : /B/.test(t || '') ? '#6
 
 let PD = null, PER = [], RANK = [], views = [], vi = 0, pi = 0, paused = false, t0 = Date.now(), skew = 0, lastOk = 0;
 const now = () => Date.now() + skew;
+// 畫面上「已做幾分鐘」算到幾點：更新時段外資料不會再變，停在最後一次更新的時間，才不會整晚一直往上加
+const seenAt = () => (DEMO || Poll.isOpen() || !lastOk ? now() : lastOk + skew);
 // 這一頁輪哪幾段時間：完整榜只看週，其他頁是今天／昨天／上週／上上週
 const per = () => (views[vi] && views[vi].kind === 'rank' ? RANK : PER);
 
@@ -356,17 +360,26 @@ setInterval(() => {
 
 // 資料太久沒更新就在畫面上警告，不要讓人把舊畫面當成現在
 function stale() {
-  const live = views[vi] && views[vi].kind === 'now' && NowBoard.lastOk, at = live ? NowBoard.lastOk : lastOk;
-  const m = at ? Math.floor((Date.now() - at) / 60000) : 0, bad = !DEMO && !!at && m >= (live ? 2 : 12);
+  const live = views[vi] && views[vi].kind === 'now' && NowBoard.lastOk, at = live ? NowBoard.lastOk : lastOk, open = DEMO || Poll.isOpen();
+  foot(open);
+  // 更新時段外本來就不更新，不用警告；早上從開始更新的時間算起
+  const m = at ? Math.floor((Date.now() - Math.max(at, Poll.openFrom())) / 60000) : 0, bad = open && !DEMO && !!at && m >= 12;
   $('stale').classList.toggle('hide', !bad);
   if (bad) $('stale').textContent = `⚠ 資料已經停 ${m} 分鐘沒更新，請檢查網路`;
+}
+// 左下角：上次更新時間；更新時段外多寫一句
+let footKey = '', failed = false;
+function foot(open) {
+  const at = lastOk ? new Date(lastOk + skew).toTimeString().slice(0, 5) : '—', key = [open, at, failed].join();
+  if (key === footKey || (!lastOk && !failed)) return;
+  footKey = key;
+  $('foot').textContent = failed ? `⚠ 連線失敗${open ? `，${Poll.CFG.MIN} 分鐘後重試` : ''}（上次更新 ${at}）` : `資料更新 ${at}` + (open ? '' : `　每天 ${Poll.CFG.FROM}～${Poll.CFG.TO} 更新`);
 }
 function setView(v, p, keepTimer) {
   if (!views.length) return;
   vi = (v + views.length) % views.length; pi = p;
   if (!keepTimer) t0 = Date.now();
   render();
-  if (p === 0 && views[vi].kind === 'now') loadNow();
 }
 document.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') return;
@@ -376,6 +389,7 @@ document.addEventListener('keydown', (e) => {
 });
 function togglePause() { paused = !paused; $('btnPause').textContent = paused ? '繼續' : '暫停'; if (!paused) t0 = Date.now(); }
 $('btnPause').onclick = togglePause;
+$('btnReload').onclick = () => load();                     // 手動更新：更新時段外也可以按
 $('btnFull').onclick = () => { if (!document.fullscreenElement) document.documentElement.requestFullscreen?.(); else document.exitFullscreen?.(); };
 
 /* ============================================================
@@ -385,12 +399,12 @@ function render() {
   const v = views[vi];
   $('tabs').innerHTML = views.map((x, k) => x.dup ? '' : `<button class="tab ${k === vi || (k === 0 && v.dup) ? 'on' : ''}" data-k="${k}">${x.team !== undefined ? `<span class="dot" style="background:${teamColor(x.team)}"></span>` : ''}${esc(x.label)}</button>`).join('');
   $('tabs').querySelectorAll('button').forEach((b) => (b.onclick = () => setView(+b.dataset.k, 0)));
-  $('stage').innerHTML = v.kind === 'now' ? NowBoard.html(now()) : v.kind === 'rank' ? viewRank() : viewPerson(v);
+  $('stage').innerHTML = v.kind === 'now' ? NowBoard.html(seenAt()) : v.kind === 'rank' ? viewRank() : viewPerson(v);
   $('stage').querySelectorAll('[data-p]').forEach((b) => (b.onclick = () => setView(vi, +b.dataset.p)));
 }
 
 const periodChips = () => per().map((p, k) => `<span class="pchip ${k === pi ? 'on' : ''}" data-p="${k}">${p.label} ${p.sub}${k === 0 && p.day ? `　截至 ${nowHM()}` : ''}</span>`).join('');
-const nowHM = () => { const d = new Date(now()); return `${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+const nowHM = () => { const d = new Date(seenAt()); return `${p2(d.getHours())}:${p2(d.getMinutes())}`; };
 const pbar = (pct, color, tick) => `<div class="pbar"><div style="width:${Math.max(0, Math.min(100, pct))}%;background:${color}"></div>${tick != null ? `<i style="left:${tick}%"></i>` : ''}</div>`;
 
 // 一張指標卡：值（大字＝目前反白的期間）＋右邊四個期間小字
@@ -786,7 +800,7 @@ async function loadShipped(P) {
 // 整天沒報工要排除的：到職前、免報工、請假申訴通過的那幾天
 async function loadAbsentInfo(P) {
   const [es, rs] = await Promise.all([
-    sb.from('employees').select('id,created_at,report_exempt'),
+    Poll.emps(),
     sb.from('red_tickets').select('target_id,inspected_at,codes').eq('void_reason', '申訴通過').eq('kind', '報工不確實').gte('inspected_at', P.from),
   ]);
   const tw = (t) => new Date(t).toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' });
@@ -797,43 +811,40 @@ async function loadAbsentInfo(P) {
   });
 }
 function demoOrders(P) { const m = {}; (P.people || []).forEach((p) => (p.wos || []).forEach((w) => (m[w[0]] = w))); return Object.values(m); }
-async function load() {
+const load = Poll.make(async () => {
   try {
     PD = DEMO ? demoPeople() : await (async () => { const { data, error } = await sb.rpc('floor_people', {}); if (error) throw error; return data; })();
-    PD.live = DEMO ? [] : await (async () => { const { data, error } = await sb.rpc('floor_board'); if (error) throw error; return data.running || []; })().catch(() => []);   // 抓不到就只顯示已結束的
+    const fb = DEMO ? null : await (async () => { const { data, error } = await sb.rpc('floor_board'); if (error) throw error; return data; })().catch(() => null);
+    PD.live = (fb && fb.running) || [];                      // 抓不到就只顯示已結束的
+    if (DEMO || fb) await NowBoard.load(DEMO, fb).catch((e) => console.error(e));      // 「現場狀態」頁用同一份，抓不到就留舊畫面
     PD.orders = DEMO ? demoOrders(PD) : await loadOrders(PD).catch(() => undefined);
     PD.shipped = DEMO ? undefined : await loadShipped(PD).catch(() => []);
     if (!DEMO) await loadAbsentInfo(PD).catch(() => {});
-    skew = new Date(PD.now).getTime() - Date.now(); lastOk = Date.now();
-    $('foot').textContent = '資料更新 ' + nowHM();
+    skew = new Date(PD.now).getTime() - Date.now(); lastOk = Date.now(); failed = false; foot(DEMO || Poll.isOpen());
     build();
   } catch (e) {
     const m = String((e && e.message) || e);
     if (/FORBIDDEN/.test(m)) return showMsg('這個帳號沒有開放生產狀況看板，請主管在「權限設定」開放。');
     if (/floor_people|function|schema cache/i.test(m)) return showMsg('資料庫還沒升級。請先在 Supabase 執行 _live_v123_floor.sql。');
-    $('foot').textContent = '⚠ 連線失敗，5 分鐘後重試（上次更新 ' + (lastOk ? new Date(lastOk).toTimeString().slice(0, 5) : '—') + '）';
+    failed = true;
   }
-}
-function show(v) { ['vLogin', 'vMsg', 'stage'].forEach((x) => $(x).classList.toggle('hide', x !== v)); $('btnPause').classList.toggle('hide', v !== 'stage'); }
+});
+function show(v) { ['vLogin', 'vMsg', 'stage'].forEach((x) => $(x).classList.toggle('hide', x !== v)); ['btnPause', 'btnReload'].forEach((x) => $(x).classList.toggle('hide', v !== 'stage')); }
 function showMsg(t) { $('msgBox').textContent = t; show('vMsg'); }
 
-// 現場狀態頁：停在這頁時每 30 秒重抓；抓失敗保留舊畫面
-async function loadNow() {
-  try { await NowBoard.load(DEMO); if (views[vi] && views[vi].kind === 'now') render(); } catch (e) { console.error(e); }
-}
-setInterval(() => { if (views[vi] && views[vi].kind === 'now' && !$('stage').classList.contains('hide')) loadNow(); }, 30000);
+// 停在「現場狀態」頁時每 30 秒重畫一次（只更新「已做幾分鐘」，不連線）
+setInterval(() => { if (views[vi] && views[vi].kind === 'now' && !$('stage').classList.contains('hide')) render(); }, 30000);
 
 async function boot() {
   window.addEventListener('resize', () => { clearTimeout(window._rz); window._rz = setTimeout(() => PD && render(), 300); });
-  if (DEMO) { $('demoNote').classList.remove('hide'); show('stage'); await load(); await loadNow(); return; }
+  if (DEMO) { $('demoNote').classList.remove('hide'); show('stage'); await load(); return; }
   const { data: { session } } = await sb.auth.getSession();
   if (!session) return show('vLogin');
   const { data: can, error } = await sb.rpc('has_perm', { p_key: 'b_tv', p_mode: 'v' });      // 權限設定的「生產狀況」
   if (!error && can === false) return showMsg('這個帳號沒有開放生產狀況看板，請主管在「權限設定」開放。');
   show('stage');
-  await load();
-  await loadNow();
-  setInterval(() => { if (!$('stage').classList.contains('hide')) load(); }, REFRESH_SEC * 1000);
+  await load();                                            // 打開時一定先抓一次，時段外也有畫面可看
+  if (!$('stage').classList.contains('hide')) load.start();
   // 電視開整天：每天凌晨 4 點重新整理一次（換日、更新程式）
   setInterval(() => { const d = new Date(); if (d.getHours() === 4 && d.getMinutes() === 0) location.reload(); }, 60000);
   try { await navigator.wakeLock?.request('screen'); } catch (_) {}
@@ -846,7 +857,7 @@ $('loginForm').onsubmit = async (e) => {
   if (error) { $('loginMsg').textContent = '帳號或密碼錯誤'; return; }
   boot();
 };
-$('btnLogout').onclick = async () => { await sb.auth.signOut(); show('vLogin'); };
+$('btnLogout').onclick = async () => { load.stop(); await sb.auth.signOut(); show('vLogin'); };
 
 /* ---------- 示範資料（?demo）---------- */
 function demoPeople() {

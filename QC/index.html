@@ -313,7 +313,16 @@
       }
       .table-scroll { max-height: none !important; overflow: visible !important; }
     }
-  </style>
+  /* 巡檢表一起開紅單 */
+#fWk,#fRedBox{grid-column:1/-1}
+#fWk{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:15px}
+#fRedBox{border:1px solid #b83a4e;border-radius:10px;padding:10px 12px}
+#fRedBox label{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:10px}
+#fRedBox input[type=checkbox]{width:24px;height:24px;min-height:0;flex:none}
+#fRedBox select{width:auto}
+#fRedBox .hint:empty{display:none}
+#fWk.hide,#fRedBox.hide,#fRedOn.hide{display:none}
+</style>
 </head>
 <body>
 <div class="container">
@@ -321,7 +330,7 @@
   <div class="appbar">
     <div class="btn-group hide" id="segPage"><button data-p="board">看板</button><button data-p="new" id="navNew">填報</button></div>
     <span class="who" id="who"></span>
-    <a class="action-btn" href="/">← 報工系統</a>
+    <a class="action-btn" id="btnBack" href="/">← 報工系統</a>
     <button class="action-btn hide" id="btnLogout">登出</button>
   </div>
   <div id="notices"></div>
@@ -470,6 +479,11 @@
         <label>結案狀態 <select id="fCls"><option>無異常</option><option>處理中</option><option>已結案</option></select></label>
         <label><span>責任人姓名<span class="req">*</span></span> <input id="fResp" list="dlPeople" autocomplete="off"><datalist id="dlPeople"></datalist></label>
         <label>損失金額 <input id="fLoss" type="number" inputmode="decimal" min="0" step="any" placeholder="算好再補也可以"></label>
+        <div class="wall hide" id="fWk"></div>
+        <div class="wall hide" id="fRedBox">
+          <label id="fRedOn"><input type="checkbox" id="fRed"> 同時開紅單給責任人 <select id="fRedKind"><option>品檢不確實</option><option>作業缺失</option></select></label>
+          <div class="hint" id="fRedMsg"></div>
+        </div>
       </div>
       <div class="actions">
         <button class="action-btn primary" id="btnSave">儲存</button>
@@ -525,13 +539,13 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="/js/config.js?v=122"></script>
+<script src="/js/poll.js?v=4"></script>
 <script>
 /* ============================================================
    設定
    ============================================================ */
 const TABLE = 'qc_inspections';
-const DEMO  = new URLSearchParams(location.search).has('demo');   // /QC?demo：隨機假資料，不連資料庫
-const REFRESH_MIN = 5;
+const DEMO  = new URLSearchParams(location.search).has('demo'), DEMO_APP = new URLSearchParams(location.search).get('demo')==='app';   // /QC?demo：隨機假資料，不連資料庫；demo=app：從報工 APP 示範版過來
 const TARGETS = { QUALITY: 95.0, DELIVERY: 80.0, SENS_DELIVERY: 90.0 };
 const ROSTER = [
   { name: '王氏菊', team: 'A隊' },
@@ -589,11 +603,13 @@ const weekOf = iso => 'W' + Math.ceil(Number(iso.slice(8,10)) / 7);
 /* ============================================================
    資料存取（正式：Supabase；?demo：只存在記憶體的假資料）
    ============================================================ */
+const COLS='id,insp_date,inspector,item_no,order_type,insp_time,work_order,station,balloon,self_check,qc_check,quality_result,behavior_result,defect_desc,action,notify_status,close_status,responsible,loss_amount';
+let custMemo=null;   // 客戶清單（只給敏感單名單勾選用），30 分鐘內不重抓
 function liveStore(){
   const chk = ({data,error}) => { if(error) throw error; return data; };
   return {
     async all(){ let out=[], from=0;
-      for(;;){ const d=chk(await sb.from(TABLE).select('*').order('insp_date').order('id').range(from,from+999)); out=out.concat(d); if(d.length<1000) break; from+=1000; }
+      for(;;){ const d=chk(await sb.from(TABLE).select(COLS).order('insp_date').order('id').range(from,from+999)); out=out.concat(d); if(d.length<1000) break; from+=1000; }
       return out; },
     /* 報工 APP 的工單：交期（行事曆可改）、出貨日（後台出貨登記）、負責組別（排程從 ERP／主管手改同步） */
     async workOrders(fromIso, toIso){ const nx=addDays(toIso,1);
@@ -620,10 +636,11 @@ function liveStore(){
       if(add.length) chk(await sb.from('qc_sensitive_customers').upsert(add.map(c=>({customer:c})), {onConflict:'customer', ignoreDuplicates:true}));
       if(del.length) chk(await sb.from('qc_sensitive_customers').delete().in('customer', del)); },
     /* 工單上出現過的客戶（給主管勾選敏感客戶用）：[{customer, n}] */
-    async customers(){ let out=[], i=0;
+    async customers(){ if(custMemo&&Date.now()-custMemo.at<30*60000) return custMemo.list;
+      let out=[], i=0;
       for(;;){ const d=chk(await sb.from('work_orders').select('customer').not('customer','is',null).order('work_order_no').range(i,i+999)); out=out.concat(d); if(d.length<1000) break; i+=1000; }
       const c={}; out.forEach(r=>{ const k=String(r.customer).trim(); if(k) c[k]=(c[k]||0)+1; });
-      return Object.entries(c).map(([customer,n])=>({customer,n})); },
+      custMemo={at:Date.now(),list:Object.entries(c).map(([customer,n])=>({customer,n}))}; return custMemo.list; },
     /* 生產排程表月份分頁上的工單：[{month:'2026-12', wos:[…]}]；資料表還沒建（沒跑 _live_v168_deliv_list.sql）時回傳 [] */
     async delivList(){ const {data,error}=await sb.from('deliv_list').select('month,wos');
       if(error){ if(error.code==='42P01'||error.code==='PGRST205') return []; throw error; } return data; },
@@ -631,7 +648,13 @@ function liveStore(){
     async bulk(list){ for(let i=0;i<list.length;i+=200) chk(await sb.from(TABLE).insert(list.slice(i,i+200))); },
     async update(id,o){ chk(await sb.from(TABLE).update(o).eq('id',id)); },
     async remove(id){ chk(await sb.from(TABLE).delete().eq('id',id)); },
-    async employees(){ return chk(await sb.from('employees').select('id,account,name,role,active').order('account')); },
+    /* 紅單：能不能開、做過這張單的人、這一天這張單已開的紅單、開單 */
+    async redCan(){ return !!chk(await sb.rpc('red_can_issue')); },
+    async workers(wo){ return chk(await sb.rpc('red_wo_workers',{p_wo:wo})); },
+    async reds(wo,day){ const a=new Date(day+'T00:00'), b=new Date(a); b.setDate(b.getDate()+1);
+      return chk(await sb.from('red_tickets').select('id,station,inspected_at,target_id,description').eq('work_order_no',wo).eq('auto',false).is('void_at',null).gte('inspected_at',a.toISOString()).lt('inspected_at',b.toISOString()).order('id')); },
+    async addRed(o){ chk(await sb.from('red_tickets').insert(o)); },
+    async employees(){ return chk(await Poll.emps()); },   /* 30 分鐘內不重抓（js/poll.js） */
     async members(){ return chk(await sb.from('qc_members').select('employee_id,is_inspector')); },
     async addMember(id,insp){ chk(await sb.from('qc_members').upsert({employee_id:id,is_inspector:insp})); },
     async removeMember(id){ chk(await sb.from('qc_members').delete().eq('employee_id',id)); },
@@ -665,6 +688,7 @@ function demoStore(){
         customer:pick(['TOMA','CJ','ROYU(菲律賓)','鎧宇','新泰','大亞','華新能源'])});
     }
   }
+  if(DEMO_APP) rows=rows.concat(JSON.parse(sessionStorage.getItem('demoQc')||'[]'));
   return {
     async all(){ return rows.map(r=>({...r})); },
     async workOrders(){ return wos.map(w=>({...w})); },
@@ -674,11 +698,16 @@ function demoStore(){
     async sensCustomers(){ return [...sens]; },
     async setSensCustomers(add, del){ add.forEach(c=>sens.add(c)); del.forEach(c=>sens.delete(c)); },
     async customers(){ const c={}; wos.forEach(w=>{ c[w.customer]=(c[w.customer]||0)+1; }); return Object.entries(c).map(([customer,n])=>({customer,n})); },
-    async insert(o){ rows.push({...o,id:++seq}); },
+    async insert(o){ const r={...o,id:++seq}; rows.push(r); if(DEMO_APP){ const a=JSON.parse(sessionStorage.getItem('demoQc')||'[]'); a.push({...r,id:9e6+a.length}); sessionStorage.setItem('demoQc',JSON.stringify(a)); } },
     async bulk(list){ list.forEach(o=>rows.push({...o,id:++seq})); },
     async update(id,o){ Object.assign(rows.find(r=>r.id===id),o); },
     async remove(id){ rows=rows.filter(r=>r.id!==id); },
-    async employees(){ return [{id:'a',account:'demoA',name:'巡檢員A',role:'員工',active:true},{id:'b',account:'demoB',name:'巡檢員B',role:'員工',active:true},{id:'c',account:'demoC',name:'作業員甲',role:'員工',active:true}]; },
+    async redCan(){ return true; },
+    async workers(wo){ const k=JSON.parse(sessionStorage.getItem('demoKeep')||'{}'), nm=JSON.parse(sessionStorage.getItem('demoEmps')||'[]'), seen=new Set();
+      return (k.jobs||[]).filter(j=>j.work_order_no===wo&&j.status!=='void').sort((a,b)=>String(b.start_at).localeCompare(a.start_at)).filter(j=>{ const x=j.employee_id+j.station; return !seen.has(x)&&seen.add(x); }).map(j=>({employee_id:j.employee_id,name:(nm.find(e=>e.id===j.employee_id)||{}).name,station:j.station})); },
+    async reds(wo,day){ return (JSON.parse(sessionStorage.getItem('demoKeep')||'{}').red_tickets||[]).filter(r=>r.work_order_no===wo&&!r.void_at&&!r.auto&&isoOf(new Date(r.inspected_at))===day); },
+    async addRed(o){ const k=JSON.parse(sessionStorage.getItem('demoKeep')||'{}'); (k.red_tickets=k.red_tickets||[]).push({...o,id:8e6+Date.now()%1e6,auto:false,created_at:new Date().toISOString(),ack_at:null,void_at:null}); sessionStorage.setItem('demoKeep',JSON.stringify(k)); },
+    async employees(){ if(DEMO_APP) return JSON.parse(sessionStorage.getItem('demoEmps')||'[]'); return [{id:'a',account:'demoA',name:'巡檢員A',role:'員工',active:true},{id:'b',account:'demoB',name:'巡檢員B',role:'員工',active:true},{id:'c',account:'demoC',name:'作業員甲',role:'員工',active:true}]; },
     async members(){ return [{employee_id:'a',is_inspector:true},{employee_id:'b',is_inspector:true}]; },
     async addMember(){ toast('示範模式不會儲存名單'); }, async removeMember(){ toast('示範模式不會儲存名單'); },
   };
@@ -781,6 +810,7 @@ function show(id){ ['vLogin','vMsg','vBoard','vNew'].forEach(v=>$(v).classList.t
 function showMsg(html){ $('msgBox').innerHTML=html; show('vMsg'); }
 async function boot(){
   $('segPage').classList.add('hide');
+  if(DEMO_APP){ ME={id:sessionStorage.getItem('demoUid')||'demo',name:sessionStorage.getItem('demoName')||'黃志強',role:'員工'}; CAN={read:true,write:true,mgr:false,admin:false}; return start(); }
   if(DEMO){ ME={id:'demo',name:'示範主管',role:'主管'}; CAN={read:true,write:true,mgr:true,admin:true}; return start(); }
   const { data:{ session } } = await sb.auth.getSession();
   if(!session){ $('btnLogout').classList.add('hide'); $('who').textContent=''; return show('vLogin'); }
@@ -806,7 +836,24 @@ async function start(){
   $('admImport').classList.toggle('hide',!CAN.admin);
   $('admSens').classList.toggle('hide',!CAN.admin);
   page = location.hash==='#new' && CAN.write ? 'new' : 'board';
+  if(DEMO_APP){ $('btnBack').href='/demo.html'; Poll.QC_ONLINE=sessionStorage.getItem('demoOnline')==='1'; }
+  RED.can=false; if(CAN.write){ try{ RED.can=await Store.redCan(); }catch(e){} }
+  if(sessionStorage.getItem('qcBack')&&page==='new') E.insp=ME.name;      // 從報工 APP 過來的，填自己的巡檢表
   await load();
+  if(page==='new') applyPrefill();
+}
+/* 從報工 APP 的紅單帶過來：工單、站別、時間、責任人、說明先填好；量測數字和品質判定要自己填 */
+function applyPrefill(){
+  let p=null; try{ p=JSON.parse(sessionStorage.getItem('qcPrefill')||'null'); }catch(e){}
+  sessionStorage.removeItem('qcPrefill');
+  if(!p||!p.wo||Date.now()-p.at>30*60000) return;
+  E.date=p.date; E.editId=null; renderEntry();
+  $('fTime').value=p.time; $('fWo').value=p.wo;
+  const st=[...$('fSt').options].some(o=>o.value===p.st)?p.st:''; fillSt(st); loadRoute(p.wo, st||p.st);
+  setSeg('fRes',''); setSeg('fBeh','X'); syncAb(true);
+  $('fDesc').value=p.desc; $('fResp').value=p.who; RED.found={}; lookupWo();
+  $('fHint').textContent=`已帶入紅單：${p.wo}　${p.who}。請補球標、自檢、他檢，並選「品質判定」，再按「儲存」`;
+  $('fBall').focus();
 }
 $('loginForm').onsubmit = async e => {
   e.preventDefault();
@@ -815,10 +862,10 @@ $('loginForm').onsubmit = async e => {
   if(error) return toast(errText(error),true);
   $('inPassword').value=''; boot();
 };
-$('btnLogout').onclick = async () => { await sb.auth.signOut(); ME=null; ALL=[]; boot(); };
+$('btnLogout').onclick = async () => { await sb.auth.signOut(); custMemo=null; ME=null; ALL=[]; boot(); };
 
 /* ===== 讀資料 ===== */
-async function load(){
+const load = Poll.make(async ()=>{
   NOTICE={err:'',deliv:'',team:''}; let ins=[], wos=[];
   try{
     ins=await Store.all(); ALL=ins.map(fromDb);
@@ -832,7 +879,7 @@ async function load(){
   if(CAN.admin){ try{ CUSTS=await Store.customers(); }catch(e){ CUSTS=[]; } }
   RAW=buildPayload(ins, wos, SENS, woCust);
   showPage();
-}
+}, ()=>ME&&CAN.read&&!DEMO&&page==='board'&&!$('detailDrawer').classList.contains('open'));   // 填單、看明細時不自動更新
 function loadData(){ closeDetail(); load(); }
 function showPage(){
   document.querySelectorAll('#segPage [data-p]').forEach(b=>b.classList.toggle('active',b.dataset.p===page));
@@ -1387,6 +1434,7 @@ function syncAb(userChange){
     if(res==='X'&&$('fNtf').value==='無需通知') $('fNtf').value='待通知';
     if($('fDesc').value.trim()==='無') $('fDesc').value='';
   }
+  drawRed();
 }
 // 抽檢站別：下拉選單＝這張工單的製程站（先列）＋全廠製程工站
 const QC_STATIONS = ['傳統車床','傳統車床-免對前斜專用機','傳統車床-5度專用機','乙炔加工','傳統銑床','CNC車床加工','CNC銑床加工','CNC研磨加工',
@@ -1409,7 +1457,54 @@ async function loadRoute(wo, keep){
   fillSt(keep!==undefined ? keep : (list.includes($('fSt').value) || !list.length ? $('fSt').value : ''));
 }
 let woTimer=null;
-$('fWo').addEventListener('input', ()=>{ clearTimeout(woTimer); woTimer=setTimeout(()=>loadRoute($('fWo').value.trim()), 400); });
+$('fWo').addEventListener('input', ()=>{ clearTimeout(woTimer); woTimer=setTimeout(()=>{ loadRoute($('fWo').value.trim()); lookupWo(); }, 400); });
+
+/* ===== 巡檢表一起開紅單 =====
+   打完工單就查：做過這張單的人、這一天這張單開過的紅單。
+   開過而且還沒填進巡檢表的 → 自動帶入，不再開第二張；沒開過的 → 勾「同時開紅單」，儲存時一起開 */
+const RED={can:false, wo:'', found:null, n:0, wk:[], err:false, sent:false}; let redReq=0;
+function redReset(){ redReq++; Object.assign(RED,{wo:'',found:null,n:0,wk:[],err:false,sent:false}); $('fRed').checked=!!Poll.QC_ONLINE; }
+async function lookupWo(){
+  const wo=$('fWo').value.trim(), my=++redReq, keep=RED.found;
+  Object.assign(RED,{wo,n:0,wk:[],err:false});
+  if(!RED.can||!wo||E.editId!=null){ if(!wo) RED.found=null; return drawRed(); }
+  try{
+    const [wk,reds]=await Promise.all([Store.workers(wo),Store.reds(wo,E.date)]), emps=reds.length?await Store.employees():[];
+    if(my!==redReq) return;
+    const done=ALL.filter(r=>r.date===E.date&&r.wo.trim()===wo&&tracked(r)).length;      // 一筆異常抵一張紅單
+    RED.wk=wk.filter(w=>w.employee_id!==ME.id); RED.n=reds.length; RED.found=reds[done]||null;
+    $('fRed').checked=!!Poll.QC_ONLINE&&!RED.found;
+    const f=RED.found;
+    if(f&&!$('fDesc').value.trim()&&!$('fResp').value.trim()){
+      setSeg('fBeh','X'); setSeg('fRes',''); syncAb(true);
+      $('fDesc').value=f.description||''; $('fResp').value=(emps.find(e=>e.id===f.target_id)||{}).name||'';
+      const d=new Date(f.inspected_at); $('fTime').value=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+      if(!$('fSt').value&&f.station){ fillSt(f.station); loadRoute(wo,f.station); }
+      $('fHint').textContent='這張開過紅單，已自動帶入內容。請補球標、自檢、他檢，並選「品質判定」，再按「儲存」';
+    }
+  }catch(e){ if(my!==redReq) return; RED.err=true; RED.found=keep; $('fRed').checked=false; }
+  drawRed();
+}
+function drawRed(){
+  const ab=!$('fAb').classList.contains('hide')&&(segVal('fRes')==='X'||segVal('fBeh')==='X')&&E.editId==null&&RED.can;
+  $('fWk').classList.toggle('hide',!ab||!RED.wk.length); $('fRedBox').classList.toggle('hide',!ab);
+  $('fWk').innerHTML='<span>做過這張單的人（點一下選）</span>'+RED.wk.slice(0,8).map((w,i)=>`<button type="button" class="action-btn" data-i="${i}">${esc(w.name)}　${esc(w.station||'')}</button>`).join('');
+  $('fWk').querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{ const w=RED.wk[+b.dataset.i]; $('fResp').value=w.name; if(!$('fSt').value) fillSt(w.station); });
+  $('fRedOn').classList.toggle('hide',!!RED.found||RED.sent);
+  $('fRedMsg').textContent = RED.sent?'紅單已經開好了，再按「儲存」只會存巡檢表' : RED.found?'這張已經開過紅單，儲存時不會再開一張'
+    : RED.err?'查不到這張有沒有開過紅單，要開請先確認沒有重複' : RED.n?`今天這張已開過 ${RED.n} 張紅單，也都填進巡檢表了。勾選會再開一張新的` : '';
+  if(E.editId==null) $('btnSave').textContent = redWill()?'儲存並開紅單':'儲存';
+}
+const redWill = () => !$('fRedBox').classList.contains('hide')&&!RED.found&&!RED.sent&&$('fRed').checked;
+$('fRed').onchange=drawRed;
+/* 儲存前：要開紅單就先找到人 */
+async function redTarget(){
+  const n=normalizePerson($('fResp').value), same=x=>normalizePerson(x.name)===n;
+  const e=RED.wk.find(same)||(await Store.employees()).find(x=>same(x)&&x.active!==false);
+  if(!e) throw new Error(`找不到「${n}」這個人，請從名單選，或先取消「同時開紅單」`);
+  const id=e.employee_id||e.id; if(id===ME.id) throw new Error('紅單不能開給自己');
+  return id;
+}
 function resetForm(){
   E.editId=null;
   const next=dayRows().reduce((m,r)=>Math.max(m,+r.no||0),0)+1;
@@ -1421,7 +1516,7 @@ function resetForm(){
   $('fAct').value='無異常'; $('fNtf').value='無需通知'; $('fCls').value='無異常';
   $('fTitle').textContent=`新增一站（第 ${next} 項）`; $('fHint').textContent='填完按「儲存」，會自動跳到下一項';
   $('btnSave').textContent='儲存'; $('btnCancel').classList.add('hide'); $('btnDel').classList.add('hide');
-  syncAb(false);
+  redReset(); syncAb(false);
 }
 function setOpt(id,v){ const s=$(id); if(v&&![...s.options].some(o=>o.value===v)) s.add(new Option(v,v)); s.value=v||s.options[0].value; }
 function editRow(id){
@@ -1484,8 +1579,14 @@ $('btnSave').onclick=()=>busy($('btnSave'), async()=>{
     defect_desc: ab?(v('fDesc')||'無'):'無', action: ab?$('fAct').value:'無異常', notify_status: ab?$('fNtf').value:'無需通知', close_status: ab?$('fCls').value:'無異常',
     responsible: ab?(normalizePerson(v('fResp'))||null):null, loss_amount: ab&&v('fLoss')!==''?Number(v('fLoss')):null };
   if(E.editId==null){
+    if(RED.can&&RED.wo!==v('fWo')){      // 打完工單馬上按儲存：先查完有沒有開過紅單
+      const had=!!RED.found; await lookupWo(); if(RED.found&&!had) return toast('這張開過紅單，已帶入內容，請看過再按一次「儲存」',true);
+      if(RED.err&&ab) return toast('查不到這張有沒有開過紅單，這次不會開紅單；要照存請再按一次「儲存」',true); }
+    const will=redWill(), target=will?await redTarget():null;
     if(dayRows().some(r=>String(r.no)===String(o.item_no)) && !confirm(`這一天已經有第 ${o.item_no} 項了，還是要再新增一筆嗎？`)) return;
-    await Store.insert(o); toast(`已儲存第 ${o.item_no??''} 項`);
+    if(will){ await Store.addRed({ work_order_no:o.work_order, station:o.station||null, inspected_at:new Date(`${o.insp_date}T${o.insp_time}`).toISOString(), target_id:target, description:o.defect_desc.slice(0,100), issued_by:ME.id, kind:$('fRedKind').value });
+      RED.sent=true; drawRed(); }        // 紅單開好、巡檢表沒存成功時，再按儲存不會開第二張
+    await Store.insert(o); toast(`已儲存第 ${o.item_no??''} 項`+(will?`，紅單已開給 ${o.responsible}`:''));
   } else { await Store.update(E.editId,o); toast('已儲存修改'); }
   E.editId=null; await load(); $('fWo').focus();
 });
@@ -1584,7 +1685,7 @@ $('btnImpGo').onclick=()=>busy($('btnImpGo'), async()=>{
 
 /* ===== 事件 ===== */
 $('segPage').onclick=e=>{ const b=e.target.closest('[data-p]'); if(b){ E.editId=null; go(b.dataset.p); } };
-setInterval(()=>{ if(ME&&CAN.read&&!DEMO&&page==='board'&&!$('detailDrawer').classList.contains('open')) load(); }, REFRESH_MIN*60000);
+load.start();   // 每 5 分鐘更新，背景不抓（js/poll.js）
 boot();
 </script>
 </body>

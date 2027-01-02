@@ -224,7 +224,7 @@ Cal.paintLate = function () {
   box.innerHTML = head + `<div class="cx-od-panel">
     <div class="cx-od-chips">${Object.keys(Cal.LATE).map((k) => `<button type="button" class="btn small ${k === tab ? "primary" : "ghost"}" data-od="${k}">${t("cx_od_" + k)} ${list.filter(Cal.LATE[k]).length}</button>`).join("")}</div>
     <div class="cx-od-scroll">${rows.length ? `<table class="cx-table"><thead><tr>${["cx_od_days", "cx_f_orig", "cx_od_team", "cx_f_cust", "cx_f_no", "cx_f_prod", "cx_f_qty", "cx_od_where"].map((k) => `<th>${t(k)}</th>`).join("")}</tr></thead>
-    <tbody>${rows.map((w) => `<tr data-no="${calEsc(w.no)}"><td class="cx-od-late">${t("cx_od_nd", { n: calDays(w.due) })}</td><td>${calMd(w.orig)}${w.changed ? ` <span class="cx-changed">→ ${calMd(w.due)}</span>` : ""}</td><td>${calEsc(w.team) || "—"}</td><td>${calEsc(w.cust)}</td><td><b>${calEsc(w.no)}</b></td><td>${calEsc(calShortName(w.prod))}</td><td>${calEsc(w.qty || "—")}</td><td>${calWhere(w)}</td></tr>`).join("")}</tbody></table>` : `<p class="muted">${t("cx_od_empty")}</p>`}</div>
+    <tbody>${rows.map((w) => `<tr data-no="${calEsc(w.no)}"><td class="cx-od-late">${t("cx_od_nd", { n: calDays(w.due) })}</td><td>${calMd(w.orig)}${w.changed ? ` <span class="cx-changed">→ ${calMd(w.due)}</span>` : ""} ${App.planTag(w.no)}</td><td>${calEsc(w.team) || "—"}</td><td>${calEsc(w.cust)}</td><td><b>${calEsc(w.no)}</b></td><td>${calEsc(calShortName(w.prod))}</td><td>${calEsc(w.qty || "—")}</td><td>${calWhere(w)}</td></tr>`).join("")}</tbody></table>` : `<p class="muted">${t("cx_od_empty")}</p>`}</div>
     <div class="muted">${t("cx_od_foot", { d: Cal.shipData || "—" })}</div></div>`;
 };
 
@@ -265,13 +265,14 @@ Cal.val = {
 const calFields = () => (Cal.pref.fields.length ? Cal.pref.fields : ["no"]);
 const calInner = (w) => {
   const fs = calFields(), d = Cal.pref.density;
-  if (d === "compact") return fs.filter((f) => f !== "due" || w.changed).map((f) => Cal.val[f](w)).join("　");
-  if (d === "detail") return fs.map((f) => `<div><span class="cx-k">${t("cx_f_" + f)}</span>${Cal.val[f](w)}</div>`).join("");
+  const pl = App.planTag(w.no);                          // 排程看板調整過的，一定顯示
+  if (d === "compact") return fs.filter((f) => f !== "due" || w.changed).map((f) => Cal.val[f](w)).join("　") + (pl && "　" + pl);
+  if (d === "detail") return fs.map((f) => `<div><span class="cx-k">${t("cx_f_" + f)}</span>${Cal.val[f](w)}</div>`).join("") + (pl && `<div>${pl}</div>`);
   const head = fs.filter((f) => ["cust", "no", "state"].includes(f));
   const rest = fs.filter((f) => !["cust", "no", "state"].includes(f) && (f !== "due" || w.changed));
   const lab = { orig: "cx_o", due: "cx_c", qty: "cx_q" };
   return `<div class="cx-l">${head.map((f) => Cal.val[f](w)).join(" ")}</div>` +
-    (rest.length ? `<div class="cx-l cx-sub">${rest.map((f) => `<span>${lab[f] ? `<span class="cx-k">${t(lab[f])}</span>` : ""}${Cal.val[f](w)}</span>`).join("")}</div>` : "");
+    (rest.length ? `<div class="cx-l cx-sub">${rest.map((f) => `<span>${lab[f] ? `<span class="cx-k">${t(lab[f])}</span>` : ""}${Cal.val[f](w)}</span>`).join("")}</div>` : "") + (pl && `<div class="cx-l">${pl}</div>`);
 };
 
 Cal.find = (no) => Cal.list.find((x) => x.no === no) || (Cal.lateList || []).find((x) => x.no === no);
@@ -305,6 +306,7 @@ Cal.render = async function () {
   Cal.bind();
   Cal.paintTools();
   const req = (Cal._req = (Cal._req || 0) + 1);
+  await App.planDues();
   await Promise.all([Cal.load(), Cal.loadLate()]);
   if (req !== Cal._req) return;          // 期間又切換了，丟掉舊結果
   Cal.paintTools();
@@ -352,16 +354,16 @@ Cal.paint = function () {
       const d = calAdd(g, i), k = calKey(d), items = on(k);
       cells.push(`<div class="cx-cell${d.getMonth() !== Cal.cursor.getMonth() ? " other" : ""}${k === today ? " today" : ""}" data-day="${k}" data-drop="${k}">
         <div class="cx-dn">${d.getDate()}</div>
-        ${items.slice(0, max).map((w) => `<button type="button" class="cx-wo ${w.state}" data-no="${calEsc(w.no)}"${calDrag(w)} title="${calTip(w)}">${calLock(w)}${mini.map((f) => Cal.val[f](w)).join(" ")}</button>`).join("")}
+        ${items.slice(0, max).map((w) => `<button type="button" class="cx-wo ${w.state}" data-no="${calEsc(w.no)}"${calDrag(w)} title="${calTip(w)}">${calLock(w)}${mini.map((f) => Cal.val[f](w)).join(" ")} ${App.planTag(w.no)}</button>`).join("")}
         ${items.length > max ? `<span class="cx-more">${t("cx_more", { n: items.length - max })}</span>` : ""}</div>`);
     }
     box.innerHTML = `<div class="cx-month">${[0, 1, 2, 3, 4, 5, 6].map((i) => `<div class="cx-wd">${t("wd" + i)}</div>`).join("")}${cells.join("")}</div>`;
   } else if (p.view === "list") {
     const key = { cust: (w) => w.cust, no: (w) => w.no, prod: (w) => w.prod, qty: (w) => w.qty || 0, orig: (w) => w.orig, due: (w) => w.due, who: calOwner, prog: (w) => w.pct, state: (w) => w.state };
     const rows = inView.slice().sort((a, b) => String(key[Cal.sort](a)).localeCompare(String(key[Cal.sort](b)), "zh-Hant", { numeric: true }));
-    const cols = calFields();
+    const cols = calFields(), planCol = ["orig", "due", "no"].find((f) => cols.includes(f)) || cols[0];
     box.innerHTML = rows.length ? `<div class="cx-scroll"><table class="cx-table"><thead><tr>${cols.map((f) => `<th data-sort="${f}">${t("cx_f_" + f)}${Cal.sort === f ? " ▲" : ""}</th>`).join("")}</tr></thead>
-      <tbody>${rows.map((w) => `<tr data-no="${calEsc(w.no)}">${cols.map((f) => `<td>${Cal.val[f](w)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`
+      <tbody>${rows.map((w) => `<tr data-no="${calEsc(w.no)}">${cols.map((f) => `<td>${Cal.val[f](w)}${f === planCol ? " " + App.planTag(w.no) : ""}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`
       : `<p class="muted">${t("cx_empty")}</p>`;
   } else {
     const days = Array.from({ length: 14 }, (_, i) => calAdd(s, i));
@@ -405,6 +407,7 @@ Cal.openDetail = function (no) {
       ${row(t("cx_f_qty"), w.qty ? t("cx_pcs", { n: calEsc(w.qty) }) : "—")}
       ${row(t("cx_f_orig"), calEsc(w.orig))}
       ${row(t("cx_f_due"), w.changed ? `${calEsc(w.due)}<div class="muted">${t("cx_why", { w: calEsc(w.why || "—") })}</div>` : t("cx_nochange"))}
+      ${App.plan[w.no] ? row(t("pl_due"), `<b class="cx-plan">${App.plan[w.no]}</b><div class="muted">${t("pl_due_h")}</div>`) : ""}
       ${row(t("cx_ship"), t("cx_ship_no", { d: Cal.shipData || "—" }))}
       ${row(t("cx_f_who"), w.assignees ? t("cx_assigned", { n: calEsc(w.assignees) }) : w.team ? t("cx_teamonly", { n: calEsc(w.team) }) : "—")}
     </dl>

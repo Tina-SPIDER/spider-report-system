@@ -201,7 +201,7 @@ MyStats.injectCss = function () {
   .ms-cx h4{margin:0 0 2px;font-size:16px}.ms-cx .sb{margin:0 0 10px;font-size:12px;opacity:.7;line-height:1.5}
   .ms-catr{margin:0 0 8px;padding:6px 8px;border-radius:10px;cursor:pointer}.ms-catr:hover,.ms-catr.sel{background:rgba(127,127,127,.2)}
   .ms-wk{cursor:pointer;border-radius:10px;padding:4px 2px}.ms-wk:hover,.ms-wk.sel{background:rgba(127,127,127,.2);outline:1px solid rgba(127,127,127,.4)}
-  .ms-itm{border-left:5px solid #ff7a87;background:rgba(127,127,127,.14);border-radius:10px;padding:9px 12px;margin:6px 0}
+  .ms-itm{border:1px solid rgba(255,122,135,.45);background:rgba(127,127,127,.14);border-radius:10px;padding:9px 12px;margin:6px 0}
   .ms-det>summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:17px}.ms-det>summary::-webkit-details-marker{display:none}
   .ms-det>summary:after{content:"▾";opacity:.6}.ms-det[open]>summary:after{content:"▴"}`;
   document.head.appendChild(st);
@@ -468,14 +468,14 @@ Object.assign(MyStats.TX.zh, {
   c_act: "你要做什麼？", c_act_void: "作廢整筆（我報錯單了）", c_act_edit: "修改內容（數量、報廢、時間或備註填錯）",
   c_qty: "完成數量", c_scrap: "報廢數量", c_end: "結束時間", c_note: "備註", c_why: "原因（必填）", c_why_ph: "例：數量打錯，實際做 12 顆",
   c_cancel: "取消", c_send: "送出給主管", c_need: "請寫原因，主管才知道怎麼處理", c_none: "你沒有改任何欄位", c_sent: "已送出給主管", c_fail: "送出失敗，請稍後再試",
-  c_now: "目前", a_edit: "修改：報工內容填錯",
+  c_now: "目前", a_edit: "修改：報工內容填錯", a_add: "補登：忘記報工",
 });
 Object.assign(MyStats.TX.vi, {
   c_btn: "Xin sửa", c_pend: "Đang chờ", c_void: "Đã hủy", c_title: "Xin sửa lần báo công này", c_hint: "Sau khi gửi quản lý sẽ xác nhận; nếu được duyệt hệ thống tự sửa.",
   c_act: "Bạn muốn làm gì?", c_act_void: "Hủy cả lần này (tôi báo nhầm lệnh)", c_act_edit: "Sửa nội dung (sai số lượng, phế phẩm, giờ hoặc ghi chú)",
   c_qty: "Số lượng hoàn thành", c_scrap: "Số lượng phế phẩm", c_end: "Giờ kết thúc", c_note: "Ghi chú", c_why: "Lý do (bắt buộc)", c_why_ph: "VD: nhập sai số lượng, thực tế làm 12 cái",
   c_cancel: "Hủy", c_send: "Gửi cho quản lý", c_need: "Hãy viết lý do để quản lý biết cách xử lý", c_none: "Bạn chưa sửa mục nào", c_sent: "Đã gửi cho quản lý", c_fail: "Gửi thất bại, vui lòng thử lại",
-  c_now: "Hiện tại", a_edit: "Sửa: nhập sai nội dung báo công",
+  c_now: "Hiện tại", a_edit: "Sửa: nhập sai nội dung báo công", a_add: "Bổ sung: quên báo công",
 });
 
 Object.assign(MyStats.TX.zh, {

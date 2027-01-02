@@ -328,7 +328,7 @@ Object.assign(window.I18N.vi, {
   // ---------- 暫停原因（已經先停了，原因可略過）----------
   B.askReason = function (ids) {
     if (!ids.length) return;
-    const list = (window.Report && Report.PAUSE_REASONS) || [];
+    const list = window.Report ? Report.pauseList() : [];
     const c = B.modal(`
       <h3>${t("bt_reason_title")}</h3>
       <p class="muted" style="font-size:14px;margin:0 0 10px">${t("bt_reason_sub")}</p>

@@ -165,9 +165,9 @@ input[type=date]::-webkit-calendar-picker-indicator{filter:invert(.7)}
 .wo-head{background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:8px}
 
 /* 進行中卡片 */
-.job-card{border:1px solid var(--line);border-left:4px solid var(--go);border-radius:10px;padding:12px;margin-bottom:10px;background:var(--card2)}
-.job-card.paused{border-left-color:var(--warn);background:rgba(251,191,36,.07)}
-.job-card.over{border-left-color:var(--err)}
+.job-card{border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px;background:var(--card2)}
+.job-card.paused{border-color:var(--warn);background:rgba(251,191,36,.07)}
+.job-card.over{border-color:var(--err);background:rgba(248,113,113,.09)}
 .job-card.flash{animation:cardflash 1.6s ease-out}
 @keyframes cardflash{0%{background:rgba(34,197,94,.25)}100%{background:var(--card2)}}
 .job-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
@@ -565,7 +565,7 @@ tr.ld-detail td{background:var(--card2);padding:10px 12px}
 .fl-red-modal .modal-card{background:transparent;border:none;padding:0}
 .fl-red-pop{margin:0}
 @keyframes flpulse{0%,100%{box-shadow:0 0 0 3px rgba(248,113,113,.25),0 6px 18px rgba(0,0,0,.4)}50%{box-shadow:0 0 0 9px rgba(248,113,113,.45),0 6px 18px rgba(0,0,0,.4)}}
-.fl-card{border-left:4px solid var(--c1)}
+.fl-card{border-color:var(--line)}
 .fl-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .fl-sub{font-size:14px;color:var(--muted)}
 .fl-timer{font-variant-numeric:tabular-nums;font-weight:800;font-size:20px;color:var(--c1)}
@@ -582,8 +582,8 @@ tr.ld-detail td{background:var(--card2);padding:10px 12px}
 .fl-cats{grid-template-columns:repeat(3,1fr)}
 .fl-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
 .fl-chip{background:var(--card2);border:1px solid var(--line);color:var(--txt);border-radius:999px;padding:4px 12px;font-size:14px;cursor:pointer}
-.fl-mine{border:1px solid var(--line);border-left:4px solid #dc2626;border-radius:8px;padding:8px 10px;margin-bottom:8px;background:var(--card2)}
-.fl-mine.void{opacity:.5;border-left-color:var(--muted)}
+.fl-mine{border:1px solid rgba(220,38,38,.6);border-radius:8px;padding:8px 10px;margin-bottom:8px;background:var(--card2)}
+.fl-mine.void{opacity:.5;border-color:var(--line)}
 /* 紅單審核：觸發明細 */
 .fl-x-why{margin:6px 0;padding:8px 10px;border-radius:8px;background:rgba(245,158,11,.16);color:#fcd34d;font-size:18px;font-weight:700;line-height:1.5}
 .fl-x-redo{font-size:14px;color:#34d399}
@@ -612,13 +612,19 @@ tr.ld-detail td{background:var(--card2);padding:10px 12px}
 .cx-sub{font-size:13px}
 .cx-k{color:var(--muted);font-size:12px;margin-right:4px}
 .cx-changed{color:var(--warn)}
+/* 排程調整日（排程看板調的） */
+.badge.plan{display:inline-block;background:rgba(167,139,250,.16);color:#cbb9ff;border:1px solid rgba(167,139,250,.45);font-size:13px}
+.cx-wo .badge.plan,.cx-gl .badge.plan{white-space:normal;max-width:100%;padding:1px 6px;border-radius:6px;line-height:1.35}
+.cx-cell .cx-wo:has(.badge.plan){white-space:normal}.cx-cell .cx-wo .badge.plan{display:block;width:fit-content;font-size:12px}
+.cx-plan,.rp-sel .rp-plan{color:#cbb9ff;font-weight:700}
+.rp-sel .rp-plan:empty{display:none}
 .cx-st{display:inline-block;border-radius:20px;padding:0 8px;font-size:12px;font-weight:700;white-space:nowrap}
 .cx-st.new{background:#334155;color:#e2e8f0}.cx-st.run{background:#1e3a8a;color:#bfdbfe}.cx-st.wait{background:#14532d;color:#bbf7d0}.cx-st.late{background:#7f1d1d;color:#fecaca}
 .cx-bar{display:inline-block;width:64px;height:6px;vertical-align:middle;background:var(--track);border-radius:4px;overflow:hidden}
 .cx-bar i{display:block;height:100%;background:var(--go)}
-.cx-wo{display:block;width:100%;text-align:left;font:inherit;font-size:15px;line-height:1.45;color:var(--txt);background:var(--card2);border:1px solid var(--line);border-left:4px solid var(--c1);border-radius:8px;padding:6px 8px;margin-bottom:6px;overflow-wrap:anywhere;cursor:pointer}
+.cx-wo{display:block;width:100%;text-align:left;font:inherit;font-size:15px;line-height:1.45;color:var(--txt);background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin-bottom:6px;overflow-wrap:anywhere;cursor:pointer}
 .cx-wo:hover{filter:brightness(1.25)}
-.cx-wo.late{border-left-color:var(--err)}.cx-wo.wait{border-left-color:var(--go)}
+.cx-wo.late{border-color:var(--err);background:rgba(248,113,113,.16)}.cx-wo.wait{border-color:var(--go);background:rgba(34,197,94,.14)}
 [data-drag]{cursor:grab}
 .cx-cols{display:grid;gap:6px;grid-template-columns:repeat(7,minmax(0,1fr))}
 .cx-cols.day{grid-template-columns:1fr}
@@ -673,6 +679,7 @@ tr.ld-detail td{background:var(--card2);padding:10px 12px}
   .cx-col{min-height:0}
   .cx-cell{min-height:52px}
   .cx-cell .cx-wo{height:6px;padding:0;margin-bottom:2px;border:0;background:var(--c1);font-size:0;pointer-events:none}
+  .cx-cell .cx-wo .badge.plan{display:none}
   .cx-cell .cx-wo.late{background:var(--err)}
   .cx-more{display:none}
 }
@@ -803,7 +810,7 @@ body.no-points .pts { display: none !important; }
 .run-b .job-btns small{display:block;font-size:13px;font-weight:400;color:var(--muted)}
 .hb .run-b .btn:not(.primary):not(.go-on):not(.ln-on){background:var(--track)}
 #runningList .run:last-child{margin-bottom:0}
-.hb #resumeList .job-card{border:1px solid var(--line);background:var(--card2)}
+.hb #resumeList .job-card{border-color:var(--line);background:var(--card2)}
 .hb .bt-phase.five{display:grid;grid-template-columns:repeat(6,1fr)}
 .hb .bt-phase.five .btn{grid-column:span 2}.hb .bt-phase.five .btn:nth-child(n+4){grid-column:span 3}
 @media(min-width:1200px){.hb .bt-phase.five{grid-template-columns:repeat(5,1fr)}.hb .bt-phase.five .btn.btn{grid-column:auto}}

@@ -213,7 +213,7 @@ Report.setupTemp = function (no) {
   Report.picked(true);
   $("#woNotFound").classList.add("hide");
   $("#woCust").textContent = "";
-  $("#woProduct").textContent = t("wo_temp_tag");
+  $("#woProduct").textContent = t("wo_temp_tag"); $("#woPlan").textContent = "";
   ["woSku", "woSpec", "woMat1", "woMat2", "woSurf"].forEach((id) => ($("#" + id).textContent = "—"));
 
   // 臨時工單的主下拉本來就是固定站別清單，不再提供手打站名
@@ -283,6 +283,8 @@ Report.queryWo = async function (typing) {
   $("#woMat2").textContent = data.material_second || "-";
   $("#woSurf").textContent = data.surface_treatment || "-";
   $("#woCust").textContent = data.customer || "-";
+  const plan = () => { const d = App.plan[data.work_order_no]; $("#woPlan").textContent = d ? t("pl_line", { d, o: data.due_date || "—" }) : ""; };
+  plan(); App.planDues().then(() => { if (req === Report._qReq) plan(); });      // 不等它，先讓人可以開工
 
   // 工序下拉：只列「這張工單的製程站」+ 新增站名選項
   const { data: routes } = await sb.from("work_order_routes")
@@ -882,15 +884,17 @@ Report.resume = App.once("resume", null, async function (id) {
 Report.PAUSE_REASONS = [
   { code: "午休", k: "pr_lunch" }, { code: "抽菸", k: "pr_smoke" },
   { code: "品質調機", k: "pr_tune" }, { code: "設備故障", k: "pr_break" },
-  { code: "插單", k: "pr_insert" }, { code: "其他", k: "pr_other" },
+  { code: "插單", k: "pr_insert" }, { code: "巡檢", k: "pr_insp" }, { code: "其他", k: "pr_other" },
 ];
+// 「巡檢」只給能巡檢的人選（巡檢員、主管）
+Report.pauseList = () => Report.PAUSE_REASONS.filter((r) => r.code !== "巡檢" || !!(window.Floor && Floor.canInsp));
 
 Report.openPause = function (id) {
   $("#pauseJobId").value = id;
   Report._pauseReason = null;
   $("#pauseOther").value = "";
   $("#pauseOther").classList.add("hide");
-  $("#pauseReasons").innerHTML = Report.PAUSE_REASONS
+  $("#pauseReasons").innerHTML = Report.pauseList()
     .map((r) => `<button type="button" class="btn ghost pause-r" data-r="${r.code}">${t(r.k)}</button>`).join("");
   $$("#pauseReasons .pause-r").forEach((b) => {
     b.onclick = () => {

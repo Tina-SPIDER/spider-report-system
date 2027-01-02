@@ -32,19 +32,20 @@
     if (error && !/PGRST205|42P01/.test(error.code || "")) throw error;
     return data || [];
   }
+  const ROUTE = "work_order_no,seq,station,station_type,sent_at,sent_qty,due_back,due_back_first,due_back_changes,back_at,back_qty,back_ng,closed_at,plan_send,plan_send_first,plan_send_changes,plan_send_reason";      // 只拿畫面用到的欄位；rules.js 要用新欄位記得加在這裡
+  const HIST = "work_order_no,seq,station,sent_at,back_at,due_back,due_back_first,back_qty,back_ng";
   async function fetchData() {
     const since = R.addDays(today, -90);
     const [orders, osRoutes, history, contacts] = await Promise.all([
       every(() => sb.from("work_orders").select("work_order_no,product_name,customer,qty,due_date,shipped_at,list_hidden_at")
         .is("shipped_at", null).is("list_hidden_at", null).order("work_order_no")),
       every(() => sb.from("work_order_routes").select("work_order_no,seq").eq("station_type", "加工戶").order("work_order_no").order("seq")),
-      // select * ：改回廠日的欄位還沒建也不會出錯
-      every(() => sb.from("work_order_routes").select("*").eq("station_type", "加工戶").gte("back_at", since).order("work_order_no").order("seq")),
+      every(() => sb.from("work_order_routes").select(HIST).eq("station_type", "加工戶").gte("back_at", since).order("work_order_no").order("seq")),
       fetchContacts(),
     ]);
     const open = new Set(orders.map((w) => w.work_order_no));
     const nos = [...new Set(osRoutes.map((r) => r.work_order_no).filter((n) => open.has(n)))];
-    const routes = await chunks(nos, 100, (part) => every(() => sb.from("work_order_routes").select("*").in("work_order_no", part).order("work_order_no").order("seq")));
+    const routes = await chunks(nos, 100, (part) => every(() => sb.from("work_order_routes").select(ROUTE).in("work_order_no", part).order("work_order_no").order("seq")));
     // 報工紀錄一律用 os_board_jobs 讀，每個人看到的結果才會一樣
     const jobs = await chunks(nos, 50, (part) => every(() => sb.rpc("os_board_jobs", { p_wos: part })));
     return { orders: orders.filter((w) => nos.includes(w.work_order_no)), routes, jobs, history, contacts };
@@ -167,7 +168,7 @@
   const show = (id) => ["main", "loginForm", "msg"].forEach((x) => $(x).classList.toggle("hide", x !== id));
   const say = (s) => { $("msg").textContent = s; show("msg"); };
 
-  async function load() {
+  const load = Poll.make(async () => {
     try {
       today = todayStr();
       DATA = DEMO ? window.OSDemo(today, R) : await fetchData();
@@ -180,7 +181,7 @@
       if (VIEW) $("updated").textContent = `連線失敗，稍後重試（上次更新 ${loadedAt}）`;
       else say("讀不到資料：" + ((e && e.message) || e));
     }
-  }
+  });
 
   async function boot() {
     if (DEMO) { $("demoNote").classList.remove("hide"); return load(); }
@@ -194,7 +195,7 @@
     $("btnReload").classList.remove("hide");
     say("讀取資料中…");
     await load();
-    setInterval(load, 5 * 60 * 1000);
+    load.start();                                                  // 每 5 分鐘更新，背景不抓（js/poll.js）
   }
 
   // ---------- 排送出日、改回廠日（一張或多張） ----------

@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const T = (window.Teach = { n: 0 });
-  const VER = 2;
+  const VER = 3;
   Object.assign(window.I18N.zh, { nav_teach: "🎬 教學影片", tc_login: "不會登入？看教學", tc_back: "← 回目錄", tc_prev: "← 上一支", tc_next: "下一支 →", tc_close: "關閉", tc_bad: "影片載入失敗，請檢查網路後再試一次", tc_retry: "再試一次" });
   Object.assign(window.I18N.vi, { nav_teach: "🎬 Video hướng dẫn", tc_login: "Không biết đăng nhập? Xem hướng dẫn", tc_back: "← Về danh mục", tc_prev: "← Trước", tc_next: "Tiếp →", tc_close: "Đóng", tc_bad: "Không tải được video, hãy kiểm tra mạng rồi thử lại", tc_retry: "Thử lại" });
 

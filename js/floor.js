@@ -40,6 +40,8 @@
     fl_insp_title: "巡檢", fl_insp_start: "▶ 開始巡檢", fl_insp_end: "■ 結束巡檢", fl_insp_now: "巡檢中",
     fl_insp_batch: "合併報工巡檢中（請在合併報工結束）", fl_my_red: "我的紅單：本月 {m} 張・累計 {n} 張", fl_red_cnt_m: "本月 {n} 張",
     fl_insp_quick: "🔍 巡檢（不用打工單）",
+    fl_qc_go: "填巡檢表", fl_hold: "開始巡檢，原本的工單已先暫停", fl_hold_mate: "合併報工有同事一起做，沒有幫您暫停", fl_hold_err: "原本的工單沒有暫停成功，請自己按「暫停」", fl_back: "原本的工單已繼續計時", fl_back_no: "原本的工單還在暫停，回來做的時候請按「繼續」", fl_qc_cnt: "今天巡檢表已填 {n} 筆", fl_qc_end: "要結束巡檢嗎？",
+    fl_qc_zero: "今天的巡檢表還沒填。", fl_qc_left: "這 {n} 張紅單還沒填進巡檢表：", fl_qc_stay: "先不結束", fl_qc_endgo: "結束巡檢",
     fl_insp_today: "今天巡檢累計 {t}", fl_insp_none: "今天還沒巡檢", fl_insp_ok: "開始巡檢，計時中", fl_insp_done: "巡檢結束，這次 {t}",
     fl_red_open: "🟥 開紅單", fl_red_form: "開紅單", fl_red_wo: "工單號碼", fl_red_time: "抽檢日期時間",
     fl_red_who: "被開單的人", fl_red_desc: "缺失說明", fl_red_desc_ph: "一句話，讓對方知道錯在哪",
@@ -85,6 +87,8 @@
     fl_insp_title: "Tuần tra kiểm tra", fl_insp_start: "▶ Bắt đầu tuần tra", fl_insp_end: "■ Kết thúc tuần tra", fl_insp_now: "Đang tuần tra",
     fl_insp_batch: "Đang tuần tra trong báo công gộp (kết thúc ở đó)", fl_my_red: "Phiếu đỏ của tôi: tháng này {m}・tổng {n}", fl_red_cnt_m: "tháng này {n}",
     fl_insp_quick: "🔍 Tuần tra (không cần số lệnh)",
+    fl_qc_go: "Điền bảng tuần tra", fl_hold: "Bắt đầu tuần tra, lệnh đang làm đã tạm dừng", fl_hold_mate: "Báo công gộp có đồng nghiệp cùng làm nên không tự tạm dừng", fl_hold_err: "Chưa tạm dừng được lệnh đang làm, hãy tự bấm Tạm dừng", fl_back: "Lệnh ban đầu đã tiếp tục tính giờ", fl_back_no: "Lệnh ban đầu vẫn đang tạm dừng, khi làm lại hãy bấm Tiếp tục", fl_qc_cnt: "Hôm nay đã ghi {n} dòng trong bảng tuần tra", fl_qc_end: "Kết thúc tuần tra?",
+    fl_qc_zero: "Hôm nay chưa điền bảng tuần tra.", fl_qc_left: "{n} phiếu đỏ chưa ghi vào bảng tuần tra:", fl_qc_stay: "Chưa kết thúc", fl_qc_endgo: "Kết thúc tuần tra",
     fl_insp_today: "Hôm nay đã tuần tra {t}", fl_insp_none: "Hôm nay chưa tuần tra", fl_insp_ok: "Bắt đầu tuần tra, đang tính giờ", fl_insp_done: "Kết thúc tuần tra, lần này {t}",
     fl_red_open: "🟥 Lập phiếu đỏ", fl_red_form: "Lập phiếu đỏ", fl_red_wo: "Số lệnh SX", fl_red_time: "Ngày giờ kiểm",
     fl_red_who: "Người bị lập phiếu", fl_red_desc: "Mô tả lỗi", fl_red_desc_ph: "Một câu, cho người đó biết sai ở đâu",
@@ -169,18 +173,19 @@
     F.canRed = F.insp || isBoss();          // 開紅單：主管＋巡檢員（組長不行）
     F.canInsp = F.canRed;                   // 巡檢卡：巡檢員＋主管（紅單要在巡檢中才開得了）
     await Promise.all([F.loadReds(false), F.loadInsp()]);
-    // 紅單即時推送：有人開給我就馬上跳；推送斷掉時每 2 分鐘補查一次
+    // 紅單即時推送：有人開給我就馬上跳。推送斷掉時才定時補查，接回來的那一刻也補查一次
     try {
       if (sb.channel) {
         F.ch = sb.channel("red-" + App.ME.id)
           .on("postgres_changes", { event: "INSERT", schema: "public", table: "red_tickets", filter: "target_id=eq." + App.ME.id }, () => F.loadReds(true))
-          .subscribe();
+          .subscribe((s) => { const was = F.live; F.live = s === "SUBSCRIBED"; if (F.live && was === false && F.ready && App.ME) F.loadReds(true); });
       }
     } catch (_) { F.ch = null; }
-    F.poll = setInterval(() => { if (!document.hidden) F.loadReds(true); }, 120000);
+    F.poll = F.poll || Poll.make(() => F.loadReds(true), () => F.ready && !F.live, true);      // 紅單不分時段
+    F.poll.at = Date.now(); F.poll.start();
     if (!F._vis) {
       F._vis = true;
-      document.addEventListener("visibilitychange", () => { if (!document.hidden && F.ready && App.ME) F.loadReds(true); });
+      document.addEventListener("visibilitychange", () => { if (!document.hidden && F.ready && App.ME && Date.now() - F._redAt > 30000) F.loadReds(true); });      // 切來切去，30 秒內不重查
     }
     F.timer = setInterval(F.tick, 1000);
     F.repaint();
@@ -196,9 +201,10 @@
   };
 
   F.stop = function () {
-    clearInterval(F.poll); clearInterval(F.timer); F.poll = F.timer = null;
+    if (F.poll) F.poll.stop();
+    clearInterval(F.timer); F.timer = null;
     try { if (F.ch && sb.removeChannel) sb.removeChannel(F.ch); } catch (_) {}
-    F.ch = null; F.ready = false; F.abn = null; F._abnKey = ""; F._myRedToday = 0; F.myRed = null; F.canInsp = F.canRed = F.insp = false; F.reds = []; F.inspJobs = []; F._seen = null;
+    F.ch = null; F.live = undefined; F.ready = false; F.abn = null; F._abnKey = ""; F._myRedToday = 0; F.myRed = null; F.canInsp = F.canRed = F.insp = false; F.reds = []; F.inspJobs = []; F._seen = null;
     ["homeFloor", "homeInsp", "homeAbn"].forEach((id) => { const el = document.getElementById(id); if (el) el.innerHTML = ""; });
   };
 
@@ -207,6 +213,7 @@
   // ============================================================
   F.loadReds = async function (notify) {
     if (!App.ME) return;
+    F._redAt = Date.now();
     const { data, error } = await sb.from("red_tickets").select("*")
       .eq("target_id", App.ME.id).is("ack_at", null).is("void_at", null).order("created_at", { ascending: false });
     if (error) return;
@@ -281,7 +288,8 @@
     return (open ? `<button type="button" class="hb-in on" data-act="insp-end"><span>■ ${t("hb_insp_end")}</span><b data-fl-insp></b></button>`
       : inB ? `<div class="hb-in on"><span>${t("fl_insp_batch")}</span></div>`
       : `<button type="button" class="hb-in" data-act="insp-start"><span>${t("hb_insp")}</span>${today}</button>`)
-      + (open || inB || (F.v133 && isBoss()) ? `<button type="button" class="hb-in red" data-act="red-new">${t("hb_red")}</button>` : "");
+      + ((open || inB) && !F.canQc() || (!open && !inB && F.v133 && isBoss()) ? `<button type="button" class="hb-in red" data-act="red-new">${t("hb_red")}</button>` : "")
+      + ((open || inB) && F.canQc() ? `<button type="button" class="hb-in qc" data-act="qc-go"><span>${t("fl_qc_go")}</span></button>` : "");
   };
 
   // 異常計時：平常一整條紅色「異常開始」；異常中是紅框＋閃動的「異常結束」
@@ -327,6 +335,7 @@
           else if (act === "insp-start") await F.startInsp();
           else if (act === "insp-end") { const j = F.inspOpen(); if (j) await F.endInsp(j.id); }
           else if (act === "red-new") F.openRedForm();
+          else if (act === "qc-go") F.goQc();
           else if (act === "red-mine") F.openRedMine();
           else if (act === "red-list") await F.openRedList();
           else if (act === "red-review") { if (window.Appeal1 && (await Appeal1.ready())) App.go("appeals"); else await F.openReview(); }
@@ -369,16 +378,124 @@
   F.startInsp = async function () {
     const { error } = await sb.rpc("start_job", { p_work_order_no: F.INSP, p_station: F.INSP, p_machine: null });
     if (error) return toast(errMsg(error), "err");
-    toast(t("fl_insp_ok"), "ok");
-    await F.loadInsp(); F.repaint(); F.refreshLists();
+    const h = await F.holdJobs().catch(() => ({ bad: 1 }));
+    toast(h.bad ? t("fl_hold_err") : h.mate ? t("fl_insp_ok") + "。" + t("fl_hold_mate") : t(h.n ? "fl_hold" : "fl_insp_ok"), h.bad ? "err" : "ok");
+    await F.loadInsp(); F.repaint();
+    if (F.canQc()) return F.goQc();
+    F.refreshLists();
   };
 
-  F.endInsp = async function (jobId) {
+  // 開始巡檢：自己還在計時的工單先暫停，原因記「巡檢」。
+  // 合併報工有同事一起做的不動（會把同事的時間也停掉）；委外外出的也不動
+  const HELD = "inspHeld";
+  F.holdJobs = async function () {
+    const r = { n: 0, bad: 0, mate: 0 }, held = { u: App.ME.id, at: Date.now(), jobs: [], batches: [] };
+    const { data, error } = await sb.from("jobs").select("id,work_order_no,station,batch_id,job_kind").eq("employee_id", App.ME.id).eq("status", "running");
+    if (error) throw error;
+    for (const j of (data || []).filter((x) => !x.batch_id && !F.isInsp(x) && !/^os_/.test(x.job_kind || ""))) {
+      if ((await sb.rpc("pause_job", { p_job_id: j.id })).error) { r.bad++; continue; }
+      r.n++; held.jobs.push(j.id);
+      try { await sb.rpc("log_pause_reason", { p_job_id: j.id, p_reason: F.INSP }); } catch (_) { /* 原因沒記到不影響暫停 */ }
+    }
+    if ((data || []).some((x) => x.batch_id)) {
+      const o = await sb.rpc("batch_my_open");
+      if (o.error) r.bad++;
+      for (const b of ((o.data || {}).batches || []).filter((x) => x.status === "running" && !x.trip && x.station !== F.INSP)) {
+        if ((b.members || []).filter((m) => !m.left_at).length > 1) { r.mate++; continue; }
+        if ((await sb.rpc("batch_pause", { p_batch: b.id, p_reason: F.INSP })).error) r.bad++;
+        else { r.n++; held.batches.push(b.id); }
+      }
+    }
+    try { localStorage.setItem(HELD, JSON.stringify(held)); } catch (_) {}
+    return r;
+  };
+
+  // 結束巡檢：因為巡檢暫停的工單自動繼續。休息時間（12–13 點）、17 點以後不自動繼續，免得人走了時間還在跑
+  F.releaseJobs = async function (insp) {
+    let held = null; try { held = JSON.parse(localStorage.getItem(HELD) || "null"); localStorage.removeItem(HELD); } catch (_) {}
+    if (!held || held.u !== App.ME.id || held.at < new Date(insp.start_at).getTime() - 60000) held = { jobs: [], batches: [] };
+    const { data } = await sb.from("jobs").select("id,batch_id,paused_at").eq("employee_id", App.ME.id).eq("status", "paused");
+    const mine = (data || []).filter((j) => !j.batch_id), why = {};
+    if (mine.length) {
+      const { data: ps } = await sb.from("job_pauses").select("job_id,reason,created_at").in("job_id", mine.map((j) => j.id)).order("created_at", { ascending: true });
+      (ps || []).forEach((x) => (why[x.job_id] = x.reason));
+    }
+    // 看最後一次的暫停原因：自己先按「巡檢」暫停的也算；中途改成別的原因就不動
+    const from = new Date(insp.start_at).getTime() - 30 * 60000;
+    const jobs = mine.filter((j) => (why[j.id] === F.INSP || (!why[j.id] && held.jobs.includes(j.id))) && new Date(j.paused_at).getTime() >= from).map((j) => j.id);
+    const bs = held.batches.filter((id) => (data || []).some((j) => j.batch_id === id && new Date(j.paused_at).getTime() <= held.at + 60000));
+    if (!jobs.length && !bs.length) return "";
+    const d = new Date(), m = d.getHours() * 60 + d.getMinutes();
+    if ((m >= 720 && m < 780) || m >= 1020 || (F.abn && !F.abn.paused_at)) return "fl_back_no";
+    let bad = 0;
+    for (const id of jobs) { sb.rpc("mark_pause_resumed", { p_job_id: id }).then(() => {}, () => {}); if ((await sb.rpc("resume_job", { p_job_id: id })).error) bad++; }
+    for (const id of bs) if ((await sb.rpc("batch_resume", { p_batch: id })).error) bad++;
+    return bad ? "fl_back_no" : "fl_back";
+  };
+
+  // ---------- 線上巡檢表（/QC）：帶過去填、結束前提醒 ----------
+  F.canQc = () => !!(window.Poll && Poll.QC_ONLINE) && F.canInsp && App.can("b_qc");      // 紙本期間一律不出現（開關在 js/poll.js）
+  // 到巡檢表的填寫頁；有紅單就把工單、站別、時間、責任人、說明帶過去（放在這個分頁的暫存，不放網址）
+  F.goQc = function (r) {
+    const demo = !!window.__DEMO__;
+    sessionStorage.setItem("qcBack", demo ? "/demo.html" : "/");
+    if (r) {
+      const d = new Date(r.inspected_at);
+      sessionStorage.setItem("qcPrefill", JSON.stringify({ at: Date.now(), wo: r.work_order_no, st: r.station || "", who: r._who || "", desc: r.description || "",
+        date: `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`, time: `${p2(d.getHours())}:${p2(d.getMinutes())}` }));
+    } else sessionStorage.removeItem("qcPrefill");
+    if (demo && window.__demoSave) window.__demoSave();
+    location.href = demo ? "/QC/?demo=app#new" : "/QC#new";
+  };
+  // 今天我開的紅單，哪幾張還沒填進巡檢表；今天填了幾筆。讀不到就回 null（不擋任何事）
+  F.qcCheck = async function () {
+    if (!F.canQc()) return null;
+    const day = (x) => { const d = new Date(x); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`; };
+    const today = day(Date.now()), from = day(Date.now() - 7 * 864e5);
+    const [a, b, emps] = await Promise.all([
+      sb.from("red_tickets").select("id,work_order_no,station,inspected_at,target_id,description,void_at").eq("issued_by", App.ME.id).gte("created_at", dayStart().toISOString()),
+      sb.from("qc_inspections").select("id,insp_date,work_order,responsible,quality_result,behavior_result").eq("inspector", App.ME.name).gte("insp_date", from),
+      F.loadEmps()]);
+    if (a.error || b.error) return null;
+    const key = (s) => String(s || "").trim().toUpperCase();
+    const rows = (b.data || []).filter((x) => x.quality_result === "X" || x.behavior_result === "X");
+    const reds = (a.data || []).filter((r) => !r.void_at).map((r) => ({ ...r, _who: (emps.find((e) => e.id === r.target_id) || {}).name || "" }));
+    const used = new Set(), ok = new Set();
+    // 一筆異常抵一張紅單：先找同工單同一個人，再找同工單
+    [true, false].forEach((same) => reds.forEach((r) => {
+      if (ok.has(r.id)) return;
+      const hit = rows.find((x) => !used.has(x.id) && key(x.work_order) === key(r.work_order_no) && (x.insp_date === today || x.insp_date === day(r.inspected_at)) && (!same || key(x.responsible) === key(r._who)));
+      if (hit) { used.add(hit.id); ok.add(r.id); }
+    }));
+    return { count: (b.data || []).filter((x) => x.insp_date === today).length, reds, left: reds.filter((r) => !ok.has(r.id)) };
+  };
+  // 結束巡檢前：一筆都沒填、或有紅單沒填 → 先提醒；只提醒，不擋
+  F.askEnd = function (jobId, q) {
+    const c = F.modal(`<h3>${t("fl_qc_end")}</h3>
+      <p style="margin:0 0 10px">${t(q.count ? "fl_qc_cnt" : "fl_qc_zero", { n: q.count })}</p>
+      ${q.left.length ? `<div class="fl-sub" style="margin-bottom:6px">${t("fl_qc_left", { n: q.left.length })}</div>` + q.left.map((r, i) => `
+        <div class="fl-mine"><div><b>${esc(r.work_order_no)}</b>　${esc(r._who)}</div><div class="fl-sub">${esc(r.description)}</div>
+        <div class="fl-row"><button class="btn small" data-qc="${i}">${t("fl_qc_go")}</button></div></div>`).join("")
+        : `<button class="btn" style="width:100%" data-qc="-1">${t("fl_qc_go")}</button>`}
+      <div style="height:14px"></div>
+      <div class="row"><button class="btn ghost grow" data-x="0">${t("fl_qc_stay")}</button><button class="btn primary grow" data-x="1">${t("fl_qc_endgo")}</button></div>`);
+    c.querySelectorAll("[data-qc]").forEach((b) => (b.onclick = () => F.goQc(q.left[+b.dataset.qc])));
+    c.querySelector('[data-x="0"]').onclick = F.close;
+    c.querySelector('[data-x="1"]').onclick = (e) => { e.target.disabled = true; F.close(); F.endInsp(jobId, true); };
+  };
+
+  F.endInsp = async function (jobId, sure) {
+    if (!sure && F.canQc()) {
+      // 最多等 4 秒；網路慢或讀不到就照舊直接結束
+      const q = await Promise.race([F.qcCheck().catch(() => null), new Promise((r) => setTimeout(() => r(null), 4000))]);
+      if (q && (!q.count || q.left.length)) return F.askEnd(jobId, q);
+    }
     const { data, error } = await sb.rpc("end_job", { p_job_id: jobId, p_qty: 0, p_scrap: 0, p_note: null, p_work_content: F.INSP });
     if (error) return toast(errMsg(error), "err");
     await F.loadInsp();
     const j = F.inspJobs.find((x) => x.id === jobId);
-    toast(t("fl_insp_done", { t: hm(j ? Number(j.work_minutes || 0) : 0) }), "ok");
+    const back = j ? await F.releaseJobs(j).catch(() => "fl_back_no") : "";
+    toast(t("fl_insp_done", { t: hm(j ? Number(j.work_minutes || 0) : 0) }) + (back ? "。" + t(back) : ""), "ok");
     F.repaint(); F.refreshLists();
     return data;
   };

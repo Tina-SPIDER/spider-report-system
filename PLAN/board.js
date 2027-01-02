@@ -454,6 +454,13 @@
     ]);
     return (H = { day, jobs, names });
   }
+  let C = null;                                                                    // 近 28 天全廠報工（只拿來算平常產能、誰常做哪一站），30 分鐘重讀一次
+  // plan_jobs 是資料庫函式：拿來排序的欄位（id）一定要一起選，不然會讀不到
+  async function recent28() {
+    if (!C || Date.now() - C.at > 30 * 60000) C = { at: Date.now(), rows: await every(() => sb.rpc("plan_jobs").select("id,work_order_no,employee_id,station,status,start_at,work_minutes,alloc_minutes").eq("status", "done").gte("start_at", new Date(Date.now() - 28 * DAY).toISOString()).order("start_at").order("id")) };
+    return C.rows;
+  }
+  async function staffAll() { const { data, error } = await Poll.emps(); if (error) throw error; return data; }      // 員工名單 30 分鐘內不重抓（js/poll.js）
   async function fetchAll() {
     if (PRE) return D || { ...PRE, asg: PRE.asg || [], staff: PRE.staff || [], log: PRE.log || [] };
     const chunk = async (nos, make) => { const p = []; for (let i = 0; i < nos.length; i += 50) p.push(every(() => make(nos.slice(i, i + 50)))); return (await Promise.all(p)).flat(); };
@@ -465,8 +472,8 @@
     const [orders, snap, emps, recent, abns, asg, pl, edit, noRep, sens, hist] = await Promise.all([
       every(() => sb.from("work_orders").select("work_order_no,customer,product_name,qty,due_date,created_at,shipped_at,list_hidden_at,rework_of").is("shipped_at", null).is("list_hidden_at", null).order("work_order_no")),
       sb.from("board_snapshot").select("html").eq("id", "promise").maybeSingle(),
-      every(() => sb.from("employees").select("id,name,role,active").order("id")),
-      every(() => sb.rpc("plan_jobs").select("id,work_order_no,employee_id,station,status,start_at,work_minutes,alloc_minutes").eq("status", "done").gte("start_at", new Date(Date.now() - 28 * DAY).toISOString()).order("start_at").order("id")),
+      staffAll(),
+      recent28(),
       every(() => sb.rpc("plan_abns").select("id,work_order_no,employee_id,category,note,started_at,ended_at,minutes").not("work_order_no", "is", null).order("id")),
       every(() => sb.from("assignments").select("id,work_order_no,employee_id,station,due_date").order("id")),
       plan(), sb.rpc("has_perm", { p_key: "b_plan" }), sb.rpc("perm_no_report"),
@@ -485,14 +492,14 @@
     return { orders, routes, jobs, recent, abns, promise: snap.data ? JSON.parse(snap.data.html) : {}, noPromise: !snap.data, hist, sens: sens.data && sens.data.length ? sens.data.map((x) => x.customer) : null, asg, uid: user.id, staff, log: pl ? pl.l : [], me: name[user.id] || "" };
   }
   const modal = () => $("dlg").open || $("ad").open;
-  async function load() {
+  const load = (window.Poll ? Poll.make : (f) => f)(async () => {
     if (busy || saving || modal()) return;                                    // 正在拖曳或存檔時不要換掉畫面
     try {
       const d = await fetchAll(); if (busy || saving || modal()) return;
       D = d; rebuild(); if (!sort) sort = D.orders.some((o) => o.sort_order != null) ? "custom" : "due";
       loadedAt = new Date((D.now || Date.now()) + 8 * 36e5).toISOString().slice(11, 16) + (D.noPromise ? "（讀不到答應客戶交期）" : ""); show("main"); render();
     } catch (e) { console.error(e); if (V) $("updated").textContent = `連線失敗，畫面是 ${loadedAt} 的資料`; else say("讀不到資料：" + (e.message || e)); }
-  }
+  }, () => !busy && !saving && !modal());
   async function boot() {
     if (PRE) { habits(); return load(); }
     const { data: { session } } = await sb.auth.getSession();
@@ -501,7 +508,7 @@
     const { data: ok, error } = await sb.rpc("has_perm", { p_key: "b_plan", p_mode: "v" });   // 權限設定的「生產排程」
     if (error) return say("讀不到帳號資料：" + error.message);
     if (!ok) return say("這個帳號沒有開放生產排程看板，請主管在「權限設定」開放。");
-    $("reload").hidden = false; say("讀取資料中"); await load(); setInterval(load, 5 * 60 * 1000);
+    $("reload").hidden = false; say("讀取資料中"); await load(); load.start();                                // 每 5 分鐘更新，背景不抓（js/poll.js）
   }
   $("reload").onclick = load;
   $("logout").onclick = async () => { await sb.auth.signOut(); location.reload(); };
